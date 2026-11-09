@@ -11,7 +11,7 @@ Rules here must stay consistent with the QA Manual in `docs/`.
 ├── README.md            # abstract, team, project bookmarks
 ├── .editorconfig        # shared formatting rules
 ├── docs/                # reports (QA Manual, Product Specification) and AI policy
-└── src/
+└── projI/
     ├── backend/         # Spring Boot API (Java 21, Maven wrapper)
     │   ├── mvnw
     │   ├── pom.xml
