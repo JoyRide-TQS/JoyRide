@@ -1,2 +1,5 @@
 *.docx
 *guidelines.pdf
+
+# Local environment secrets
+.env
