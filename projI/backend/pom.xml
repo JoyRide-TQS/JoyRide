@@ -35,6 +35,10 @@
     <jacoco.version>0.8.16</jacoco.version>
     <sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
     <dependency-check.version>13.0.0</dependency-check.version>
+    <playwright.version>1.65.0</playwright.version>
+
+    <!-- End-to-end tests: URL of the running web UI, override with -De2e.baseUrl=... -->
+    <e2e.baseUrl>http://localhost:3000</e2e.baseUrl>
 
     <!-- Coverage limits (QA Manual, section 3.3). Never lower them to make the build pass. -->
     <coverage.line.overall>0.80</coverage.line.overall>
@@ -325,5 +329,70 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- End-to-end tests of the web UI (Playwright), run with `./mvnw verify -Pe2e` against a
+      running stack (`docker compose up` in projI/). Not part of the default build.
+      The tests live in src/e2e/java and are named *E2EIT.java. -->
+    <profile>
+      <id>e2e</id>
+      <properties>
+        <!-- Coverage is measured by the unit and integration tests, not by the e2e run -->
+        <jacoco.skip>true</jacoco.skip>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>com.microsoft.playwright</groupId>
+          <artifactId>playwright</artifactId>
+          <version>${playwright.version}</version>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <!-- Adds src/e2e/java as a test source folder, only in this profile -->
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>build-helper-maven-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>add-e2e-sources</id>
+                <phase>generate-test-sources</phase>
+                <goals>
+                  <goal>add-test-source</goal>
+                </goals>
+                <configuration>
+                  <sources>
+                    <source>src/e2e/java</source>
+                  </sources>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <!-- Unit tests already ran in the default build -->
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <skip>true</skip>
+            </configuration>
+          </plugin>
+          <!-- Runs only the end-to-end tests -->
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-failsafe-plugin</artifactId>
+            <configuration>
+              <includes>
+                <include>**/*E2EIT.java</include>
+              </includes>
+              <systemPropertyVariables>
+                <e2e.baseUrl>${e2e.baseUrl}</e2e.baseUrl>
+              </systemPropertyVariables>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 
 </project>

@@ -7,6 +7,8 @@
 #                     Cucumber results imported into Xray (push to main only)
 #   dependency-check  OWASP Dependency-Check on the Maven dependencies (fails on CVSS >= 7)
 #   container-scan    builds the backend Docker image and scans it with Trivy (fails on HIGH/CRITICAL)
+# Push to main or manual run only:
+#   e2e               Playwright end-to-end tests of the web UI against the Docker Compose stack
 #
 # Repository secrets: SONAR_TOKEN, SONAR_HOST_URL, NVD_API_KEY, XRAY_CLIENT_ID, XRAY_CLIENT_SECRET
 # Repository variables: SONAR_ORGANIZATION (SonarCloud only), XRAY_PROJECT_KEY (defaults to SCRUM)
@@ -210,3 +212,73 @@ jobs:
             --exit-code 1 --severity HIGH,CRITICAL --no-progress \
             --ignorefile /repo/.trivyignore \
             joyride-backend:${{ github.sha }}
+
+  # Playwright (end-to-end tests of the web UI): starts the whole application with Docker Compose
+  # and drives it in a headless Chromium. Not on every build: only on push to main or a manual run.
+  e2e:
+    name: End-to-end tests (Playwright)
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.BACKEND_DIR }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The tests live in projI/backend/src/e2e/java and are named *E2EIT.java.
+      - name: Check for end-to-end tests
+        id: tests
+        run: |
+          if find src/e2e/java -name '*E2EIT.java' 2>/dev/null | grep -q .; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No end-to-end tests (src/e2e/java/**/*E2EIT.java) yet; skipped."
+          fi
+
+      - uses: actions/setup-java@v6
+        if: steps.tests.outputs.present == 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Docker Compose: database, backend and frontend from projI/docker-compose.yaml.
+      - name: Start the application
+        if: steps.tests.outputs.present == 'true'
+        working-directory: projI
+        run: |
+          docker compose up -d --build --wait db backend frontend
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:8080/actuator/health > /dev/null && curl -sf http://localhost:3000 > /dev/null && exit 0
+            sleep 2
+          done
+          echo "::error::The application did not start."
+          docker compose logs backend frontend
+          exit 1
+
+      # Playwright: downloads Chromium and the system libraries it needs.
+      - name: Install the Playwright browser
+        if: steps.tests.outputs.present == 'true'
+        run: >-
+          ./mvnw -B -Pe2e test-compile exec:java -Dexec.classpathScope=test
+          -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install --with-deps chromium"
+
+      # Maven e2e profile: Failsafe runs only the *E2EIT.java tests, against e2e.baseUrl.
+      - name: Run the end-to-end tests
+        if: steps.tests.outputs.present == 'true'
+        run: ./mvnw -B -Pe2e verify -De2e.baseUrl=http://localhost:3000
+
+      - name: Upload end-to-end reports
+        if: always() && steps.tests.outputs.present == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-reports
+          path: ${{ env.BACKEND_DIR }}/target/failsafe-reports/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Stop the application
+        if: always() && steps.tests.outputs.present == 'true'
+        working-directory: projI
+        run: docker compose down -v

@@ -23,6 +23,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
     │   └── src/
     │       ├── main/java/          # application code
     │       ├── main/resources/     # application.properties; application.yml and Flyway migrations (planned)
+    │       ├── e2e/java/           # end-to-end tests (*E2EIT.java, Playwright, `e2e` profile) (planned)
     │       └── test/
     │           ├── java/           # unit (*Test.java) and integration (*IT.java) tests
     │           ├── resources/features/  # Gherkin scenarios (Cucumber) (planned)
@@ -38,7 +39,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Unit tests: JUnit 5, Mockito, AssertJ.
 - Integration tests: Spring Boot Test, Testcontainers (PostgreSQL), REST Assured.
 - BDD: Cucumber 8 (`cucumber-java`, `cucumber-spring`, `cucumber-junit-platform-engine`).
-- End-to-end tests: Playwright for Java, in an `e2e` Maven profile *(planned)*.
+- End-to-end tests: Playwright for Java, in the `e2e` Maven profile. The tests live in `projI/backend/src/e2e/java` and are named `*E2EIT.java`; there are none yet *(planned: they need the web UI)*.
 - Load tests: k6 (scripts in `projI/backend/src/test/k6/`) *(planned)*.
 - Coverage: JaCoCo (`jacoco-maven-plugin`); its XML report feeds SonarQube.
 - Static analysis and quality gate: SonarQube (`sonar-maven-plugin`).
@@ -64,12 +65,12 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Prefer small, intention-revealing methods; follow the SonarQube rules and fix issues on new code.
 
 ## Testing instructions
-- The CI pipeline is `.github/workflows/ci.yml`: `lint` (editorconfig-checker), `build` (unit and integration tests, coverage check, SonarQube quality gate, Xray import on push to `main`), `dependency-check` (OWASP Dependency-Check) and `container-scan` (Docker image build and Trivy scan) on every pull request to `dev` or `main` and every push to `main`. End-to-end and load tests are not in CI yet *(planned)*; run them locally.
+- The CI pipeline is `.github/workflows/ci.yml`: `lint` (editorconfig-checker), `build` (unit and integration tests, coverage check, SonarQube quality gate, Xray import on push to `main`), `dependency-check` (OWASP Dependency-Check) and `container-scan` (Docker image build and Trivy scan) on every pull request to `dev` or `main` and every push to `main`; `e2e` (Playwright against the Docker Compose stack) on push to `main` or manual run, and it skips with a notice while there are no end-to-end tests. Load tests are not in CI yet *(planned)*.
 - Run `./mvnw test` for unit tests only (Surefire, `*Test.java`, fast, no Docker).
 - Run `./mvnw verify` for unit plus integration tests (Failsafe, `*IT.java`, e.g. `BookingRepositoryIT`), the JaCoCo report and the JaCoCo coverage check.
 - Any test that starts a Spring context or Testcontainers is an integration test and must be named `*IT.java`, never `*Test.java`, which Surefire runs without Docker.
 - To run a single test: `./mvnw test -Dtest=<TestClass>#<testMethod>`.
-- Run end-to-end tests with `./mvnw verify -Pe2e` *(planned)*. They are not part of the default build.
+- Run end-to-end tests with `docker compose up -d` in `projI/`, then `./mvnw verify -Pe2e` in `projI/backend/` (the UI URL defaults to `http://localhost:3000`; override it with `-De2e.baseUrl=...`). The first time, install the browser with `./mvnw -Pe2e test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`. They are not part of the default build and do not count towards coverage.
 - Run a load test with `k6 run projI/backend/src/test/k6/<script>.js` against a running instance; thresholds encode the SLOs *(planned)*.
 - Business rules get unit tests. Persistence, REST API, simulator and payment adapters get integration tests.
 - Acceptance criteria of core stories are Gherkin scenarios in `projI/backend/src/test/resources/features/`, automated with Cucumber. Keep the scenario text aligned with the Jira story. You cannot see Jira: a human gives you the story and its acceptance criteria. Cucumber writes `target/cucumber-reports/cucumber.json` (configured in `src/test/resources/junit-platform.properties`), and CI imports it into Xray on every push to `main`. Tag scenarios with the Jira story key (e.g. `@SCRUM-12`) so Xray links them to the story.
