@@ -11,9 +11,8 @@ We follow [Conventional Commits](https://www.conventionalcommits.org/), with the
 Examples:
 
 ```
-feat(JR-12): add booking endpoint
-fix(JR-15): reject booking when battery is low
-test(JR-12): add BookingServiceTest edge cases
+feat(SCRUM-12): add booking endpoint
+test(SCRUM-12): add BookingServiceTest edge cases
 docs: add AI policy
 ```
 
@@ -31,4 +30,19 @@ docs: add AI policy
 Rules:
 - Write the summary in imperative mood, lowercase, with no final period, in about 72 characters at most.
 - Use the same format for pull request titles.
+- The scope is the Jira project key, `SCRUM`; it must match the Jira board so that Jira links the commit to the story.
 - Changes not tied to a story (e.g. repository setup) may omit the scope: `docs: add AI policy`.
+
+## Branches
+
+- One branch per Jira story, named `<JIRA-KEY>-<short-description>` in kebab-case, e.g. `SCRUM-12-book-vehicle`.
+- Branch from `main`. Never push directly to `main`.
+
+## Pull requests and review
+
+- Every change reaches `main` through a pull request, titled with the commit convention above.
+- Fill in the pull request template *(planned: not created yet)*, including whether the change was AI-generated (mostly / partly / no) and which tool was used.
+- CI must be green and the quality gate must pass before merging.
+- At least one teammate who is not the author approves the pull request.
+- Every pull request also gets an AI-assisted review. The human reviewer marks each AI finding as accepted or rejected, with a reason, in the pull request conversation.
+- Agents never approve or merge; a human approval decides.

@@ -14,7 +14,21 @@ It is built for tourists who want to plan their trip easily, and for companies t
 | 125913 | Tiago Vale | tiagofcvale@ua.pt | [tiagofcvale](https://github.com/tiagofcvale) | DevOps Master |
 
 
+## Project bookmarks
 
-(All) Project bookmarks: links to (at least) the Jira backlog, related repositories (if any), API documentation, the static analysis dashboard, the observability dashboard, and the deployed application.
+| Resource | Link |
+| :--- | :--- |
+| Jira backlog | [SCRUM board](https://joyride-tqs.atlassian.net/jira/software/projects/SCRUM/boards/1) |
+| Related repositories | None |
+| API documentation | [Swagger UI (local)](http://localhost:8080/swagger-ui.html) |
+| Static analysis dashboard | _To be added_ (SonarQube) |
+| Observability dashboard | _To be added_ |
+| Deployed application | _To be added_ |
 
-https://joyride-tqs.atlassian.net/jira/software/projects/SCRUM/boards/1?filter=assignee+%3D+712020%3Af35b758a-dd9d-400c-aae3-5c5b63b9970b&groupBy=none&atlOrigin=eyJpIjoiNWNkNjMxZDFmOTI2NDcyYmFjNDg0NzJmY2Q4ZTYyYWMiLCJwIjoiaiJ9
+### Project documents
+
+- [QA Manual](<docs/TQS26- Quality Manual report (template).docx>)
+- [Product Specification](<docs/TQS26- Product Specs report (template).docx>)
+- [AI Policy](docs/AI_POLICY.md)
+- [Agent instructions](AGENTS.md)
+- [Contributing guide](CONTRIBUTING.md)
