@@ -12,7 +12,6 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 ├── CONTRIBUTING.md      # contributor guidelines (commit convention, review)
 ├── README.md            # abstract, team, project bookmarks
 ├── .editorconfig        # shared formatting rules
-├── .editorconfig-checker.json  # files the CI formatting check skips
 ├── .gitattributes       # LF line endings in Git
 ├── .trivyignore         # accepted Trivy false positives, with a reason
 ├── .github/workflows/   # CI pipeline (ci.yml)
@@ -44,12 +43,12 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Coverage: JaCoCo (`jacoco-maven-plugin`); its XML report feeds SonarQube.
 - Static analysis and quality gate: SonarQube (`sonar-maven-plugin`).
 - Dependency scanning: OWASP Dependency-Check (`dependency-check-maven`) on every build; it fails the build on vulnerabilities with CVSS ≥ 7. Run it with `./mvnw dependency-check:check` (the CI `dependency-check` job does); it needs `NVD_API_KEY` in the environment; never commit it. Accepted false positives go in `projI/backend/dependency-check-suppressions.xml`, with a reason.
-- Container image scanning: Trivy in the CI pipeline; it fails on high and critical vulnerabilities. The CI job skips the scan until `projI/backend/Dockerfile` exists *(planned: no Dockerfile yet)*. Accepted false positives go in `.trivyignore`, with a reason.
-- Formatting: `.editorconfig` (4 spaces for Java, 2 for XML/YAML/JSON/Markdown, LF, UTF-8). Keep every file LF. It is enforced by `editorconfig-checker` in CI (`lint` job, configured in `.editorconfig-checker.json`) and a `.gitattributes` with `* text=auto eol=lf`.
+- Container image scanning: Trivy in the CI pipeline; it fails on high and critical vulnerabilities. The CI `container-scan` job builds `projI/backend/Dockerfile` and scans it. Accepted false positives go in `.trivyignore`, with a reason.
+- Formatting: `.editorconfig` (4 spaces for Java, 2 for XML/YAML/JSON/Markdown, LF, UTF-8). Keep every file LF. It is enforced by `editorconfig-checker` in CI (`lint` job; it skips the generated `mvnw` scripts) and a `.gitattributes` with `* text=auto eol=lf`.
 
 ## Dev environment tips
 - Use the Maven wrapper (`./mvnw`), never a globally installed Maven; JDK 21 is required. CI pins Java 21 (`setup-java`); do not rely on whichever JDK is first on the `PATH`.
-- Run `docker compose up -d` from the repo root to start the database, broker and simulator locally *(planned: no `docker-compose.yml` yet)*.
+- Run `docker compose up -d` inside `projI/` to start the database, backend, frontend and a local SonarQube (`projI/docker-compose.yaml`); copy `projI/.env.example` to `projI/.env` first and never commit `.env`. The broker and simulator are not in it yet *(planned)*.
 - Run `./mvnw spring-boot:run` inside `projI/backend/` to start the API; Swagger UI is at `http://localhost:8080/swagger-ui.html` *(planned: needs springdoc)*.
 - Integration tests use Testcontainers, so Docker must be running before you run them.
 - Pin container image versions (for example the PostgreSQL image used by Testcontainers); never use `latest`, so builds are reproducible.
@@ -65,7 +64,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Prefer small, intention-revealing methods; follow the SonarQube rules and fix issues on new code.
 
 ## Testing instructions
-- The CI pipeline is `.github/workflows/ci.yml`: `lint`, `build` (tests, coverage check, SonarQube quality gate, Xray import), `dependency-check` and `container-scan` on every pull request to `dev` or `main` and every push to `main`; `e2e` and `performance` on push to `main` or manual run. Jobs whose inputs do not exist yet (Dockerfile, `e2e` profile, k6 scripts) skip with a notice.
+- The CI pipeline is `.github/workflows/ci.yml`: `lint`, `build` (tests, coverage check, SonarQube quality gate, Xray import), `dependency-check` and `container-scan` on every pull request to `dev` or `main` and every push to `main`; `e2e` and `performance` on push to `main` or manual run. Jobs whose inputs do not exist yet (`e2e` profile, k6 scripts) skip with a notice.
 - Run `./mvnw test` for unit tests only (Surefire, `*Test.java`, fast, no Docker).
 - Run `./mvnw verify` for unit plus integration tests (Failsafe, `*IT.java`, e.g. `BookingRepositoryIT`), the JaCoCo report and the JaCoCo coverage check.
 - Any test that starts a Spring context or Testcontainers is an integration test and must be named `*IT.java`, never `*Test.java`, which Surefire runs without Docker.

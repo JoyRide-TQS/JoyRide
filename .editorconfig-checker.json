@@ -1,8 +1,0 @@
-{
-  "Exclude": [
-    "\\.docx$",
-    "projI/backend/mvnw$",
-    "projI/backend/mvnw\\.cmd$",
-    "\\.github/modernize/"
-  ]
-}
