@@ -64,7 +64,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Prefer small, intention-revealing methods; follow the SonarQube rules and fix issues on new code.
 
 ## Testing instructions
-- The CI pipeline is `.github/workflows/ci.yml`: `lint`, `build` (tests, coverage check, SonarQube quality gate, Xray import), `dependency-check` and `container-scan` on every pull request to `dev` or `main` and every push to `main`; `e2e` and `performance` on push to `main` or manual run. Jobs whose inputs do not exist yet (`e2e` profile, k6 scripts) skip with a notice.
+- The CI pipeline is `.github/workflows/ci.yml`: `lint` (editorconfig-checker), `build` (unit and integration tests, coverage check, SonarQube quality gate, Xray import on push to `main`), `dependency-check` (OWASP Dependency-Check) and `container-scan` (Docker image build and Trivy scan) on every pull request to `dev` or `main` and every push to `main`. End-to-end and load tests are not in CI yet *(planned)*; run them locally.
 - Run `./mvnw test` for unit tests only (Surefire, `*Test.java`, fast, no Docker).
 - Run `./mvnw verify` for unit plus integration tests (Failsafe, `*IT.java`, e.g. `BookingRepositoryIT`), the JaCoCo report and the JaCoCo coverage check.
 - Any test that starts a Spring context or Testcontainers is an integration test and must be named `*IT.java`, never `*Test.java`, which Surefire runs without Docker.
