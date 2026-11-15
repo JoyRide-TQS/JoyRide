@@ -38,9 +38,11 @@ The course-wide rules on AI presented in the first lecture apply. In addition:
 - Review AI changes as strictly as a teammate's: check edge cases, invented APIs and missing tests.
 - If an AI suggestion conflicts with the QA Manual, the manual wins.
 
-## 3. Declaration of AI use
+## 3. AI Models
 
 | Tool or agent (and model) | Used for | How the output was verified |
 |---|---|---|
-|  |  | |
-| | | |
+| Claude Opus 5.5 | Backend, complex logic, story generation from specs (AI4) | Human PR review, CI, quality gate, mandatory tests |
+| Claude Sonnet 5.5 | Unit/integration tests, Gherkin steps, refactoring, docs, AI-assisted PR review (AI3) | Tests run locally and in CI, coverage check; review findings marked accepted/rejected in the PR; human approval decides |
+| Gemini Flash Hydrogen | Brainstorming, non-code work (ideas, personas and scenarios drafts, report wording) | Human review; Product Owner validates anything that affects requirements |
+
