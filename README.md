@@ -1,5 +1,7 @@
 # JoyRide
 
+[![CI](https://github.com/tiagofcvale/JoyRide/actions/workflows/ci.yml/badge.svg)](https://github.com/tiagofcvale/JoyRide/actions/workflows/ci.yml)
+
 **JoyRide** is a platform where tourists book and pay for tourist services in one place, and where companies manage their trips, payments and fleet.
 
 It is built for tourists who want to plan their trip easily, and for companies that still run their operation with legacy systems. Tourists can search for trips, book seats, combine trips from different companies into one itinerary, rent vehicles and pay online. Operators manage vehicles, drivers, trips and maintenance. Administrators onboard companies and control access.

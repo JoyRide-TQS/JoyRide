@@ -12,7 +12,10 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 ├── CONTRIBUTING.md      # contributor guidelines (commit convention, review)
 ├── README.md            # abstract, team, project bookmarks
 ├── .editorconfig        # shared formatting rules
-├── .github/             # workflows/ (planned)
+├── .editorconfig-checker.json  # files the CI formatting check skips
+├── .gitattributes       # LF line endings in Git
+├── .trivyignore         # accepted Trivy false positives, with a reason
+├── .github/workflows/   # CI pipeline (ci.yml)
 ├── docs/                # reports (QA Manual, Product Specification) and AI policy
 └── projI/
     ├── backend/         # Spring Boot API (Java 21, Maven wrapper)
@@ -40,9 +43,9 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Load tests: k6 (scripts in `projI/backend/src/test/k6/`) *(planned)*.
 - Coverage: JaCoCo (`jacoco-maven-plugin`); its XML report feeds SonarQube.
 - Static analysis and quality gate: SonarQube (`sonar-maven-plugin`).
-- Dependency scanning: OWASP Dependency-Check (`dependency-check-maven`) on every build; it fails the build on vulnerabilities with CVSS ≥ 7. Needs `NVD_API_KEY` in the environment; never commit it *(planned)*.
-- Container image scanning: Trivy in the CI pipeline; it fails on high and critical vulnerabilities *(planned, needs a Dockerfile)*.
-- Formatting: `.editorconfig` (4 spaces for Java, 2 for XML/YAML/JSON/Markdown, LF, UTF-8). Keep every file LF. It is enforced by `editorconfig-checker` in CI and a `.gitattributes` with `* text=auto eol=lf` *(planned)*.
+- Dependency scanning: OWASP Dependency-Check (`dependency-check-maven`) on every build; it fails the build on vulnerabilities with CVSS ≥ 7. Run it with `./mvnw dependency-check:check` (the CI `dependency-check` job does); it needs `NVD_API_KEY` in the environment; never commit it. Accepted false positives go in `projI/backend/dependency-check-suppressions.xml`, with a reason.
+- Container image scanning: Trivy in the CI pipeline; it fails on high and critical vulnerabilities. The CI job skips the scan until `projI/backend/Dockerfile` exists *(planned: no Dockerfile yet)*. Accepted false positives go in `.trivyignore`, with a reason.
+- Formatting: `.editorconfig` (4 spaces for Java, 2 for XML/YAML/JSON/Markdown, LF, UTF-8). Keep every file LF. It is enforced by `editorconfig-checker` in CI (`lint` job, configured in `.editorconfig-checker.json`) and a `.gitattributes` with `* text=auto eol=lf`.
 
 ## Dev environment tips
 - Use the Maven wrapper (`./mvnw`), never a globally installed Maven; JDK 21 is required. CI pins Java 21 (`setup-java`); do not rely on whichever JDK is first on the `PATH`.
@@ -62,15 +65,15 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Prefer small, intention-revealing methods; follow the SonarQube rules and fix issues on new code.
 
 ## Testing instructions
-- Find the CI plan in `.github/workflows/` *(planned: there is no pipeline yet)*.
+- The CI pipeline is `.github/workflows/ci.yml`: `lint`, `build` (tests, coverage check, SonarQube quality gate, Xray import), `dependency-check` and `container-scan` on every pull request to `dev` or `main` and every push to `main`; `e2e` and `performance` on push to `main` or manual run. Jobs whose inputs do not exist yet (Dockerfile, `e2e` profile, k6 scripts) skip with a notice.
 - Run `./mvnw test` for unit tests only (Surefire, `*Test.java`, fast, no Docker).
-- Run `./mvnw verify` for unit plus integration tests (Failsafe, `*IT.java`, e.g. `BookingRepositoryIT`), the JaCoCo report and the JaCoCo coverage check *(planned: not configured yet)*.
+- Run `./mvnw verify` for unit plus integration tests (Failsafe, `*IT.java`, e.g. `BookingRepositoryIT`), the JaCoCo report and the JaCoCo coverage check.
 - Any test that starts a Spring context or Testcontainers is an integration test and must be named `*IT.java`, never `*Test.java`, which Surefire runs without Docker.
 - To run a single test: `./mvnw test -Dtest=<TestClass>#<testMethod>`.
 - Run end-to-end tests with `./mvnw verify -Pe2e` *(planned)*. They are not part of the default build.
 - Run a load test with `k6 run projI/backend/src/test/k6/<script>.js` against a running instance; thresholds encode the SLOs *(planned)*.
 - Business rules get unit tests. Persistence, REST API, simulator and payment adapters get integration tests.
-- Acceptance criteria of core stories are Gherkin scenarios in `projI/backend/src/test/resources/features/`, automated with Cucumber. Keep the scenario text aligned with the Jira story. You cannot see Jira: a human gives you the story and its acceptance criteria. CI publishes the Cucumber results (JSON/JUnit XML) to Xray *(planned)*.
+- Acceptance criteria of core stories are Gherkin scenarios in `projI/backend/src/test/resources/features/`, automated with Cucumber. Keep the scenario text aligned with the Jira story. You cannot see Jira: a human gives you the story and its acceptance criteria. Cucumber writes `target/cucumber-reports/cucumber.json` (configured in `src/test/resources/junit-platform.properties`), and CI imports it into Xray on every push to `main`. Tag scenarios with the Jira story key (e.g. `@SCRUM-12`) so Xray links them to the story.
 - Fix any failing test or quality gate issue until the whole suite is green.
 - Add or update tests for the code you change, even if nobody asked.
 - Never delete, skip (`@Disabled`) or weaken an existing test, and never lower coverage limits, to make the build pass.
@@ -78,13 +81,13 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 
 ## Coverage and quality gate
 - JaCoCo merges unit and integration coverage into one report: `projI/backend/target/site/jacoco-merged/index.html` (HTML) and `jacoco.xml` (read by SonarQube).
-- `./mvnw verify` must fail when coverage drops below these limits, set in the JaCoCo `check` goal in `pom.xml`: 80% line coverage overall; 90% line and 80% branch coverage in the `service` package *(planned: not configured yet, so coverage is not enforced today)*.
+- `./mvnw verify` must fail when coverage drops below these limits, set in the JaCoCo `check` goal in `pom.xml`: 80% line coverage overall; 90% line and 80% branch coverage in the `service` package The limits are properties in `pom.xml` (`coverage.*`); never lower them. `JoyrideApplication` (the entry point) is excluded.
 - SonarQube analysis: `./mvnw verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait=true` (needs `SONAR_TOKEN` in the environment; never commit the token). The SonarQube server URL is passed with `-Dsonar.host.url` or `SONAR_HOST_URL`, not hardcoded in `pom.xml`, and must be reachable from CI.
-- The quality gate on new code (coverage, reliability, security, hotspots reviewed) must pass; CI blocks the merge otherwise *(planned: there is no CI yet)*.
+- The quality gate on new code (coverage, reliability, security, hotspots reviewed) must pass; CI blocks the merge otherwise. CI needs the `SONAR_TOKEN` and `SONAR_HOST_URL` secrets (and the `SONAR_ORGANIZATION` variable on SonarCloud); the job fails if they are missing, it never skips the gate.
 
 ## Definition of done
 - Acceptance criteria of the story are met and covered by the tests listed above.
-- CI is green: tests, JaCoCo coverage check and SonarQube quality gate pass *(planned: there is no CI yet)*.
+- CI is green: tests, JaCoCo coverage check and SonarQube quality gate pass.
 - API changes are reflected in the OpenAPI documentation.
 - The pull request is reviewed and approved by a human teammate who is not the author.
 
@@ -92,7 +95,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - One branch per Jira story: `<JIRA-KEY>-<short-description>` (e.g. `SCRUM-12-book-vehicle`). The Jira project key is `SCRUM`; it must match the Jira board so that Jira links branches and commits to stories.
 - Commit messages and PR titles follow the commit convention in [`CONTRIBUTING.md`](CONTRIBUTING.md): `<type>(<JIRA-KEY>): <short summary>`, e.g. `feat(SCRUM-12): add booking endpoint`.
 - Always run `./mvnw verify` before committing.
-- Never push to `main`; every change goes through a pull request. `main` is protected in GitHub: a pull request and passing CI and quality gate checks are required *(planned: to be confirmed with the DevOps Master)*.
+- Story branches start from `dev` and are merged into `dev` by pull request; `dev` reaches `main` through a pull request too. Never push directly to `dev` or `main`. Both are protected in GitHub: a pull request and passing CI and quality gate checks are required *(planned: to be confirmed with the DevOps Master)*.
 - Fill in the pull request template *(planned: not created yet)*, including whether the change was produced by an AI agent.
 
 ## Rules for AI agents

@@ -36,11 +36,12 @@ Rules:
 ## Branches
 
 - One branch per Jira story, named `<JIRA-KEY>-<short-description>` in kebab-case, e.g. `SCRUM-12-book-vehicle`.
-- Branch from `main`. Never push directly to `main`.
+- Branch from `dev`. Never push directly to `dev` or `main`.
 
 ## Pull requests and review
 
-- Every change reaches `main` through a pull request, titled with the commit convention above.
+- Story branches are merged into `dev` through a pull request, titled with the commit convention above. `dev` is merged into `main` through a pull request as well.
+- CI runs on every pull request to `dev` or `main`.
 - Fill in the pull request template *(planned: not created yet)*, including whether the change was AI-generated (mostly / partly / no) and which tool was used.
 - CI must be green and the quality gate must pass before merging.
 - At least one teammate who is not the author approves the pull request.
