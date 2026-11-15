@@ -42,7 +42,7 @@ Rules:
 
 - Story branches are merged into `dev` through a pull request, titled with the commit convention above. `dev` is merged into `main` through a pull request as well.
 - CI runs on every pull request to `dev` or `main`.
-- Fill in the pull request template *(planned: not created yet)*, including whether the change was AI-generated (mostly / partly / no) and which tool was used.
+- Fill in the pull request template ([`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)), including whether the change was AI-generated (mostly / partly / no) and which tool was used.
 - CI must be green and the quality gate must pass before merging.
 - At least one teammate who is not the author approves the pull request.
 - Every pull request also gets an AI-assisted review. The human reviewer marks each AI finding as accepted or rejected, with a reason, in the pull request conversation.

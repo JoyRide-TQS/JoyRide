@@ -14,7 +14,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 ├── .editorconfig        # shared formatting rules
 ├── .gitattributes       # LF line endings in Git
 ├── .trivyignore         # accepted Trivy false positives, with a reason
-├── .github/workflows/   # CI pipeline (ci.yml)
+├── .github/             # PULL_REQUEST_TEMPLATE.md; workflows/ci.yml (CI pipeline)
 ├── docs/                # reports (QA Manual, Product Specification) and AI policy
 └── projI/
     ├── backend/         # Spring Boot API (Java 21, Maven wrapper)
@@ -95,7 +95,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Commit messages and PR titles follow the commit convention in [`CONTRIBUTING.md`](CONTRIBUTING.md): `<type>(<JIRA-KEY>): <short summary>`, e.g. `feat(SCRUM-12): add booking endpoint`.
 - Always run `./mvnw verify` before committing.
 - Story branches start from `dev` and are merged into `dev` by pull request; `dev` reaches `main` through a pull request too. Never push directly to `dev` or `main`. Both are protected in GitHub: a pull request and passing CI and quality gate checks are required *(planned: to be confirmed with the DevOps Master)*.
-- Fill in the pull request template *(planned: not created yet)*, including whether the change was produced by an AI agent.
+- Fill in the pull request template (`.github/PULL_REQUEST_TEMPLATE.md`), including whether the change was produced by an AI agent.
 
 ## Rules for AI agents
 - Every pull request gets an AI-assisted review (AI3) as a complement to the human review. The reviewing agent comments on correctness, edge cases, missing tests, style and security; it never approves or merges. The human reviewer marks each finding as accepted or rejected, with a reason, in the pull request conversation.
