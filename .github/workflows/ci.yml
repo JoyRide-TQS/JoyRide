@@ -58,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0  
+          fetch-depth: 0
 
       # JDK 21 (Eclipse Temurin), with the Maven dependencies cached between runs.
       - uses: actions/setup-java@v6
