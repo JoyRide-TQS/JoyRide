@@ -34,7 +34,7 @@
     <rest-assured.version>6.3.0</rest-assured.version>
     <jacoco.version>0.8.16</jacoco.version>
     <sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
-    <dependency-check.version>12.1.0</dependency-check.version>
+    <dependency-check.version>13.0.0</dependency-check.version>
 
     <!-- Coverage limits (QA Manual, section 3.3). Never lower them to make the build pass. -->
     <coverage.line.overall>0.80</coverage.line.overall>
