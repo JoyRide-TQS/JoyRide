@@ -98,7 +98,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Fill in the pull request template (`.github/PULL_REQUEST_TEMPLATE.md`), including whether the change was produced by an AI agent.
 
 ## Rules for AI agents
-- Every pull request gets an AI-assisted review (AI3) as a complement to the human review. The reviewing agent comments on correctness, edge cases, missing tests, style and security; it never approves or merges. The human reviewer marks each finding as accepted or rejected, with a reason, in the pull request conversation.
+- A pull request may have an AI-assisted review (AI3), requested on demand by the reviewer (for example, Claude Code `/code-review` on the pull request branch), as a complement to the human review. It is never automatic. The reviewing agent comments on correctness, edge cases, missing tests, style and security; it never approves or merges. When there is one, the human reviewer marks each finding as accepted or rejected, with a reason, in the pull request.
 - Agents never merge and never approve pull requests; a human approval decides the merge.
 - Never put secrets, credentials, tokens or personal data in code, prompts, logs or test fixtures.
 - Do not invent business rules. If a requirement is unclear, ask instead of guessing.

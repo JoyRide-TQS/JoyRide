@@ -17,7 +17,7 @@ The course-wide rules on AI presented in the first lecture apply. In addition:
 ### Allowed
 - Generating production code, tests, Gherkin step definitions and documentation drafts.
 - Generating a story's implementation from its Gherkin scenarios or specification (AI4), delivered as a pull request.
-- AI-assisted code review on every pull request (AI3), as a complement to human review.
+- AI-assisted code review on pull requests (AI3), requested on demand by the reviewer, as a complement to human review. It is optional and never automatic.
 - Explaining errors, CI failures and unfamiliar APIs.
 
 ### Not allowed
@@ -30,7 +30,7 @@ The course-wide rules on AI presented in the first lecture apply. In addition:
 ### Practices
 - Agents follow [`AGENTS.md`](../AGENTS.md). The QA Engineer maintains it and keeps it consistent with the QA Manual; changes to it go through a pull request.
 - Every pull request states in the template *(planned: not created yet)* whether it was AI-generated (mostly / partly / no) and which tool was used.
-- Reviewers mark each AI review finding as accepted or rejected in the pull request conversation.
+- When a pull request has an AI review, the reviewer marks each finding as accepted or rejected, with a reason, in the pull request.
 - AI-generated code meets the same Definition of Done: tests, coverage and quality gate.
 
 ### Advice for newcomers

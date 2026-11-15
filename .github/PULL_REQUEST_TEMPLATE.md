@@ -35,8 +35,8 @@ Tool and model:
 ## AI review findings
 
 <!--
-The reviewer runs an AI review on demand (Claude Code /code-review on this branch)
-and records each finding with the decision and a short reason, for example:
+Optional. If the reviewer runs an AI review (for example, Claude Code /code-review on this branch),
+record each finding with the decision and a short reason, for example:
 F1: missing test for a null vehicleId - Accepted: test added in abc1234
 F2: suggests an extra null check in BookingService - Rejected: already validated by @NotNull in the DTO
 -->

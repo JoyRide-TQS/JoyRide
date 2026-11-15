@@ -45,5 +45,5 @@ Rules:
 - Fill in the pull request template ([`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)), including whether the change was AI-generated (mostly / partly / no) and which tool was used.
 - CI must be green and the quality gate must pass before merging.
 - At least one teammate who is not the author approves the pull request.
-- Every pull request also gets an AI-assisted review. The human reviewer marks each AI finding as accepted or rejected, with a reason, in the pull request conversation.
+- A pull request may also have an AI-assisted review, requested on demand by the reviewer (it is not automatic). When there is one, the reviewer records each AI finding as accepted or rejected, with a reason, in the "AI review findings" section of the pull request.
 - Agents never approve or merge; a human approval decides.
