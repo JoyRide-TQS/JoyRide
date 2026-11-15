@@ -47,7 +47,7 @@ jobs:
       - name: editorconfig-checker
         run: >-
           docker run --rm -v "$PWD:/check" -w /check
-          mstruebing/editorconfig-checker:v3.0.3 ec
+          mstruebing/editorconfig-checker:4.0.2 editorconfig-checker
           -exclude '(^|/)mvnw(\.cmd)?$'
 
   build:
@@ -215,7 +215,7 @@ jobs:
           docker run --rm \
             -v /var/run/docker.sock:/var/run/docker.sock \
             -v "$PWD:/repo" -w /repo \
-            aquasec/trivy:0.58.1 image \
+            aquasec/trivy:0.76.2 image \
             --exit-code 1 --severity HIGH,CRITICAL --no-progress \
             --ignorefile /repo/.trivyignore \
             joyride-backend:${{ github.sha }}
