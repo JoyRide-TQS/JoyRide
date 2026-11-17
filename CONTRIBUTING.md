@@ -47,4 +47,3 @@ Rules:
 - At least one teammate who is not the author approves the pull request.
 - A pull request may also have an AI-assisted review, requested on demand by the reviewer (it is not automatic). When there is one, the reviewer records each AI finding as accepted or rejected, with a reason, in the "AI review findings" section of the pull request.
 - Agents never approve or merge; a human approval decides.
- 
