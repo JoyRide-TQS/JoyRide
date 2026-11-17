@@ -1,0 +1,8 @@
+# Line endings follow .editorconfig: LF everywhere, CRLF only for Windows scripts.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary documents
+*.docx binary
+*.pdf binary

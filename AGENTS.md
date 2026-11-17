@@ -3,6 +3,8 @@
 JoyRide is a light-mobility fleet-as-a-service platform.
 Rules here must stay consistent with the QA Manual in `docs/`.
 
+The project is at an early stage. Items marked *(planned)* do not exist yet: do not assume they are there, say so instead of inventing them, and update this file in the same pull request that creates them.
+
 ## Repository structure
 ```
 .
@@ -10,6 +12,9 @@ Rules here must stay consistent with the QA Manual in `docs/`.
 ├── CONTRIBUTING.md      # contributor guidelines (commit convention, review)
 ├── README.md            # abstract, team, project bookmarks
 ├── .editorconfig        # shared formatting rules
+├── .gitattributes       # LF line endings in Git
+├── .trivyignore         # accepted Trivy false positives, with a reason
+├── .github/             # PULL_REQUEST_TEMPLATE.md; workflows/ci.yml (CI pipeline)
 ├── docs/                # reports (QA Manual, Product Specification) and AI policy
 └── projI/
     ├── backend/         # Spring Boot API (Java 21, Maven wrapper)
@@ -17,35 +22,38 @@ Rules here must stay consistent with the QA Manual in `docs/`.
     │   ├── pom.xml
     │   └── src/
     │       ├── main/java/          # application code
-    │       ├── main/resources/     # application.yml, Flyway migrations
+    │       ├── main/resources/     # application.properties; application.yml and Flyway migrations (planned)
+    │       ├── e2e/java/           # end-to-end tests (*E2EIT.java, Playwright, `e2e` profile) (planned)
     │       └── test/
     │           ├── java/           # unit (*Test.java) and integration (*IT.java) tests
-    │           ├── resources/features/  # Gherkin scenarios (Cucumber)
-    │           └── k6/             # load test scripts
+    │           ├── resources/features/  # Gherkin scenarios (Cucumber) (planned)
+    │           └── k6/             # load test scripts (planned)
     └── frontend/        # web UI (stack to be defined)
 ```
-- Run every Maven command from `src/backend/`, where the wrapper lives; there is no Maven project at the repo root.
-- The fleet telemetry simulator will live in `src/simulator/`, in its own container.
+- Run every Maven command from `projI/backend/`, where the wrapper lives; there is no Maven project at the repo root.
+- The fleet telemetry simulator will live in `projI/simulator/`, in its own container *(planned)*.
 
 ## Tech stack and tools
 - Backend: Spring Boot 4.1.x, Java 21, Maven (wrapper), Spring Data JPA, PostgreSQL, Bean Validation.
-- API docs: springdoc-openapi (OpenAPI 3 + Swagger UI).
+- API docs: springdoc-openapi (OpenAPI 3 + Swagger UI) *(planned: not in `pom.xml` yet)*.
 - Unit tests: JUnit 5, Mockito, AssertJ.
 - Integration tests: Spring Boot Test, Testcontainers (PostgreSQL), REST Assured.
 - BDD: Cucumber 8 (`cucumber-java`, `cucumber-spring`, `cucumber-junit-platform-engine`).
-- End-to-end tests: Playwright for Java.
-- Load tests: k6 (scripts in `src/backend/src/test/k6/`).
+- End-to-end tests: Playwright for Java, in the `e2e` Maven profile. The tests live in `projI/backend/src/e2e/java` and are named `*E2EIT.java`; there are none yet *(planned: they need the web UI)*.
+- Load tests: k6 (scripts in `projI/backend/src/test/k6/`) *(planned)*.
 - Coverage: JaCoCo (`jacoco-maven-plugin`); its XML report feeds SonarQube.
 - Static analysis and quality gate: SonarQube (`sonar-maven-plugin`).
-- Dependency scanning: Dependabot.
-- Formatting: `.editorconfig` (4 spaces for Java, 2 for XML/YAML/JSON/Markdown, LF, UTF-8).
+- Dependency scanning: OWASP Dependency-Check (`dependency-check-maven`) on every build; it fails the build on vulnerabilities with CVSS ≥ 7. Run it with `./mvnw dependency-check:check` (the CI `dependency-check` job does); it needs `NVD_API_KEY` in the environment; never commit it. Accepted false positives go in `projI/backend/dependency-check-suppressions.xml`, with a reason.
+- Container image scanning: Trivy in the CI pipeline; it fails on high and critical vulnerabilities. The CI `container-scan` job builds `projI/backend/Dockerfile` and scans it. Accepted false positives go in `.trivyignore`, with a reason.
+- Formatting: `.editorconfig` (4 spaces for Java, 2 for XML/YAML/JSON/Markdown, LF, UTF-8). Keep every file LF. It is enforced by `editorconfig-checker` in CI (`lint` job; it skips the generated `mvnw` scripts) and a `.gitattributes` with `* text=auto eol=lf`.
 
 ## Dev environment tips
-- Use the Maven wrapper (`./mvnw`), never a globally installed Maven; JDK 21 is required.
-- Run `docker compose up -d` from the repo root to start the database, broker and simulator locally.
-- Run `./mvnw spring-boot:run` inside `src/backend/` to start the API; Swagger UI is at `http://localhost:8080/swagger-ui.html`.
+- Use the Maven wrapper (`./mvnw`), never a globally installed Maven; JDK 21 is required. CI pins Java 21 (`setup-java`); do not rely on whichever JDK is first on the `PATH`.
+- Run `docker compose up -d` inside `projI/` to start the database, backend, frontend and a local SonarQube (`projI/docker-compose.yaml`); copy `projI/.env.example` to `projI/.env` first and never commit `.env`. The broker and simulator are not in it yet *(planned)*.
+- Run `./mvnw spring-boot:run` inside `projI/backend/` to start the API; Swagger UI is at `http://localhost:8080/swagger-ui.html` *(planned: needs springdoc)*.
 - Integration tests use Testcontainers, so Docker must be running before you run them.
-- Configuration goes in `application.yml` profiles (`dev`, `test`, `prod`); never hardcode URLs, ports or credentials.
+- Pin container image versions (for example the PostgreSQL image used by Testcontainers); never use `latest`, so builds are reproducible.
+- Configuration goes in `application.yml` profiles (`dev`, `test`, `prod`) *(planned: today there is only `application.properties`)*; never hardcode URLs, ports or credentials. Pass environment-specific values, such as the SonarQube URL, as properties or environment variables.
 - The platform reads telemetry only through the telemetry port/adapter. Never call the simulator directly from business logic; it must be replaceable by another simulator without changing the domain code.
 
 ## Code style
@@ -57,39 +65,41 @@ Rules here must stay consistent with the QA Manual in `docs/`.
 - Prefer small, intention-revealing methods; follow the SonarQube rules and fix issues on new code.
 
 ## Testing instructions
-- Find the CI plan in `.github/workflows/`.
+- The CI pipeline is `.github/workflows/ci.yml`: `lint` (editorconfig-checker), `build` (unit and integration tests, coverage check, SonarQube quality gate, Xray import on push to `main`), `dependency-check` (OWASP Dependency-Check) and `container-scan` (Docker image build and Trivy scan) on every pull request to `dev` or `main` and every push to `main`; `e2e` (Playwright against the Docker Compose stack) on push to `main` or manual run, and it skips with a notice while there are no end-to-end tests. Load tests are not in CI yet *(planned)*.
 - Run `./mvnw test` for unit tests only (Surefire, `*Test.java`, fast, no Docker).
 - Run `./mvnw verify` for unit plus integration tests (Failsafe, `*IT.java`, e.g. `BookingRepositoryIT`), the JaCoCo report and the JaCoCo coverage check.
-- To run a single test: `./mvnw test -Dtest=BookingServiceTest#shouldRejectBookingWhenBatteryLow`.
-- Run end-to-end tests with `./mvnw verify -Pe2e`. They are not part of the default build.
-- Run a load test with `k6 run src/backend/src/test/k6/<script>.js` against a running instance; thresholds encode the SLOs.
+- Any test that starts a Spring context or Testcontainers is an integration test and must be named `*IT.java`, never `*Test.java`, which Surefire runs without Docker.
+- To run a single test: `./mvnw test -Dtest=<TestClass>#<testMethod>`.
+- Run end-to-end tests with `docker compose up -d` in `projI/`, then `./mvnw verify -Pe2e` in `projI/backend/` (the UI URL defaults to `http://localhost:3000`; override it with `-De2e.baseUrl=...`). The first time, install the browser with `./mvnw -Pe2e test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`. They are not part of the default build and do not count towards coverage.
+- Run a load test with `k6 run projI/backend/src/test/k6/<script>.js` against a running instance; thresholds encode the SLOs *(planned)*.
 - Business rules get unit tests. Persistence, REST API, simulator and payment adapters get integration tests.
-- Acceptance criteria of core stories are Gherkin scenarios in `src/backend/src/test/resources/features/`, automated with Cucumber. Keep the scenario text aligned with the Jira story.
+- Acceptance criteria of core stories are Gherkin scenarios in `projI/backend/src/test/resources/features/`, automated with Cucumber. Keep the scenario text aligned with the Jira story. You cannot see Jira: a human gives you the story and its acceptance criteria. Cucumber writes `target/cucumber-reports/cucumber.json` (configured in `src/test/resources/junit-platform.properties`), and CI imports it into Xray on every push to `main`. Tag scenarios with the Jira story key (e.g. `@SCRUM-12`) so Xray links them to the story.
 - Fix any failing test or quality gate issue until the whole suite is green.
 - Add or update tests for the code you change, even if nobody asked.
 - Never delete, skip (`@Disabled`) or weaken an existing test, and never lower coverage limits, to make the build pass.
 - Use synthetic test data only; no real names, emails or personal data.
 
 ## Coverage and quality gate
-- JaCoCo merges unit and integration coverage into one report: `src/backend/target/site/jacoco-merged/index.html` (HTML) and `jacoco.xml` (read by SonarQube).
-- `./mvnw verify` fails when coverage drops below the limits in `pom.xml`: 80% line coverage overall; 90% line and 80% branch coverage in the `service` package.
-- SonarQube analysis: `./mvnw verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait=true` (needs `SONAR_TOKEN` in the environment; never commit the token).
-- The quality gate on new code (coverage, reliability, security, hotspots reviewed) must pass; CI blocks the merge otherwise.
+- JaCoCo merges unit and integration coverage into one report: `projI/backend/target/site/jacoco-merged/index.html` (HTML) and `jacoco.xml` (read by SonarQube).
+- `./mvnw verify` must fail when coverage drops below these limits, set in the JaCoCo `check` goal in `pom.xml`: 80% line coverage overall; 90% line and 80% branch coverage in the `service` package The limits are properties in `pom.xml` (`coverage.*`); never lower them. `JoyrideApplication` (the entry point) is excluded.
+- SonarQube analysis: `./mvnw verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait=true` (needs `SONAR_TOKEN` in the environment; never commit the token). The SonarQube server URL is passed with `-Dsonar.host.url` or `SONAR_HOST_URL`, not hardcoded in `pom.xml`, and must be reachable from CI.
+- The quality gate on new code (coverage, reliability, security, hotspots reviewed) must pass; CI blocks the merge otherwise. CI needs the `SONAR_TOKEN` and `SONAR_HOST_URL` secrets (and the `SONAR_ORGANIZATION` variable on SonarCloud); the job fails if they are missing, it never skips the gate.
 
 ## Definition of done
 - Acceptance criteria of the story are met and covered by the tests listed above.
 - CI is green: tests, JaCoCo coverage check and SonarQube quality gate pass.
 - API changes are reflected in the OpenAPI documentation.
-- The pull request is reviewed and approved by a human teammate.
+- The pull request is reviewed and approved by a human teammate who is not the author.
 
 ## PR instructions
-- One branch per Jira story: `<JIRA-KEY>-<short-description>` (e.g. `JR-12-book-vehicle`).
-- Commit messages and PR titles follow the commit convention in [`CONTRIBUTING.md`](CONTRIBUTING.md): `<type>(<JIRA-KEY>): <short summary>`, e.g. `feat(JR-12): add booking endpoint`.
+- One branch per Jira story: `<JIRA-KEY>-<short-description>` (e.g. `SCRUM-12-book-vehicle`). The Jira project key is `SCRUM`; it must match the Jira board so that Jira links branches and commits to stories.
+- Commit messages and PR titles follow the commit convention in [`CONTRIBUTING.md`](CONTRIBUTING.md): `<type>(<JIRA-KEY>): <short summary>`, e.g. `feat(SCRUM-12): add booking endpoint`.
 - Always run `./mvnw verify` before committing.
-- Never push to `main`; every change goes through a pull request.
-- Fill in the pull request template, including whether the change was produced by an AI agent.
+- Story branches start from `dev` and are merged into `dev` by pull request; `dev` reaches `main` through a pull request too. Never push directly to `dev` or `main`. Both are protected in GitHub: a pull request and passing CI and quality gate checks are required *(planned: to be confirmed with the DevOps Master)*.
+- Fill in the pull request template (`.github/PULL_REQUEST_TEMPLATE.md`), including whether the change was produced by an AI agent.
 
 ## Rules for AI agents
+- A pull request may have an AI-assisted review (AI3), requested on demand by the reviewer (for example, Claude Code `/code-review` on the pull request branch), as a complement to the human review. It is never automatic. The reviewing agent comments on correctness, edge cases, missing tests, style and security; it never approves or merges. When there is one, the human reviewer marks each finding as accepted or rejected, with a reason, in the pull request.
 - Agents never merge and never approve pull requests; a human approval decides the merge.
 - Never put secrets, credentials, tokens or personal data in code, prompts, logs or test fixtures.
 - Do not invent business rules. If a requirement is unclear, ask instead of guessing.

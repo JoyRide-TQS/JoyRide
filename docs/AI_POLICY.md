@@ -17,7 +17,7 @@ The course-wide rules on AI presented in the first lecture apply. In addition:
 ### Allowed
 - Generating production code, tests, Gherkin step definitions and documentation drafts.
 - Generating a story's implementation from its Gherkin scenarios or specification (AI4), delivered as a pull request.
-- AI-assisted code review on every pull request (AI3), as a complement to human review.
+- AI-assisted code review on pull requests (AI3), requested on demand by the reviewer, as a complement to human review. It is optional and never automatic.
 - Explaining errors, CI failures and unfamiliar APIs.
 
 ### Not allowed
@@ -29,8 +29,8 @@ The course-wide rules on AI presented in the first lecture apply. In addition:
 
 ### Practices
 - Agents follow [`AGENTS.md`](../AGENTS.md). The QA Engineer maintains it and keeps it consistent with the QA Manual; changes to it go through a pull request.
-- Every pull request states in the template whether it was AI-generated (mostly / partly / no) and which tool was used.
-- Reviewers mark each AI review finding as accepted or rejected in the pull request conversation.
+- Every pull request states in the template *(planned: not created yet)* whether it was AI-generated (mostly / partly / no) and which tool was used.
+- When a pull request has an AI review, the reviewer marks each finding as accepted or rejected, with a reason, in the pull request.
 - AI-generated code meets the same Definition of Done: tests, coverage and quality gate.
 
 ### Advice for newcomers
@@ -38,9 +38,11 @@ The course-wide rules on AI presented in the first lecture apply. In addition:
 - Review AI changes as strictly as a teammate's: check edge cases, invented APIs and missing tests.
 - If an AI suggestion conflicts with the QA Manual, the manual wins.
 
-## 3. Declaration of AI use
+## 3. AI Models
 
 | Tool or agent (and model) | Used for | How the output was verified |
 |---|---|---|
-|  |  | |
-| | | |
+| Claude Opus 5.5 | Backend, complex logic, story generation from specs (AI4) | Human PR review, CI, quality gate, mandatory tests |
+| Claude Sonnet 5.5 | Unit/integration tests, Gherkin steps, refactoring, docs, AI-assisted PR review (AI3) | Tests run locally and in CI, coverage check; review findings marked accepted/rejected in the PR; human approval decides |
+| Gemini Flash Hydrogen | Brainstorming, non-code work (ideas, personas and scenarios drafts, report wording) | Human review; Product Owner validates anything that affects requirements |
+
