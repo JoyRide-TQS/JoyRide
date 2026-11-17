@@ -302,13 +302,14 @@
       </plugin>
 
       <!-- Dependency scanning (QA Manual, section 3.4): fails on CVSS >= 7.
-        Run with `./mvnw dependency-check:check`; no NVD API key is used, so the first run is slow. -->
+        Run with `./mvnw dependency-check:check`; needs NVD_API_KEY in the environment. -->
       <plugin>
         <groupId>org.owasp</groupId>
         <artifactId>dependency-check-maven</artifactId>
         <version>${dependency-check.version}</version>
         <configuration>
           <failBuildOnCVSS>7</failBuildOnCVSS>
+          <nvdApiKeyEnvironmentVariable>NVD_API_KEY</nvdApiKeyEnvironmentVariable>
           <suppressionFiles>
             <suppressionFile>${project.basedir}/dependency-check-suppressions.xml</suppressionFile>
           </suppressionFiles>

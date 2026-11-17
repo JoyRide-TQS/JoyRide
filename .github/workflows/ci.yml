@@ -10,7 +10,7 @@
 # Push to main or manual run only:
 #   e2e               Playwright end-to-end tests of the web UI against the Docker Compose stack
 #
-# Repository secrets: SONAR_TOKEN, SONAR_HOST_URL, XRAY_CLIENT_ID, XRAY_CLIENT_SECRET
+# Repository secrets: SONAR_TOKEN, SONAR_HOST_URL, NVD_API_KEY, XRAY_CLIENT_ID, XRAY_CLIENT_SECRET
 # Repository variables: SONAR_ORGANIZATION (SonarCloud only), XRAY_PROJECT_KEY (defaults to SCRUM)
 # Failure notification: GitHub emails the author of the run when a job fails.
 
@@ -172,8 +172,14 @@ jobs:
 
       # Accepted false positives: projI/backend/dependency-check-suppressions.xml
       - name: OWASP Dependency-Check (fails on CVSS >= 7)
-        # No NVD API key: the first download of the database is slow; the cache above keeps later runs fast.
-        run: ./mvnw -B org.owasp:dependency-check-maven:check
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          if [ -z "$NVD_API_KEY" ]; then
+            echo "::error::NVD_API_KEY must be set as a repository secret (free key: https://nvd.nist.gov/developers/request-an-api-key)."
+            exit 1
+          fi
+          ./mvnw -B org.owasp:dependency-check-maven:check
 
       - name: Upload Dependency-Check report
         if: always()

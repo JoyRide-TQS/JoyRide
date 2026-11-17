@@ -43,7 +43,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Load tests: k6 (scripts in `projI/backend/src/test/k6/`) *(planned)*.
 - Coverage: JaCoCo (`jacoco-maven-plugin`); its XML report feeds SonarQube.
 - Static analysis and quality gate: SonarQube (`sonar-maven-plugin`).
-- Dependency scanning: OWASP Dependency-Check (`dependency-check-maven`) on every build; it fails the build on vulnerabilities with CVSS ≥ 7. Run it with `./mvnw dependency-check:check` (the CI `dependency-check` job does). No NVD API key is used: the first run downloads the NVD database slowly, and CI caches it between runs. Accepted false positives go in `projI/backend/dependency-check-suppressions.xml`, with a reason.
+- Dependency scanning: OWASP Dependency-Check (`dependency-check-maven`) on every build; it fails the build on vulnerabilities with CVSS ≥ 7. Run it with `./mvnw dependency-check:check` (the CI `dependency-check` job does); it needs `NVD_API_KEY` in the environment; never commit it. Accepted false positives go in `projI/backend/dependency-check-suppressions.xml`, with a reason.
 - Container image scanning: Trivy in the CI pipeline; it fails on high and critical vulnerabilities. The CI `container-scan` job builds `projI/backend/Dockerfile` and scans it. Accepted false positives go in `.trivyignore`, with a reason.
 - Formatting: `.editorconfig` (4 spaces for Java, 2 for XML/YAML/JSON/Markdown, LF, UTF-8). Keep every file LF. It is enforced by `editorconfig-checker` in CI (`lint` job; it skips the generated `mvnw` scripts) and a `.gitattributes` with `* text=auto eol=lf`.
 
