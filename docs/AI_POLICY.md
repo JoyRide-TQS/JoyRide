@@ -29,7 +29,7 @@ The course-wide rules on AI presented in the first lecture apply. In addition:
 
 ### Practices
 - Agents follow [`AGENTS.md`](../AGENTS.md). The QA Engineer maintains it and keeps it consistent with the QA Manual; changes to it go through a pull request.
-- Every pull request states in the template *(planned: not created yet)* whether it was AI-generated (mostly / partly / no) and which tool was used.
+- Every pull request states in the [pull request template](../.github/PULL_REQUEST_TEMPLATE.md) whether it was AI-generated (mostly / partly / no) and which tool was used.
 - When a pull request has an AI review, the reviewer marks each finding as accepted or rejected, with a reason, in the pull request.
 - AI-generated code meets the same Definition of Done: tests, coverage and quality gate.
 
