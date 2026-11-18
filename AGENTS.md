@@ -26,7 +26,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
     │       ├── e2e/java/           # end-to-end tests (*E2EIT.java, Playwright, `e2e` profile) (planned)
     │       └── test/
     │           ├── java/           # unit (*Test.java) and integration (*IT.java) tests
-    │           ├── resources/features/  # Gherkin scenarios (Cucumber) (planned)
+    │           ├── resources/features/  # Gherkin scenarios (Cucumber, run by CucumberIT)
     │           └── k6/             # load test scripts (planned)
     └── frontend/        # web UI (stack to be defined)
 ```
