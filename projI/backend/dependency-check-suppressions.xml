@@ -5,4 +5,14 @@
   Real vulnerabilities are fixed, not suppressed.
 -->
 <suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+  <suppress>
+    <notes><![CDATA[
+      False positive: CVE-2022-31691 affects the Spring Tools 4 IDE plugins (Eclipse and the VS Code
+      Spring Boot Tools extensions), not the spring-boot-devtools library. It is matched only because
+      of the spring_boot_tools / spring_tools CPE names. spring-boot-devtools is also optional and
+      not packaged in the production JAR.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:maven/org\.springframework\.boot/spring-boot-devtools@.*$</packageUrl>
+    <cve>CVE-2022-31691</cve>
+  </suppress>
 </suppressions>

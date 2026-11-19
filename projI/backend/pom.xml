@@ -46,7 +46,7 @@
     <coverage.branch.service>0.80</coverage.branch.service>
 
     <!-- SonarQube: the server URL is passed with -Dsonar.host.url or SONAR_HOST_URL, never hardcoded -->
-    <sonar.projectKey>joyride</sonar.projectKey>
+    <sonar.projectKey>JoyRide-TQS_JoyRide</sonar.projectKey>
     <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco-merged/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
     <sonar.coverage.exclusions>**/JoyrideApplication.java</sonar.coverage.exclusions>
   </properties>
