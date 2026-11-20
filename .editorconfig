@@ -12,6 +12,10 @@ insert_final_newline = true
 [*.{xml,yaml,yml,json,md}]
 indent_size = 2
 
+# Frontend (React + Vite): 2 spaces, the usual convention for JavaScript and TypeScript
+[projI/frontend/**.{ts,tsx,js,jsx,css,html}]
+indent_size = 2
+
 [*.cmd]
 end_of_line = crlf
 
