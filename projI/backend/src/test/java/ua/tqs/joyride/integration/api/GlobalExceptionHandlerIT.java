@@ -1,0 +1,149 @@
+package ua.tqs.joyride.integration.api;
+
+import static org.hamcrest.Matchers.aMapWithSize;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
+
+import ua.tqs.joyride.exception.BusinessRuleException;
+import ua.tqs.joyride.exception.ResourceNotFoundException;
+
+/**
+ * Every error reaches the client as an RFC 9457 problem detail with the right status, without leaking internals.
+ */
+@WebMvcTest(GlobalExceptionHandlerIT.FailingController.class)
+@Import(GlobalExceptionHandlerIT.FailingController.class)
+class GlobalExceptionHandlerIT {
+
+    private static final String BASE = "/api/v1/test-errors";
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Test
+    void missingResourceIsNotFound() throws Exception {
+        mvc.perform(get(BASE + "/not-found"))
+            .andExpect(status().isNotFound())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.status").value(404))
+            .andExpect(jsonPath("$.title").value("Resource not found"))
+            .andExpect(jsonPath("$.detail").value("Vehicle VH-0001 not found"))
+            .andExpect(jsonPath("$.instance").value(BASE + "/not-found"));
+    }
+
+    @Test
+    void brokenBusinessRuleIsUnprocessable() throws Exception {
+        mvc.perform(get(BASE + "/business-rule"))
+            .andExpect(status().isUnprocessableContent())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Business rule violated"))
+            .andExpect(jsonPath("$.detail").value("The hub has no free space"));
+    }
+
+    @Test
+    void databaseConstraintIsAConflictWithoutSqlDetails() throws Exception {
+        mvc.perform(get(BASE + "/conflict"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.title").value("Data conflict"))
+            .andExpect(jsonPath("$.detail").value("The request conflicts with existing data."))
+            .andExpect(content().string(not(containsString("users_email_key"))));
+    }
+
+    @Test
+    void unexpectedErrorIsAServerErrorWithoutInternalDetails() throws Exception {
+        mvc.perform(get(BASE + "/unexpected"))
+            .andExpect(status().isInternalServerError())
+            .andExpect(jsonPath("$.title").value("Unexpected error"))
+            .andExpect(jsonPath("$.detail").value("An unexpected error occurred."))
+            .andExpect(content().string(not(containsString("secret internal state"))));
+    }
+
+    @Test
+    void invalidBodyListsEachInvalidField() throws Exception {
+        mvc.perform(post(BASE + "/validated").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"\", \"seats\": 0}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Invalid request"))
+            .andExpect(jsonPath("$.errors", aMapWithSize(2)))
+            .andExpect(jsonPath("$.errors.name").value("must not be blank"))
+            .andExpect(jsonPath("$.errors.seats").value("must be greater than 0"));
+    }
+
+    @Test
+    void validBodyIsAccepted() throws Exception {
+        mvc.perform(post(BASE + "/validated").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Tour\", \"seats\": 2}"))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void malformedJsonIsABadRequest() throws Exception {
+        mvc.perform(post(BASE + "/validated").contentType(MediaType.APPLICATION_JSON).content("{not json"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void unsupportedMethodKeepsItsStandardStatus() throws Exception {
+        mvc.perform(post(BASE + "/not-found"))
+            .andExpect(status().isMethodNotAllowed())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    record TestRequest(@NotBlank String name, @Positive int seats) {
+    }
+
+    /** Test-only endpoints that fail on purpose; nested, so the application never scans it. */
+    @RestController
+    @RequestMapping(BASE)
+    static class FailingController {
+
+        @GetMapping("/not-found")
+        void notFound() {
+            throw new ResourceNotFoundException("Vehicle VH-0001 not found");
+        }
+
+        @GetMapping("/business-rule")
+        void businessRule() {
+            throw new BusinessRuleException("The hub has no free space");
+        }
+
+        @GetMapping("/conflict")
+        void conflict() {
+            throw new DataIntegrityViolationException("duplicate key value violates unique constraint \"users_email_key\"");
+        }
+
+        @GetMapping("/unexpected")
+        void unexpected() {
+            throw new IllegalStateException("secret internal state");
+        }
+
+        @PostMapping("/validated")
+        void validated(@Valid @RequestBody TestRequest request) {
+            // only the validation of the body is under test
+        }
+    }
+}
