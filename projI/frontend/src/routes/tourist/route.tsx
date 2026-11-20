@@ -1,7 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { TouristLayout } from '../../pages/tourist/TouristLayout'
+import { requireRole } from '../../utils/requireRole'
 
-/** Layout route for every URL under /tourist. */
+/** Layout route for every URL under /tourist; only tourists may open it. */
 export const Route = createFileRoute('/tourist')({
+  beforeLoad: ({ context }) => requireRole(context.auth, 'TOURIST'),
   component: TouristLayout,
 })

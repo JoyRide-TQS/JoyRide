@@ -1,2 +1,0 @@
-This is where the context will be:
-- like dark/light mode

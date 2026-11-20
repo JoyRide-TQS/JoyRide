@@ -1,1 +1,0 @@
-This is where the API will be called (connection between backend and frontend)
