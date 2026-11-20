@@ -48,7 +48,6 @@ CREATE TABLE users (
     id            UUID PRIMARY KEY,
     external_id   VARCHAR(255) NOT NULL UNIQUE, -- "sub" claim from Keycloak; no passwords are stored
     email         VARCHAR(255) NOT NULL UNIQUE,
-    role          VARCHAR(255) NOT NULL CHECK (role IN ('ADMIN', 'OPERATOR', 'TOURIST')),
     created_at    TIMESTAMP(6) WITH TIME ZONE NOT NULL,
     fname         VARCHAR(255),
     lname         VARCHAR(255)

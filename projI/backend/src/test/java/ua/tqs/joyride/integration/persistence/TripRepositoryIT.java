@@ -12,7 +12,6 @@ import org.springframework.context.annotation.Import;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.Itinerary;
-import ua.tqs.joyride.entity.Role;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.User;
@@ -49,7 +48,7 @@ class TripRepositoryIT {
         Hub hub = em.persist(TestData.hub(company, em.persist(TestData.service(company))));
         Vehicle vehicle = em.persist(TestData.vehicle(company, hub));
         Driver driver = em.persist(TestData.driver(company));
-        Itinerary itinerary = em.persist(TestData.itinerary(em.persist(TestData.user(Role.OPERATOR)), company));
+        Itinerary itinerary = em.persist(TestData.itinerary(em.persist(TestData.user()), company));
 
         Trip trip = TestData.trip(company, hub, vehicle);
         trip.setRoute(ROUTE);
@@ -82,7 +81,7 @@ class TripRepositoryIT {
     @Test
     void savesAndLoadsAnItineraryCreatedByAUser() {
         Company company = em.persist(TestData.company());
-        User creator = em.persist(TestData.user(Role.TOURIST));
+        User creator = em.persist(TestData.user());
         Itinerary itinerary = itineraries.saveAndFlush(TestData.itinerary(creator, company));
         em.clear();
 

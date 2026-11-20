@@ -12,7 +12,6 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
-import ua.tqs.joyride.entity.Role;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
@@ -42,7 +41,7 @@ class BookingRepositoryIT {
 
     @Test
     void touristSharesTheIdOfItsUser() {
-        User user = em.persist(TestData.user(Role.TOURIST));
+        User user = em.persist(TestData.user());
         Tourist tourist = new Tourist();
         tourist.setUser(user);
         tourist.setBirthDate(LocalDate.of(2000, 1, 15));
@@ -53,13 +52,13 @@ class BookingRepositoryIT {
 
         assertThat(loaded.getUserId()).isEqualTo(user.getId());
         assertThat(loaded.getBirthDate()).isEqualTo(LocalDate.of(2000, 1, 15));
-        assertThat(loaded.getUser().getRole()).isEqualTo(Role.TOURIST);
+        assertThat(loaded.getUser().getEmail()).isEqualTo(user.getEmail());
     }
 
     @Test
     void savesAndLoadsABooking() {
         Tourist tourist = new Tourist();
-        tourist.setUser(em.persist(TestData.user(Role.TOURIST)));
+        tourist.setUser(em.persist(TestData.user()));
         em.persist(tourist);
         Company company = em.persist(TestData.company());
         Trip trip = em.persist(TestData.trip(company, null, null));

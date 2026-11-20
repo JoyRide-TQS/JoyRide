@@ -12,7 +12,6 @@ import org.springframework.context.annotation.Import;
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.BaseEntity;
-import ua.tqs.joyride.entity.Role;
 import ua.tqs.joyride.entity.UserProfile;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
@@ -76,7 +75,7 @@ class BaseEntityIT {
         assertThat(unsaved).isEqualTo(unsaved).isNotEqualTo(new Tourist()).isNotEqualTo(null);
 
         Tourist tourist = new Tourist();
-        tourist.setUser(em.persist(TestData.user(Role.TOURIST)));
+        tourist.setUser(em.persist(TestData.user()));
         int before = tourist.hashCode();
         em.persistAndFlush(tourist);
         em.clear();

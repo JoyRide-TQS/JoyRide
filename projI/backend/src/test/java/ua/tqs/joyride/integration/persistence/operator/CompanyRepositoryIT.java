@@ -11,7 +11,6 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
-import ua.tqs.joyride.entity.Role;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
@@ -57,7 +56,7 @@ class CompanyRepositoryIT {
     @Test
     void operatorSharesTheIdOfItsUserAndBelongsToACompany() {
         Company company = em.persist(TestData.company());
-        User user = em.persist(TestData.user(Role.OPERATOR));
+        User user = em.persist(TestData.user());
         Operator operator = new Operator();
         operator.setUser(user);
         operator.setCompany(company);
@@ -67,7 +66,7 @@ class CompanyRepositoryIT {
         Operator loaded = operators.findById(user.getId()).orElseThrow();
 
         assertThat(loaded.getUserId()).isEqualTo(user.getId());
-        assertThat(loaded.getUser().getRole()).isEqualTo(Role.OPERATOR);
+        assertThat(loaded.getUser().getEmail()).isEqualTo(user.getEmail());
         assertThat(loaded.getCompany().getId()).isEqualTo(company.getId());
     }
 

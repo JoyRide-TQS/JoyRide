@@ -7,7 +7,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import ua.tqs.joyride.entity.Itinerary;
-import ua.tqs.joyride.entity.Role;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
@@ -31,13 +30,12 @@ public final class TestData {
         return NOW.plus(minutesFromNow, ChronoUnit.MINUTES);
     }
 
-    public static User user(Role role) {
+    public static User user() {
         User user = new User();
-        user.setEmail(role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.test");
+        user.setEmail("user-" + UUID.randomUUID() + "@example.test");
         user.setExternalId(UUID.randomUUID().toString());
-        user.setRole(role);
         user.setFname("Test");
-        user.setLname(role.name().charAt(0) + role.name().substring(1).toLowerCase());
+        user.setLname("User");
         return user;
     }
 

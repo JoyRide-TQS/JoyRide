@@ -6,10 +6,13 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 
+/**
+ * Local record of a person who uses JoyRide, linked to their account in the identity provider (Keycloak).
+ * Keycloak is the source of truth for credentials and roles; what a user is (admin, operator, tourist)
+ * is given by the token and by their profile rows in {@link Admin}, {@code Operator} and {@code Tourist}.
+ */
 // "user" is a reserved word in PostgreSQL, hence the plural table name.
 @Entity
 @Table(name = "users")
@@ -24,10 +27,6 @@ public class User extends BaseEntity {
      */
     @Column(name = "external_id", nullable = false, unique = true)
     private String externalId;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private Role role;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -51,14 +50,6 @@ public class User extends BaseEntity {
 
     public void setExternalId(String externalId) {
         this.externalId = externalId;
-    }
-
-    public Role getRole() {
-        return role;
-    }
-
-    public void setRole(Role role) {
-        this.role = role;
     }
 
     public Instant getCreatedAt() {

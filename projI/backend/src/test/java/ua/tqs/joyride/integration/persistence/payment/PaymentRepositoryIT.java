@@ -11,7 +11,6 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
-import ua.tqs.joyride.entity.Role;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentAlloc;
@@ -43,7 +42,7 @@ class PaymentRepositoryIT {
     @Test
     void savesAPaymentAndItsAllocationToACompany() {
         Tourist tourist = new Tourist();
-        tourist.setUser(em.persist(TestData.user(Role.TOURIST)));
+        tourist.setUser(em.persist(TestData.user()));
         em.persist(tourist);
         Company company = em.persist(TestData.company());
         Booking booking = new Booking();
