@@ -6,13 +6,13 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+import ua.tqs.joyride.entity.operator.Company;
+
 @Entity
 @Table(name = "itinerary")
 public class Itinerary extends BaseEntity {
 
     private String name;
-
-    private String status;
 
     /** The user (operator or tourist) who created the itinerary. */
     @ManyToOne(fetch = FetchType.LAZY)
@@ -29,14 +29,6 @@ public class Itinerary extends BaseEntity {
 
     public void setName(String name) {
         this.name = name;
-    }
-
-    public String getStatus() {
-        return status;
-    }
-
-    public void setStatus(String status) {
-        this.status = status;
     }
 
     public User getUser() {

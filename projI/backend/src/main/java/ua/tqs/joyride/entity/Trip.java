@@ -13,6 +13,11 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.Driver;
+import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.Vehicle;
+
 @Entity
 @Table(name = "trip")
 public class Trip extends BaseEntity {
@@ -34,7 +39,9 @@ public class Trip extends BaseEntity {
     @Column(precision = 10, scale = 2)
     private BigDecimal price;
 
-    private String status;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "status_id")
+    private TripStatus status;
 
     @Column(name = "actual_start")
     private Instant actualStart;
@@ -110,11 +117,11 @@ public class Trip extends BaseEntity {
         this.price = price;
     }
 
-    public String getStatus() {
+    public TripStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(TripStatus status) {
         this.status = status;
     }
 
