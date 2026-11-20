@@ -36,6 +36,7 @@
     <sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
     <dependency-check.version>13.0.0</dependency-check.version>
     <playwright.version>1.65.0</playwright.version>
+    <springdoc.version>3.2.0</springdoc.version>
 
     <!-- End-to-end tests: URL of the running web UI, override with -De2e.baseUrl=... -->
     <e2e.baseUrl>http://localhost:3000</e2e.baseUrl>
@@ -82,6 +83,12 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+    <!-- API docs: OpenAPI 3 at /v3/api-docs and Swagger UI at /swagger-ui.html -->
+    <dependency>
+      <groupId>org.springdoc</groupId>
+      <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+      <version>${springdoc.version}</version>
     </dependency>
     <dependency>
       <groupId>org.flywaydb</groupId>

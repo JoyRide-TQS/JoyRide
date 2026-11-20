@@ -18,8 +18,12 @@ public class User extends BaseEntity {
     @Column(nullable = false, unique = true)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
-    private String passwordHash;
+    /**
+     * Id of the user in the identity provider (Keycloak): the {@code sub} claim of their access token.
+     * Credentials live only in the identity provider; the backend never stores passwords.
+     */
+    @Column(name = "external_id", nullable = false, unique = true)
+    private String externalId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -41,12 +45,12 @@ public class User extends BaseEntity {
         this.email = email;
     }
 
-    public String getPasswordHash() {
-        return passwordHash;
+    public String getExternalId() {
+        return externalId;
     }
 
-    public void setPasswordHash(String passwordHash) {
-        this.passwordHash = passwordHash;
+    public void setExternalId(String externalId) {
+        this.externalId = externalId;
     }
 
     public Role getRole() {

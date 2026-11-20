@@ -39,7 +39,7 @@ class UserRepositoryIT {
         User loaded = users.findById(user.getId()).orElseThrow();
 
         assertThat(loaded.getEmail()).isEqualTo(user.getEmail());
-        assertThat(loaded.getPasswordHash()).isEqualTo("not-a-real-hash");
+        assertThat(loaded.getExternalId()).isEqualTo(user.getExternalId());
         assertThat(loaded.getRole()).isEqualTo(Role.OPERATOR);
         assertThat(loaded.getFname()).isEqualTo("Test");
         assertThat(loaded.getLname()).isEqualTo("Operator");
@@ -53,6 +53,25 @@ class UserRepositoryIT {
 
         User second = TestData.user(Role.TOURIST);
         second.setEmail(first.getEmail());
+
+        assertThatThrownBy(() -> users.saveAndFlush(second)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void findsTheUserBehindAnAccessToken() {
+        User user = users.saveAndFlush(TestData.user(Role.TOURIST));
+        em.clear();
+
+        assertThat(users.findByExternalId(user.getExternalId())).get().extracting(User::getId).isEqualTo(user.getId());
+        assertThat(users.findByExternalId("unknown-subject")).isEmpty();
+    }
+
+    @Test
+    void externalIdMustBeUnique() {
+        User first = users.saveAndFlush(TestData.user(Role.TOURIST));
+
+        User second = TestData.user(Role.TOURIST);
+        second.setExternalId(first.getExternalId());
 
         assertThatThrownBy(() -> users.saveAndFlush(second)).isInstanceOf(DataIntegrityViolationException.class);
     }

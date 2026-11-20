@@ -34,7 +34,7 @@ public final class TestData {
     public static User user(Role role) {
         User user = new User();
         user.setEmail(role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.test");
-        user.setPasswordHash("not-a-real-hash");
+        user.setExternalId(UUID.randomUUID().toString());
         user.setRole(role);
         user.setFname("Test");
         user.setLname(role.name().charAt(0) + role.name().substring(1).toLowerCase());
