@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Import;
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.BaseEntity;
+import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.UserProfile;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
@@ -28,23 +29,29 @@ class BaseEntityIT {
     private TestEntityManager em;
 
     @Test
-    void unsavedEntitiesAreOnlyEqualToThemselves() {
-        Company first = TestData.company();
-        Company second = TestData.company();
-
-        assertThat(first).isEqualTo(first).isNotEqualTo(second).isNotEqualTo(null).isNotEqualTo("company");
-        assertThat(first.getId()).isNull();
+    void unsavedEntityIsOnlyEqualToItself() {
+        assertOnlyEqualToItself(TestData.company(), TestData.company());
     }
 
     @Test
-    void hashCodeDoesNotChangeWhenTheEntityIsSaved() {
+    void unsavedProfileIsOnlyEqualToItself() {
+        assertOnlyEqualToItself(new Tourist(), new Tourist());
+    }
+
+    @Test
+    void entityHashCodeDoesNotChangeWhenSaved() {
         Company company = TestData.company();
-        int before = company.hashCode();
 
-        em.persistAndFlush(company);
-
+        assertHashCodeSurvivesSaving(company);
         assertThat(company.getId()).isNotNull();
-        assertThat(company.hashCode()).isEqualTo(before);
+    }
+
+    @Test
+    void profileHashCodeDoesNotChangeWhenSaved() {
+        Tourist tourist = touristOf(em.persist(TestData.user()));
+
+        assertHashCodeSurvivesSaving(tourist);
+        assertThat(tourist.getUserId()).isNotNull();
     }
 
     @Test
@@ -62,6 +69,16 @@ class BaseEntityIT {
     }
 
     @Test
+    void reloadedProfileIsEqualToTheSavedOne() {
+        Tourist tourist = em.persistAndFlush(touristOf(em.persist(TestData.user())));
+        em.clear();
+
+        Tourist reloaded = em.find(Tourist.class, tourist.getUserId());
+
+        assertThat(reloaded).isEqualTo(tourist).hasSameHashCodeAs(tourist);
+    }
+
+    @Test
     void entitiesOfDifferentTypesAreNeverEqual() {
         Company company = em.persist(TestData.company());
         Driver driver = em.persistAndFlush(TestData.driver(company));
@@ -70,20 +87,42 @@ class BaseEntityIT {
     }
 
     @Test
-    void profilesAreEqualWhenTheyShareTheSameUser() {
-        Tourist unsaved = new Tourist();
-        assertThat(unsaved).isEqualTo(unsaved).isNotEqualTo(new Tourist()).isNotEqualTo(null);
+    void profilesOfDifferentTypesAreNeverEqual() {
+        Tourist tourist = em.persistAndFlush(touristOf(em.persist(TestData.user())));
+        Admin admin = new Admin();
+        admin.setUser(tourist.getUser());
 
+        assertThat((Object) tourist).isNotEqualTo(admin);
+    }
+
+    /**
+     * Equals contract of an unsaved entity: equal to itself, not to another unsaved instance, null or another type.
+     * The values are typed as Object on purpose, so the comparisons are allowed by the compiler and by SonarQube.
+     */
+    private static void assertOnlyEqualToItself(Object entity, Object anotherOfTheSameType) {
+        Object sameReference = entity;
+        Object nothing = null;
+        Object notAnEntity = "not an entity";
+
+        assertThat(entity)
+            .isEqualTo(sameReference)
+            .isNotEqualTo(anotherOfTheSameType)
+            .isNotEqualTo(nothing)
+            .isNotEqualTo(notAnEntity);
+    }
+
+    /** Saving assigns the id, but must not change the hash code (or the entity is lost inside a HashSet). */
+    private void assertHashCodeSurvivesSaving(Object entity) {
+        int before = entity.hashCode();
+
+        em.persistAndFlush(entity);
+
+        assertThat(entity.hashCode()).isEqualTo(before);
+    }
+
+    private static Tourist touristOf(User user) {
         Tourist tourist = new Tourist();
-        tourist.setUser(em.persist(TestData.user()));
-        int before = tourist.hashCode();
-        em.persistAndFlush(tourist);
-        em.clear();
-
-        Tourist reloaded = em.find(Tourist.class, tourist.getUserId());
-
-        assertThat(reloaded).isEqualTo(tourist).hasSameHashCodeAs(tourist);
-        assertThat(tourist.hashCode()).isEqualTo(before);
-        assertThat((Object) reloaded).isNotEqualTo(new Admin());
+        tourist.setUser(user);
+        return tourist;
     }
 }
