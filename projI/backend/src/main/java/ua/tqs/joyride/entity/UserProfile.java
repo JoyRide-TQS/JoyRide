@@ -46,7 +46,8 @@ public abstract class UserProfile {
         if (!(o instanceof UserProfile other) || Hibernate.getClass(this) != Hibernate.getClass(other)) {
             return false;
         }
-        return userId != null && userId.equals(other.getUserId());
+        // Use the getter, not the field: on a lazy Hibernate proxy the field is always null.
+        return getUserId() != null && getUserId().equals(other.getUserId());
     }
 
     @Override

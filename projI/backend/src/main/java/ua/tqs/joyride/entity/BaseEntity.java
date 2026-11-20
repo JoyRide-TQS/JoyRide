@@ -31,7 +31,8 @@ public abstract class BaseEntity {
         if (!(o instanceof BaseEntity other) || Hibernate.getClass(this) != Hibernate.getClass(other)) {
             return false;
         }
-        return id != null && id.equals(other.getId());
+        // Use the getter, not the field: on a lazy Hibernate proxy the field is always null.
+        return getId() != null && getId().equals(other.getId());
     }
 
     @Override

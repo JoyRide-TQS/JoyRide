@@ -1,0 +1,120 @@
+package ua.tqs.joyride.integration.persistence;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+
+import ua.tqs.joyride.entity.Itinerary;
+import ua.tqs.joyride.entity.Role;
+import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.User;
+import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.Driver;
+import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.ServiceOffering;
+import ua.tqs.joyride.entity.operator.Vehicle;
+
+/**
+ * Builders of synthetic, unsaved entities for persistence tests. No real names or personal data.
+ */
+public final class TestData {
+
+    /** A fixed instant at microsecond precision, the precision PostgreSQL stores. */
+    public static final Instant NOW = Instant.parse("2026-06-01T10:15:30.123456Z");
+
+    private TestData() {
+    }
+
+    public static Instant at(long minutesFromNow) {
+        return NOW.plus(minutesFromNow, ChronoUnit.MINUTES);
+    }
+
+    public static User user(Role role) {
+        User user = new User();
+        user.setEmail(role.name().toLowerCase() + "-" + UUID.randomUUID() + "@example.test");
+        user.setPasswordHash("not-a-real-hash");
+        user.setRole(role);
+        user.setFname("Test");
+        user.setLname(role.name().charAt(0) + role.name().substring(1).toLowerCase());
+        return user;
+    }
+
+    public static Company company() {
+        Company company = new Company();
+        company.setName("Test Company");
+        company.setEmail("company-" + UUID.randomUUID() + "@example.test");
+        company.setNif("999999990");
+        company.setStripeAccountId("acct_test_0001");
+        company.setActive(true);
+        return company;
+    }
+
+    public static ServiceOffering service(Company company) {
+        ServiceOffering service = new ServiceOffering();
+        service.setServiceType("Guided tour");
+        service.setDescription("Synthetic service for tests");
+        service.setCompany(company);
+        return service;
+    }
+
+    public static Hub hub(Company company, ServiceOffering service) {
+        Hub hub = new Hub();
+        hub.setName("Test Hub");
+        hub.setAddress("1 Test Street");
+        hub.setLatitude(new BigDecimal("40.640600"));
+        hub.setLongitude(new BigDecimal("-8.653800"));
+        hub.setMaxVehicles(10);
+        hub.setService(service);
+        hub.setCompany(company);
+        return hub;
+    }
+
+    public static Vehicle vehicle(Company company, Hub hub) {
+        Vehicle vehicle = new Vehicle();
+        vehicle.setCode("VH-0001");
+        vehicle.setEnergyType("ELECTRIC");
+        vehicle.setSeatCapacity(20);
+        vehicle.setDescription("Synthetic vehicle for tests");
+        vehicle.setHub(hub);
+        vehicle.setLatitude(new BigDecimal("40.641200"));
+        vehicle.setLongitude(new BigDecimal("-8.654100"));
+        vehicle.setLastTelemetryAt(NOW);
+        vehicle.setEnergyLevel(new BigDecimal("87.50"));
+        vehicle.setCompany(company);
+        return vehicle;
+    }
+
+    public static Driver driver(Company company) {
+        Driver driver = new Driver();
+        driver.setLicenceNumber("TEST-000001");
+        driver.setLicenceCategory("B");
+        driver.setLicenceExpiry(LocalDate.of(2030, 12, 31));
+        driver.setFname("Test");
+        driver.setLname("Driver");
+        driver.setCompany(company);
+        return driver;
+    }
+
+    public static Itinerary itinerary(User creator, Company company) {
+        Itinerary itinerary = new Itinerary();
+        itinerary.setName("Test Itinerary");
+        itinerary.setUser(creator);
+        itinerary.setCompany(company);
+        return itinerary;
+    }
+
+    public static Trip trip(Company company, Hub hub, Vehicle vehicle) {
+        Trip trip = new Trip();
+        trip.setTitle("Test Trip");
+        trip.setScheduledStart(at(60));
+        trip.setScheduledEnd(at(120));
+        trip.setCapacity(20);
+        trip.setPrice(new BigDecimal("15.00"));
+        trip.setHub(hub);
+        trip.setVehicle(vehicle);
+        trip.setCompany(company);
+        return trip;
+    }
+}

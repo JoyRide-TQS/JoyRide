@@ -1,0 +1,156 @@
+package ua.tqs.joyride.integration.persistence.operator;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.math.BigDecimal;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.context.annotation.Import;
+
+import ua.tqs.joyride.TestcontainersConfiguration;
+import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.MaintenanceTicket;
+import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
+import ua.tqs.joyride.entity.operator.ServiceOffering;
+import ua.tqs.joyride.entity.operator.Vehicle;
+import ua.tqs.joyride.entity.operator.VehicleCategory;
+import ua.tqs.joyride.entity.operator.VehicleHistory;
+import ua.tqs.joyride.entity.operator.VehicleState;
+import ua.tqs.joyride.integration.persistence.TestData;
+import ua.tqs.joyride.repository.operator.HubRepository;
+import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
+import ua.tqs.joyride.repository.operator.MaintenanceTicketStatusRepository;
+import ua.tqs.joyride.repository.operator.ServiceOfferingRepository;
+import ua.tqs.joyride.repository.operator.VehicleHistoryRepository;
+import ua.tqs.joyride.repository.operator.VehicleRepository;
+import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
+import ua.tqs.joyride.repository.operator.VehicleTypeRepository;
+
+/**
+ * The fleet: services, hubs, vehicles, their telemetry history and maintenance tickets.
+ */
+@DataJpaTest
+@Import(TestcontainersConfiguration.class)
+class VehicleRepositoryIT {
+
+    @Autowired
+    private VehicleRepository vehicles;
+
+    @Autowired
+    private VehicleTypeRepository vehicleTypes;
+
+    @Autowired
+    private VehicleStatusRepository vehicleStatuses;
+
+    @Autowired
+    private VehicleHistoryRepository history;
+
+    @Autowired
+    private HubRepository hubs;
+
+    @Autowired
+    private ServiceOfferingRepository services;
+
+    @Autowired
+    private MaintenanceTicketRepository tickets;
+
+    @Autowired
+    private MaintenanceTicketStatusRepository ticketStatuses;
+
+    @Autowired
+    private TestEntityManager em;
+
+    @Test
+    void savesAndLoadsAServiceAndItsHub() {
+        Company company = em.persist(TestData.company());
+        ServiceOffering service = services.save(TestData.service(company));
+        Hub hub = hubs.saveAndFlush(TestData.hub(company, service));
+        em.clear();
+
+        Hub loaded = hubs.findById(hub.getId()).orElseThrow();
+
+        assertThat(loaded.getName()).isEqualTo("Test Hub");
+        assertThat(loaded.getAddress()).isEqualTo("1 Test Street");
+        assertThat(loaded.getLatitude()).isEqualByComparingTo("40.640600");
+        assertThat(loaded.getLongitude()).isEqualByComparingTo("-8.653800");
+        assertThat(loaded.getMaxVehicles()).isEqualTo(10);
+        assertThat(loaded.getCompany().getId()).isEqualTo(company.getId());
+        assertThat(loaded.getService().getServiceType()).isEqualTo("Guided tour");
+        assertThat(loaded.getService().getDescription()).isEqualTo("Synthetic service for tests");
+        assertThat(loaded.getService().getCompany().getId()).isEqualTo(company.getId());
+    }
+
+    @Test
+    void savesAndLoadsAVehicleWithItsTypeAndStatus() {
+        Company company = em.persist(TestData.company());
+        Hub hub = em.persist(TestData.hub(company, em.persist(TestData.service(company))));
+        Vehicle vehicle = TestData.vehicle(company, hub);
+        vehicle.setType(vehicleTypes.findByType(VehicleCategory.TUKTUK).orElseThrow());
+        vehicle.setStatus(vehicleStatuses.findByStatus(VehicleState.AVAILABLE).orElseThrow());
+        vehicles.saveAndFlush(vehicle);
+        em.clear();
+
+        Vehicle loaded = vehicles.findById(vehicle.getId()).orElseThrow();
+
+        assertThat(loaded.getCode()).isEqualTo("VH-0001");
+        assertThat(loaded.getEnergyType()).isEqualTo("ELECTRIC");
+        assertThat(loaded.getSeatCapacity()).isEqualTo(20);
+        assertThat(loaded.getDescription()).isEqualTo("Synthetic vehicle for tests");
+        assertThat(loaded.getLatitude()).isEqualByComparingTo("40.641200");
+        assertThat(loaded.getLongitude()).isEqualByComparingTo("-8.654100");
+        assertThat(loaded.getLastTelemetryAt()).isEqualTo(TestData.NOW);
+        assertThat(loaded.getEnergyLevel()).isEqualByComparingTo("87.50");
+        assertThat(loaded.getType().getType()).isEqualTo(VehicleCategory.TUKTUK);
+        assertThat(loaded.getStatus().getStatus()).isEqualTo(VehicleState.AVAILABLE);
+        assertThat(loaded.getHub().getId()).isEqualTo(hub.getId());
+        assertThat(loaded.getCompany().getId()).isEqualTo(company.getId());
+    }
+
+    @Test
+    void savesAndLoadsATelemetryReading() {
+        Company company = em.persist(TestData.company());
+        Vehicle vehicle = em.persist(TestData.vehicle(company, null));
+        VehicleHistory reading = new VehicleHistory();
+        reading.setVehicle(vehicle);
+        reading.setLatitude(new BigDecimal("40.630000"));
+        reading.setLongitude(new BigDecimal("-8.650000"));
+        reading.setRecordedAt(TestData.at(5));
+        reading.setEnergyLevel(new BigDecimal("64.25"));
+        history.saveAndFlush(reading);
+        em.clear();
+
+        VehicleHistory loaded = history.findById(reading.getId()).orElseThrow();
+
+        assertThat(loaded.getVehicle().getId()).isEqualTo(vehicle.getId());
+        assertThat(loaded.getLatitude()).isEqualByComparingTo("40.630000");
+        assertThat(loaded.getLongitude()).isEqualByComparingTo("-8.650000");
+        assertThat(loaded.getRecordedAt()).isEqualTo(TestData.at(5));
+        assertThat(loaded.getEnergyLevel()).isEqualByComparingTo("64.25");
+    }
+
+    @Test
+    void savesAndLoadsAMaintenanceTicket() {
+        Company company = em.persist(TestData.company());
+        Vehicle vehicle = em.persist(TestData.vehicle(company, null));
+        MaintenanceTicket ticket = new MaintenanceTicket();
+        ticket.setVehicle(vehicle);
+        ticket.setCompany(company);
+        ticket.setTitle("Flat tyre");
+        ticket.setDescription("Synthetic problem report");
+        ticket.setStatus(ticketStatuses.findByStatus(MaintenanceTicketState.OPEN).orElseThrow());
+        tickets.saveAndFlush(ticket);
+        em.clear();
+
+        MaintenanceTicket loaded = tickets.findById(ticket.getId()).orElseThrow();
+
+        assertThat(loaded.getVehicle().getId()).isEqualTo(vehicle.getId());
+        assertThat(loaded.getCompany().getId()).isEqualTo(company.getId());
+        assertThat(loaded.getTitle()).isEqualTo("Flat tyre");
+        assertThat(loaded.getDescription()).isEqualTo("Synthetic problem report");
+        assertThat(loaded.getStatus().getStatus()).isEqualTo(MaintenanceTicketState.OPEN);
+    }
+}

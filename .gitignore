@@ -3,3 +3,4 @@
 
 # Local environment secrets
 .env
+.vscode
