@@ -39,5 +39,8 @@ class OpenApiIT {
         mvc.perform(get("/swagger-ui.html"))
             .andExpect(status().is3xxRedirection())
             .andExpect(redirectedUrl("/swagger-ui/index.html"));
+
+        mvc.perform(get("/swagger-ui/index.html"))
+            .andExpect(status().isOk());
     }
 }

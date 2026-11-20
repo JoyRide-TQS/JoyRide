@@ -37,6 +37,10 @@
     <dependency-check.version>13.0.0</dependency-check.version>
     <playwright.version>1.65.0</playwright.version>
     <springdoc.version>3.2.0</springdoc.version>
+    <!-- Overrides the Swagger UI bundled by springdoc (5.34.0). 5.34.1 ships DOMPurify 3.4.17, which fixes
+      CVE-2026-116802, CVE-2026-116803 and CVE-2026-116804 (CVSS 10.0). Also read by
+      springdoc.swagger-ui.version in application.properties; remove both when springdoc bundles >= 5.34.1. -->
+    <swagger-ui.version>5.34.1</swagger-ui.version>
 
     <!-- End-to-end tests: URL of the running web UI, override with -De2e.baseUrl=... -->
     <e2e.baseUrl>http://localhost:3000</e2e.baseUrl>
@@ -60,6 +64,11 @@
         <version>${cucumber.version}</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.webjars</groupId>
+        <artifactId>swagger-ui</artifactId>
+        <version>${swagger-ui.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
