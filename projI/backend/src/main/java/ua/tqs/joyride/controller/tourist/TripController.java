@@ -67,10 +67,10 @@ public class TripController {
 
     @GetMapping("/filter-options")
     @PreAuthorize("hasRole('TOURIST')")
-    @Operation(summary = "Choices of the departure point and company filters",
-            description = "The departure points (hub names, each with the addresses of the hubs with that name) and the "
-                    + "companies of the trips that can still be booked, by name, so every choice finds at least one "
-                    + "trip. Vehicle types are fixed: MOLICEIRO, TUKTUK, KART and TOURIST_TRAIN.")
+    @Operation(summary = "Choices of the trip search filters",
+            description = "Every departure point (hub names, each with the addresses of the hubs with that name), "
+                    + "company and vehicle type on the platform, by name, with or without trips at the moment: "
+                    + "choosing one without trips finds none. Deactivated companies and their hubs are left out.")
     @ApiResponse(responseCode = "200", description = "The choices (possibly none)")
     public TripFilterOptionsResponse filterOptions() {
         return tripSearchService.filterOptions();

@@ -21,9 +21,12 @@ import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.DeparturePointOption
 import ua.tqs.joyride.dto.tourist.TripSearchFilters;
 import ua.tqs.joyride.dto.tourist.TripSearchResponse;
 import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.repository.DeparturePointRow;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripSearchRow;
+import ua.tqs.joyride.repository.operator.CompanyRepository;
+import ua.tqs.joyride.repository.operator.HubRepository;
 
 /**
  * Search of available trips for tourists (SCRUM-58). Only trips that can still be booked are offered: scheduled,
@@ -36,26 +39,29 @@ public class TripSearchService {
     public static final Duration BOOKING_CUTOFF = Duration.ofMinutes(30);
 
     private final TripRepository trips;
+    private final HubRepository hubs;
+    private final CompanyRepository companies;
     private final Clock clock;
 
-    public TripSearchService(TripRepository trips, Clock clock) {
+    public TripSearchService(TripRepository trips, HubRepository hubs, CompanyRepository companies, Clock clock) {
         this.trips = trips;
+        this.hubs = hubs;
+        this.companies = companies;
         this.clock = clock;
     }
 
     /**
-     * The choices of the departure point and company filters: those of the trips that can still be booked (BR12), so
-     * every choice finds at least one trip. Hubs with the same name (ignoring case) are one departure point, because
-     * the search matches them by name.
+     * The choices of the filters: every departure point, company and vehicle type on the platform, with or without
+     * trips at the moment (choosing one without trips finds none, AC2); deactivated companies and their hubs are left
+     * out. Hubs with the same name (ignoring case) are one departure point, because the search matches them by name.
      */
     @Transactional(readOnly = true)
     public TripFilterOptionsResponse filterOptions() {
-        Instant cutoff = clock.instant().plus(BOOKING_CUTOFF);
-        List<DeparturePointOption> departurePoints = departurePoints(trips.findDeparturePointsOfAvailableTrips(cutoff));
-        List<CompanyOption> companies = trips.findCompaniesOfAvailableTrips(cutoff).stream()
+        List<DeparturePointOption> departurePoints = departurePoints(hubs.findDeparturePointsOfActiveCompanies());
+        List<CompanyOption> companyOptions = companies.findActiveCompanies().stream()
                 .map(company -> new CompanyOption(company.id(), company.name()))
                 .toList();
-        return new TripFilterOptionsResponse(departurePoints, companies);
+        return new TripFilterOptionsResponse(departurePoints, companyOptions, List.of(VehicleCategory.values()));
     }
 
     /** One departure point per name (the first spelling found), with its addresses, without blanks or repetitions. */

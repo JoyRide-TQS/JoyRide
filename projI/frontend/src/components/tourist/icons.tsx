@@ -77,19 +77,15 @@ export function KartIcon({ className = 'h-5 w-5' }: IconProps) {
   )
 }
 
-const VEHICLE_ICONS = {
+const VEHICLE_ICONS: Record<string, (props: IconProps) => React.JSX.Element> = {
   MOLICEIRO: BoatIcon,
-  TUKTUK: VehicleIcon,
   KART: KartIcon,
   TOURIST_TRAIN: TrainIcon,
 }
 
-/** The icon of a vehicle type (the tuk-tuk uses the general vehicle icon). */
-export function VehicleTypeIcon({
-  type,
-  className,
-}: IconProps & { type: 'MOLICEIRO' | 'TUKTUK' | 'KART' | 'TOURIST_TRAIN' }) {
-  const Icon = VEHICLE_ICONS[type]
+/** The icon of a vehicle type; the tuk-tuk and types without their own icon yet use the general vehicle icon. */
+export function VehicleTypeIcon({ type, className }: IconProps & { type: string }) {
+  const Icon = VEHICLE_ICONS[type] ?? VehicleIcon
   return <Icon className={className} />
 }
 

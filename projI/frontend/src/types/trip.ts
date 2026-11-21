@@ -1,5 +1,9 @@
 /** Vehicle types of the platform (backend: VehicleCategory). */
-export type VehicleType = 'MOLICEIRO' | 'TUKTUK' | 'KART' | 'TOURIST_TRAIN'
+/**
+ * A vehicle type code (backend: VehicleCategory), e.g. MOLICEIRO, TUKTUK, KART or TOURIST_TRAIN. A plain string, so
+ * a type added to the backend works here without changes (with a default label, icon and colour).
+ */
+export type VehicleType = string
 
 /** A trip in the search results, as returned by GET /api/v1/trips (backend: TripSearchResponse). */
 export interface TripSearchResult {
@@ -7,36 +11,37 @@ export interface TripSearchResult {
   title: string
   companyName: string
   vehicleType: VehicleType
-  /** Name of the hub the trip leaves from */
   departurePoint: string
-  /** ISO instant, e.g. 2026-12-01T10:00:00Z */
   startTime: string
   durationMinutes: number
-  /** Price per seat, in euros */
   price: number
   seatsLeft: number
-  /** No seats left: shown, but cannot be selected (AC3) */
   full: boolean
 }
 
-/** Filters of the trip search; undefined means "any". */
+/** Filters of the trip search, also kept in the page's URL; undefined means "any". */
 export interface TripSearchFilters {
-  /** Day of departure in Portuguese time, yyyy-MM-dd */
   date?: string
   companyId?: string
   vehicleType?: VehicleType
-  /** Hub name */
   departurePoint?: string
 }
 
-/** Option of the departure point filter. */
-export interface HubOption {
+/** A choice of the departure point filter: a hub name and where the hubs with that name are. */
+export interface DeparturePointOption {
   name: string
-  address: string
+  addresses: string[]
 }
 
-/** Option of the company filter. */
+/** A choice of the company filter. */
 export interface CompanyOption {
   id: string
   name: string
+}
+
+/** The choices of the filters, as returned by GET /api/v1/trips/filter-options (backend: TripFilterOptionsResponse). */
+export interface TripFilterOptions {
+  departurePoints: DeparturePointOption[]
+  companies: CompanyOption[]
+  vehicleTypes: VehicleType[]
 }

@@ -25,8 +25,6 @@ import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
-import ua.tqs.joyride.repository.CompanyRow;
-import ua.tqs.joyride.repository.DeparturePointRow;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripSearchRow;
 import ua.tqs.joyride.repository.TripStatusRepository;
@@ -213,42 +211,6 @@ class TripSearchRepositoryIT {
                     assertThat(row.trip().getId()).isEqualTo(trip.getId());
                     assertThat(row.bookedSeats()).isEqualTo(trip.getCapacity().longValue());
                 });
-    }
-
-    // ----- Filter options: departure points and companies of the trips that can still be booked -----
-
-    @Test
-    void departurePointsComeOnlyFromTripsThatCanStillBeBookedWithoutRepetitionsByName() {
-        trip(companyA, "Hub Ria", VehicleCategory.MOLICEIRO, DAY_START);
-        trip(companyA, "Hub Centro", VehicleCategory.TUKTUK, DAY_START);
-        trip(companyA, "Hub Centro", VehicleCategory.TUKTUK, DAY_END);
-        trip(companyB, "Hub Centro", VehicleCategory.TOURIST_TRAIN, DAY_START);
-        trip(companyB, "Hub Cancelled", VehicleCategory.TUKTUK, DAY_START)
-                .setStatus(tripStatuses.findByStatus(TripState.CANCELLED).orElseThrow());
-        trip(companyB, "Hub Started", VehicleCategory.TUKTUK, DAY_START).setActualStart(CUTOFF.minusSeconds(60));
-        trip(companyB, "Hub Too Soon", VehicleCategory.TUKTUK, CUTOFF.minusSeconds(1));
-        flushAndClear();
-
-        // TestData gives every hub the same address, so both "Hub Centro" hubs are one row
-        assertThat(trips.findDeparturePointsOfAvailableTrips(CUTOFF)).containsExactly(
-                new DeparturePointRow("Hub Centro", "1 Test Street"),
-                new DeparturePointRow("Hub Ria", "1 Test Street"));
-    }
-
-    @Test
-    void companiesComeOnlyFromTripsThatCanStillBeBookedWithoutRepetitionsByName() {
-        Company onlyCancelled = em.persist(namedCompany("Company C"));
-        em.persist(namedCompany("Company D")); // no trips at all
-        trip(companyB, "Hub Ria", VehicleCategory.MOLICEIRO, DAY_START);
-        trip(companyA, "Hub Ria", VehicleCategory.MOLICEIRO, DAY_START);
-        trip(companyA, "Hub Centro", VehicleCategory.TUKTUK, DAY_END);
-        trip(onlyCancelled, "Hub Ria", VehicleCategory.MOLICEIRO, DAY_START)
-                .setStatus(tripStatuses.findByStatus(TripState.CANCELLED).orElseThrow());
-        flushAndClear();
-
-        assertThat(trips.findCompaniesOfAvailableTrips(CUTOFF)).containsExactly(
-                new CompanyRow(companyA.getId(), "Company A"),
-                new CompanyRow(companyB.getId(), "Company B"));
     }
 
     // ----- Helpers -----

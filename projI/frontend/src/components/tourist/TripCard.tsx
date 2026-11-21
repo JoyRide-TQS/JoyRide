@@ -1,17 +1,20 @@
 import type { TripSearchResult, VehicleType } from '../../types/trip'
-import { VEHICLE_LABELS, formatDay, formatDuration, formatPrice, formatTime } from '../../utils/tripFormat'
+import { formatDay, formatDuration, formatPrice, formatTime, vehicleLabel } from '../../utils/tripFormat'
 import { ClockIcon, SeatIcon, VehicleTypeIcon } from './icons'
 
 /** From this many seats left (or fewer), the card warns that the trip is almost full. */
 const FEW_SEATS = 3
 
 /** Placeholder colours per vehicle type, all from the logo, until trips have their own photos. */
-const PLACEHOLDER_COLOURS: Record<VehicleType, string> = {
+const PLACEHOLDER_COLOURS: Record<string, string> = {
   MOLICEIRO: 'bg-brand-navy text-white',
   TUKTUK: 'bg-brand-orange text-brand-navy',
   KART: 'bg-brand-yellow text-brand-navy',
   TOURIST_TRAIN: 'bg-[#2c3f66] text-white',
 }
+
+/** Placeholder colour of a vehicle type without its own colour yet. */
+const DEFAULT_PLACEHOLDER_COLOUR = 'bg-brand-navy text-white'
 
 /**
  * A trip of the search results (AC1): departure point, title, start, duration, vehicle, company, seats left and
@@ -55,7 +58,7 @@ export function TripCard({ trip }: { trip: TripSearchResult }) {
           </li>
           <li className="flex items-center gap-1.5">
             <VehicleTypeIcon type={trip.vehicleType} className="h-4 w-4" />
-            {VEHICLE_LABELS[trip.vehicleType]}
+            {vehicleLabel(trip.vehicleType)}
           </li>
         </ul>
         <p className="mt-1 text-sm text-gray-500">by {trip.companyName}</p>
@@ -86,8 +89,8 @@ function TripImagePlaceholder({ vehicleType, zoomOnHover }: { vehicleType: Vehic
   return (
     <div
       role="img"
-      aria-label={`${VEHICLE_LABELS[vehicleType]} trip`}
-      className={`relative aspect-[4/3] overflow-hidden ${PLACEHOLDER_COLOURS[vehicleType]} ${
+      aria-label={`${vehicleLabel(vehicleType)} trip`}
+      className={`relative aspect-[4/3] overflow-hidden ${PLACEHOLDER_COLOURS[vehicleType] ?? DEFAULT_PLACEHOLDER_COLOUR} ${
         zoomOnHover ? 'transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none' : ''
       }`}
     >
@@ -98,7 +101,7 @@ function TripImagePlaceholder({ vehicleType, zoomOnHover }: { vehicleType: Vehic
       </div>
       <div className="absolute bottom-4 left-4 flex items-center gap-2">
         <VehicleTypeIcon type={vehicleType} className="h-7 w-7" />
-        <span className="text-sm font-semibold tracking-wide uppercase">{VEHICLE_LABELS[vehicleType]}</span>
+        <span className="text-sm font-semibold tracking-wide uppercase">{vehicleLabel(vehicleType)}</span>
       </div>
     </div>
   )

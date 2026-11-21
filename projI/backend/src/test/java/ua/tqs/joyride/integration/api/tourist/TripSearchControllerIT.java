@@ -250,29 +250,36 @@ class TripSearchControllerIT {
 
     // ----- Filter options -----
 
+    /** Every choice on the platform, with or without trips at the moment; not those of deactivated companies. */
     @Test
-    void listsTheDeparturePointsAndCompaniesOfUpcomingTrips() throws Exception {
+    void listsEveryDeparturePointCompanyAndVehicleType() throws Exception {
         trip(companyB, "Hub Ria", VehicleCategory.MOLICEIRO, "2026-12-01T10:00:00Z", 20);
         trip(companyA, "Hub Centro", VehicleCategory.TUKTUK, "2026-12-02T10:00:00Z", 4);
         trip(companyB, "Hub Centro", VehicleCategory.TUKTUK, "2026-12-02T11:00:00Z", 4);
-        // Leaves in 29 minutes: not offered (BR12), so neither is its departure point
-        trip(companyA, "Hub Too Soon", VehicleCategory.KART, "2026-12-01T09:29:00Z", 2);
+        hub(companyB, "Hub Estação"); // no trips
+        Company deactivated = namedCompany("Company C");
+        deactivated.setActive(false);
+        hub(companies.save(deactivated), "Hub Closed");
 
         mvc.perform(asTourist(get(FILTER_OPTIONS)))
             .andExpect(status().isOk())
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-            .andExpect(jsonPath("$.departurePoints[*].name", contains("Hub Centro", "Hub Ria")))
+            .andExpect(jsonPath("$.departurePoints[*].name", contains("Hub Centro", "Hub Estação", "Hub Ria")))
             .andExpect(jsonPath("$.departurePoints[0].addresses", contains("1 Test Street")))
             .andExpect(jsonPath("$.companies[*].name", contains("Company A", "Company B")))
-            .andExpect(jsonPath("$.companies[0].id").value(companyA.getId().toString()));
+            .andExpect(jsonPath("$.companies[0].id").value(companyA.getId().toString()))
+            .andExpect(jsonPath("$.vehicleTypes", contains("MOLICEIRO", "TUKTUK", "KART", "TOURIST_TRAIN")));
     }
 
+    /** AC2: choosing a departure point that has no trips at the moment is an empty list, not an error. */
     @Test
-    void withoutUpcomingTripsThereAreNoFilterOptions() throws Exception {
-        mvc.perform(asTourist(get(FILTER_OPTIONS)))
+    void aChoiceWithoutTripsFindsNoTrips() throws Exception {
+        trip(companyA, "Hub Ria", VehicleCategory.MOLICEIRO, "2026-12-01T10:00:00Z", 20);
+        hub(companyA, "Hub Estação");
+
+        mvc.perform(asTourist(get(TRIPS).param("departurePoint", "Hub Estação")))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.departurePoints", hasSize(0)))
-            .andExpect(jsonPath("$.companies", hasSize(0)));
+            .andExpect(jsonPath("$", hasSize(0)));
     }
 
     @Test
@@ -321,6 +328,13 @@ class TripSearchControllerIT {
         trip.setPrice(new BigDecimal("15.00"));
         trip.setStatus(tripStatuses.findByStatus(TripState.SCHEDULED).orElseThrow());
         return trips.save(trip);
+    }
+
+    /** A hub without trips. */
+    private void hub(Company company, String name) {
+        Hub hub = TestData.hub(company, null);
+        hub.setName(name);
+        hubs.save(hub);
     }
 
     private void booking(Trip trip, int seats) {

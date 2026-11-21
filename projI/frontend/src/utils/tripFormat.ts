@@ -3,11 +3,17 @@ import type { VehicleType } from '../types/trip'
 /** Trips run in Portugal, so dates and times are always shown in Portuguese time, wherever the tourist is. */
 export const PLATFORM_TIME_ZONE = 'Europe/Lisbon'
 
-export const VEHICLE_LABELS: Record<VehicleType, string> = {
-  MOLICEIRO: 'Moliceiro',
+/** Labels of the vehicle types with a special spelling; others come from their code (see vehicleLabel). */
+const VEHICLE_LABELS: Record<string, string> = {
   TUKTUK: 'Tuk-tuk',
-  KART: 'Kart',
-  TOURIST_TRAIN: 'Tourist train',
+}
+
+/** "Tuk-tuk", "Tourist train", "Moliceiro"; a type the web UI does not know yet, e.g. E_BIKE, becomes "E bike". */
+export function vehicleLabel(type: VehicleType): string {
+  const label = VEHICLE_LABELS[type]
+  if (label) return label
+  const words = type.toLowerCase().replaceAll('_', ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 const dayFormat = new Intl.DateTimeFormat('en-GB', {

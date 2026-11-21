@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { CompanyOption, HubOption, TripSearchFilters, VehicleType } from '../../types/trip'
-import { VEHICLE_LABELS, formatDay } from '../../utils/tripFormat'
+import type { CompanyOption, DeparturePointOption, TripSearchFilters, VehicleType } from '../../types/trip'
+import { formatDay, vehicleLabel } from '../../utils/tripFormat'
 import { DatePicker } from './DatePicker'
 import { CalendarIcon, CloseIcon, CompanyIcon, PinIcon, VehicleIcon, VehicleTypeIcon } from './icons'
 
@@ -9,8 +9,11 @@ type Field = 'departurePoint' | 'date' | 'vehicleType' | 'companyId'
 interface TripSearchBarProps {
   filters: TripSearchFilters
   onChange: (filters: TripSearchFilters) => void
-  hubs: HubOption[]
+  departurePoints: DeparturePointOption[]
   companies: CompanyOption[]
+  vehicleTypes: VehicleType[]
+  /** The departure point and company choices are still loading */
+  optionsLoading?: boolean
   /** Today in Portuguese time, yyyy-MM-dd */
   today: string
 }
@@ -19,7 +22,15 @@ interface TripSearchBarProps {
  * The trip search filters (AC1) as a bar of four parts. Each opens a panel of choices instead of a text box, so a
  * tourist can only pick values that exist. Choosing applies the filter at once; × clears it.
  */
-export function TripSearchBar({ filters, onChange, hubs, companies, today }: TripSearchBarProps) {
+export function TripSearchBar({
+  filters,
+  onChange,
+  departurePoints,
+  companies,
+  vehicleTypes,
+  optionsLoading = false,
+  today,
+}: TripSearchBarProps) {
   const [open, setOpen] = useState<Field | null>(null)
   const barRef = useRef<HTMLDivElement>(null)
 
@@ -49,7 +60,10 @@ export function TripSearchBar({ filters, onChange, hubs, companies, today }: Tri
     onChange({ ...filters, [field]: undefined })
   }
 
-  const companyName = companies.find((company) => company.id === filters.companyId)?.name
+  // Until the choices load (or if the company has no upcoming trips any more), a chosen company has no name to show
+  const companyName = filters.companyId
+    ? (companies.find((company) => company.id === filters.companyId)?.name ?? 'Selected company')
+    : undefined
 
   return (
     <div ref={barRef} className="relative">
@@ -78,7 +92,7 @@ export function TripSearchBar({ filters, onChange, hubs, companies, today }: Tri
           field="vehicleType"
           label="Vehicle"
           icon={filters.vehicleType ? <VehicleTypeIcon type={filters.vehicleType} /> : <VehicleIcon />}
-          value={filters.vehicleType && VEHICLE_LABELS[filters.vehicleType]}
+          value={filters.vehicleType && vehicleLabel(filters.vehicleType)}
           placeholder="Any vehicle"
           open={open}
           onToggle={setOpen}
@@ -104,15 +118,19 @@ export function TripSearchBar({ filters, onChange, hubs, companies, today }: Tri
           } ${open === 'vehicleType' ? 'lg:left-1/2' : ''} ${open === 'companyId' ? 'lg:right-0 lg:left-auto' : ''}`}
         >
           {open === 'departurePoint' && (
-            <OptionList title="Departure points">
-              {hubs.map((hub) => (
+            <OptionList
+              title="Departure points"
+              loading={optionsLoading}
+              emptyText="No departure points yet."
+            >
+              {departurePoints.map((point) => (
                 <Option
-                  key={hub.name}
-                  selected={filters.departurePoint === hub.name}
+                  key={point.name}
+                  selected={filters.departurePoint?.toLowerCase() === point.name.toLowerCase()}
                   icon={<PinIcon className="h-6 w-6" />}
-                  title={hub.name}
-                  subtitle={hub.address}
-                  onSelect={() => choose({ departurePoint: hub.name })}
+                  title={point.name}
+                  subtitle={addressesText(point.addresses)}
+                  onSelect={() => choose({ departurePoint: point.name })}
                 />
               ))}
             </OptionList>
@@ -121,20 +139,20 @@ export function TripSearchBar({ filters, onChange, hubs, companies, today }: Tri
             <DatePicker today={today} selected={filters.date} onSelect={(date) => choose({ date })} />
           )}
           {open === 'vehicleType' && (
-            <OptionList title="Vehicle types">
-              {(Object.keys(VEHICLE_LABELS) as VehicleType[]).map((type) => (
+            <OptionList title="Vehicle types" loading={optionsLoading} emptyText="No vehicle types yet.">
+              {vehicleTypes.map((type) => (
                 <Option
                   key={type}
                   selected={filters.vehicleType === type}
                   icon={<VehicleTypeIcon type={type} className="h-6 w-6" />}
-                  title={VEHICLE_LABELS[type]}
+                  title={vehicleLabel(type)}
                   onSelect={() => choose({ vehicleType: type })}
                 />
               ))}
             </OptionList>
           )}
           {open === 'companyId' && (
-            <OptionList title="Companies">
+            <OptionList title="Companies" loading={optionsLoading} emptyText="No companies yet.">
               {companies.map((company) => (
                 <Option
                   key={company.id}
@@ -208,11 +226,28 @@ function Segment({ field, label, icon, value, placeholder, open, onToggle, onCle
   )
 }
 
-function OptionList({ title, children }: { title: string; children: ReactNode }) {
+/** "Canal Central, Aveiro", or "2 locations" when hubs of several companies share the name. */
+function addressesText(addresses: string[]): string | undefined {
+  if (addresses.length > 1) return `${addresses.length} locations`
+  return addresses[0]
+}
+
+interface OptionListProps {
+  title: string
+  children: ReactNode
+  loading?: boolean
+  /** Shown when there are no choices */
+  emptyText?: string
+}
+
+function OptionList({ title, children, loading = false, emptyText }: OptionListProps) {
+  const empty = Array.isArray(children) && children.length === 0
   return (
     <div>
       <p className="mb-3 text-xs font-semibold tracking-widest text-gray-500 uppercase">{title}</p>
-      <ul className="space-y-1">{children}</ul>
+      {loading && <p className="text-sm text-gray-500">Loading…</p>}
+      {!loading && empty && <p className="text-sm text-gray-500">{emptyText}</p>}
+      {!loading && !empty && <ul className="space-y-1">{children}</ul>}
     </div>
   )
 }

@@ -40,6 +40,8 @@ import ua.tqs.joyride.repository.CompanyRow;
 import ua.tqs.joyride.repository.DeparturePointRow;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripSearchRow;
+import ua.tqs.joyride.repository.operator.CompanyRepository;
+import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.service.tourist.TripSearchService;
 
 
@@ -52,12 +54,18 @@ class TripSearchServiceTest {
     @Mock
     private TripRepository trips;
 
+    @Mock
+    private HubRepository hubs;
+
+    @Mock
+    private CompanyRepository companies;
+
     private TripSearchService service;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE);
-        service = new TripSearchService(trips, clock);
+        service = new TripSearchService(trips, hubs, companies, clock);
     }
 
     @Nested
@@ -196,22 +204,25 @@ class TripSearchServiceTest {
         }
     }
 
-    /** The choices of the departure point and company filters: only those of trips that can still be booked. */
+    /**
+     * The choices of the filters: every departure point, company and vehicle type on the platform, even without trips
+     * at the moment (choosing one then finds no trips, AC2).
+     */
     @Nested
     class FilterOptions {
 
         @Test
-        void asksOnlyForTheOptionsOfTripsFromThirtyMinutesFromNow() {
+        void listsTheDeparturePointsAndCompaniesOfActiveCompanies() {
             service.filterOptions();
 
-            verify(trips).findDeparturePointsOfAvailableTrips(CUTOFF);
-            verify(trips).findCompaniesOfAvailableTrips(CUTOFF);
+            verify(hubs).findDeparturePointsOfActiveCompanies();
+            verify(companies).findActiveCompanies();
         }
 
         /** The search matches hubs by name, ignoring case, so hubs with the same name are one choice. */
         @Test
         void hubsWithTheSameNameAreOneDeparturePointWithAllTheirAddresses() {
-            when(trips.findDeparturePointsOfAvailableTrips(CUTOFF)).thenReturn(List.of(
+            when(hubs.findDeparturePointsOfActiveCompanies()).thenReturn(List.of(
                     new DeparturePointRow("Hub Centro", "Praça do Peixe, Aveiro"),
                     new DeparturePointRow("hub centro", "Rua João Mendonça, Aveiro"),
                     new DeparturePointRow("Hub Ria", "Canal Central, Aveiro")));
@@ -225,7 +236,7 @@ class TripSearchServiceTest {
 
         @Test
         void leavesOutMissingAndRepeatedAddresses() {
-            when(trips.findDeparturePointsOfAvailableTrips(CUTOFF)).thenReturn(List.of(
+            when(hubs.findDeparturePointsOfActiveCompanies()).thenReturn(List.of(
                     new DeparturePointRow("Hub Ria", null),
                     new DeparturePointRow("Hub Ria", "   "),
                     new DeparturePointRow("Hub Ria", "Canal Central, Aveiro"),
@@ -239,15 +250,21 @@ class TripSearchServiceTest {
         void listsTheCompaniesInTheRepositorysOrder() {
             UUID first = UUID.randomUUID();
             UUID second = UUID.randomUUID();
-            when(trips.findCompaniesOfAvailableTrips(CUTOFF)).thenReturn(List.of(
+            when(companies.findActiveCompanies()).thenReturn(List.of(
                     new CompanyRow(first, "Company A"), new CompanyRow(second, "Company B")));
 
             assertThat(service.filterOptions().companies()).containsExactly(
                     new CompanyOption(first, "Company A"), new CompanyOption(second, "Company B"));
         }
 
+        /** Every vehicle type of the platform, in the order of VehicleCategory: a new type appears without UI changes. */
         @Test
-        void withoutUpcomingTripsThereAreNoChoices() {
+        void listsEveryVehicleType() {
+            assertThat(service.filterOptions().vehicleTypes()).containsExactly(VehicleCategory.values());
+        }
+
+        @Test
+        void withoutHubsOrCompaniesTheirListsAreEmpty() {
             TripFilterOptionsResponse options = service.filterOptions();
 
             assertThat(options.departurePoints()).isEmpty();
