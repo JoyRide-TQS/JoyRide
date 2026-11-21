@@ -61,7 +61,7 @@ export function CompaniesSection() {
             to="/contact"
             className="clip-corners shrink-0 bg-brand-orange px-5 py-2.5 font-medium text-brand-navy hover:bg-brand-yellow"
           >
-            Contact the JoyRide team
+            Contact Us
           </Link>
         </div>
       </div>

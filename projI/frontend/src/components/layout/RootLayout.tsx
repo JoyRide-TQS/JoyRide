@@ -1,4 +1,4 @@
-import { Link, Outlet } from '@tanstack/react-router'
+import { Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import logo from '../../assets/JoyRide-logo.svg'
 import { useAuth } from '../../hooks/useAuth'
@@ -32,6 +32,9 @@ export function RootLayout() {
 
 function Header() {
   const { user, authenticated, login, register, logout } = useAuth()
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
+  // The link to an area is not needed inside that area; it stays on the other pages (home, contact, legal)
+  const areaLinks = (user?.roles ?? []).filter((role) => !pathname.startsWith(ROLE_AREAS[role].to))
 
   return (
     <header className="flex items-center justify-between border-b border-gray-200 px-6 pt-4 pb-3">
@@ -40,12 +43,11 @@ function Header() {
       </Link>
       {authenticated ? (
         <div className="flex items-center gap-4">
-          {user?.roles.map((role) => (
+          {areaLinks.map((role) => (
             <Link
               key={role}
               to={ROLE_AREAS[role].to}
-              className="text-sm font-medium text-gray-700 hover:text-blue-600"
-              activeProps={{ className: 'text-blue-600' }}
+              className="text-sm font-medium text-gray-700 hover:text-brand-orange"
             >
               {ROLE_AREAS[role].label}
             </Link>
