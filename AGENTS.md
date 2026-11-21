@@ -25,9 +25,11 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
     │       ├── main/resources/     # application.properties; application.yml and Flyway migrations (planned)
     │       ├── e2e/java/           # end-to-end tests (*E2EIT.java, Playwright, `e2e` profile) (planned)
     │       └── test/
-    │           ├── java/           # unit (*Test.java) and integration (*IT.java) tests
-    │           ├── resources/features/  # Gherkin scenarios (Cucumber) (planned)
+    │           ├── java/           # unit (*Test.java) and integration (*IT.java) tests; bdd/ holds the Cucumber runner (CucumberIT) and steps
+    │           ├── resources/features/  # Gherkin scenarios (Cucumber)
     │           └── k6/             # load test scripts (planned)
+    ├── keycloak/        # joyride-realm.json (realm imported by Docker Compose); create-admin.sh (first platform admin)
+    ├── keycloak-theme/  # JoyRide look for Keycloak's login and sign-up pages (Keycloakify, React, Tailwind); its Dockerfile builds the Keycloak image
     └── frontend/        # web UI (stack to be defined)
 ```
 - Run every Maven command from `projI/backend/`, where the wrapper lives; there is no Maven project at the repo root.
@@ -35,6 +37,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 
 ## Tech stack and tools
 - Backend: Spring Boot 4.1.x, Java 21, Maven (wrapper), Spring Data JPA, PostgreSQL, Bean Validation.
+- Authentication: Keycloak (OIDC), realm `joyride`. Sign-up and login happen on Keycloak's pages (authorization code flow with PKCE, public client `joyride-frontend`); the backend is an OAuth 2 resource server (Spring Security) that validates the bearer access token, and accepts it only if its audience (`aud`) is the `joyride-backend` client, and never handles passwords. Roles are realm roles `TOURIST`, `OPERATOR`, `ADMIN` (in `realm_access.roles`, mapped to `ROLE_*`); everyone who signs up gets `TOURIST` (realm default role). Check roles on endpoints with `@PreAuthorize("hasRole('...')")`. Keycloak is the only source of identity data (email, names, birth date) and roles: read them from the token, never copy them into PostgreSQL. The local `User` keeps only the link to Keycloak (`external_id`, the `sub` claim) and is created on the first call to `GET /api/v1/users/me`, together with one profile per role in the token (`tourist`, `operator`, `admin` tables, which the domain's foreign keys point to; the operator's company is set later by an admin); `KeycloakIT` runs the real Keycloak (Testcontainers) with the realm file.
 - API docs: springdoc-openapi (OpenAPI 3 + Swagger UI) *(planned: not in `pom.xml` yet)*.
 - Unit tests: JUnit 5, Mockito, AssertJ.
 - Integration tests: Spring Boot Test, Testcontainers (PostgreSQL), REST Assured.
@@ -49,7 +52,9 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 
 ## Dev environment tips
 - Use the Maven wrapper (`./mvnw`), never a globally installed Maven; JDK 21 is required. CI pins Java 21 (`setup-java`); do not rely on whichever JDK is first on the `PATH`.
-- Run `docker compose up -d` inside `projI/` to start the database, backend, frontend and a local SonarQube (`projI/docker-compose.yaml`); copy `projI/.env.example` to `projI/.env` first and never commit `.env`. The broker and simulator are not in it yet *(planned)*.
+- Run `docker compose up -d` inside `projI/` to start the database, Keycloak (`http://localhost:8180`, admin console at `/admin`), backend, frontend and a local SonarQube (`projI/docker-compose.yaml`); copy `projI/.env.example` to `projI/.env` first and never commit `.env`. The broker and simulator are not in it yet *(planned)*.
+- Keycloak's login and sign-up pages use the `joyride` theme (`projI/keycloak-theme`): Keycloak's default pages with their CSS classes mapped to Tailwind, so only the look changes. After changing it, run `docker compose build keycloak`; to preview a page without Keycloak, uncomment the mock in `src/main.tsx` and run `npm run dev` there.
+- Keycloak imports `projI/keycloak/joyride-realm.json` only when the realm does not exist; Keycloak keeps its data (users, roles, sessions) in its own `keycloak` database on the PostgreSQL server, created on the first start of `db` by `projI/db/init`. After changing the realm file, re-import it by dropping that database (`DROP DATABASE keycloak` and running `projI/db/init/01-keycloak-database.sh` again), or with `docker compose down -v` (which also deletes the application data). Never put users or passwords in the realm file. The first platform admin is created by the one-shot `keycloak-init` service from `JOYRIDE_ADMIN_EMAIL` and `JOYRIDE_ADMIN_PASSWORD` in `projI/.env`; that admin adds operators (today in the Keycloak admin console: give them `OPERATOR` and remove `default-roles-joyride`, which carries `TOURIST`). Only tourists need a birth date: it is required on the sign-up page, and the realm's "verify profile" action is disabled so operators and admins are never asked for it. Most tests replace the `JwtDecoder` with Keycloak-shaped tokens (see `SecurityIT`); only `KeycloakIT` starts Keycloak.
 - Run `./mvnw spring-boot:run` inside `projI/backend/` to start the API; Swagger UI is at `http://localhost:8080/swagger-ui.html` *(planned: needs springdoc)*.
 - Integration tests use Testcontainers, so Docker must be running before you run them.
 - Pin container image versions (for example the PostgreSQL image used by Testcontainers); never use `latest`, so builds are reproducible.

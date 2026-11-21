@@ -18,7 +18,7 @@ let getAccessToken: AccessTokenProvider = () => undefined
 
 /**
  * Registers where the access token comes from; it is sent as "Authorization: Bearer <token>".
- * Called by the authentication layer (Keycloak, once it is added). Until then no token is sent.
+ * Called by the authentication layer (KeycloakAuthProvider); without it no token is sent.
  */
 export function setAccessTokenProvider(provider: AccessTokenProvider): void {
   getAccessToken = provider

@@ -8,7 +8,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
  * Lets the web UI, served from another origin, call the REST API under {@code /api/**}.
- * Authentication will use bearer tokens (Keycloak), not cookies, so credentials are not allowed.
+ * Authentication uses bearer tokens (Keycloak), not cookies, so credentials are not allowed.
  */
 @Configuration
 @EnableConfigurationProperties(CorsProperties.class)
