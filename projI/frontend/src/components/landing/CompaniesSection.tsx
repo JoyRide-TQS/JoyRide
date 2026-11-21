@@ -65,6 +65,26 @@ export function CompaniesSection() {
           </Link>
         </div>
       </div>
+
+      {/*
+        The navy section ends in a wave (with a yellow line along it) into the white footer below. The white
+        background is pulled 1px down to cover the footer's top line, so the two read as one.
+      */}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 1440 140"
+        preserveAspectRatio="none"
+        className="relative -mb-px block h-20 w-full bg-white sm:h-28"
+      >
+        <path
+          className="fill-brand-yellow"
+          d="M0,0 H1440 V58 C1300,78 1100,128 880,118 C620,106 420,48 220,58 C120,63 50,78 0,88 Z"
+        />
+        <path
+          className="fill-brand-navy"
+          d="M0,0 H1440 V42 C1300,62 1100,112 880,102 C620,90 420,32 220,42 C120,47 50,62 0,72 Z"
+        />
+      </svg>
     </section>
   )
 }
