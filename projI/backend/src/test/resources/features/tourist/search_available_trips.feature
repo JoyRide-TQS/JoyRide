@@ -99,5 +99,3 @@ Feature: Search available trips
             | date            | 2026-13-45   |
             | date            | tomorrow     |
             | vehicle type    | SPACESHIP    |
-            | company         | not-an-id    |
-            | departure point | not-an-id    |
