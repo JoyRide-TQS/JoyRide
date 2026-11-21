@@ -5,5 +5,6 @@ public enum VehicleState {
     RESERVED,
     IN_USE,
     UNDER_MAINTENANCE,
-    INACTIVE
+    INACTIVE,
+    RETIRED
 }
