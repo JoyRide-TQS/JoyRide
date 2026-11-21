@@ -23,11 +23,37 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-joyride}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-joyride}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-joyride}
+      # Tokens keep the issuer the browser sees (localhost:8180); the keys are fetched inside the Docker network
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/joyride/protocol/openid-connect/certs
     ports:
       - "8080:8080"
     depends_on:
       db:
         condition: service_healthy
+
+  # Identity provider: login and sign-up pages, users and roles. Admin console: http://localhost:8180/admin
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.0
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      # Public URL, used in the "iss" claim of the tokens; the backend reaches Keycloak at keycloak:8080
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "8180:8080"
+    volumes:
+      # Imported only when the realm does not exist yet; delete the keycloak-data volume to re-import it
+      - ./keycloak/joyride-realm.json:/opt/keycloak/data/import/joyride-realm.json:ro
+      - keycloak-data:/opt/keycloak/data
+    healthcheck:
+      # The image has no curl: ask the management port (9000) for readiness with bash
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
 
   frontend:
     build: ./frontend
@@ -69,6 +95,7 @@ services:
 
 volumes:
   db-data:
+  keycloak-data:
   sonar-data:
   sonar-extensions:
   sonar-logs:

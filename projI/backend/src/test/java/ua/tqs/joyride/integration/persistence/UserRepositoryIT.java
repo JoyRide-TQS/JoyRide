@@ -37,22 +37,8 @@ class UserRepositoryIT {
 
         User loaded = users.findById(user.getId()).orElseThrow();
 
-        assertThat(loaded.getEmail()).isEqualTo(user.getEmail());
         assertThat(loaded.getExternalId()).isEqualTo(user.getExternalId());
-        assertThat(loaded.getFname()).isEqualTo("Test");
-        assertThat(loaded.getLname()).isEqualTo("User");
         assertThat(loaded.getCreatedAt()).isNotNull();
-    }
-
-    @Test
-    void emailMustBeUnique() {
-        User first = TestData.user();
-        users.saveAndFlush(first);
-
-        User second = TestData.user();
-        second.setEmail(first.getEmail());
-
-        assertThatThrownBy(() -> users.saveAndFlush(second)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -85,6 +71,6 @@ class UserRepositoryIT {
         Admin loaded = admins.findById(user.getId()).orElseThrow();
 
         assertThat(loaded.getUserId()).isEqualTo(user.getId());
-        assertThat(loaded.getUser().getEmail()).isEqualTo(user.getEmail());
+        assertThat(loaded.getUser().getExternalId()).isEqualTo(user.getExternalId());
     }
 }

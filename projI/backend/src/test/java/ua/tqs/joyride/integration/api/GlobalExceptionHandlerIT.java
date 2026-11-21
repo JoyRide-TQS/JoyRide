@@ -15,6 +15,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,6 +27,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 
+import ua.tqs.joyride.config.SecurityConfig;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
 
@@ -33,7 +35,8 @@ import ua.tqs.joyride.exception.ResourceNotFoundException;
  * Every error reaches the client as an RFC 9457 problem detail with the right status, without leaking internals.
  */
 @WebMvcTest(GlobalExceptionHandlerIT.FailingController.class)
-@Import(GlobalExceptionHandlerIT.FailingController.class)
+@Import({SecurityConfig.class, GlobalExceptionHandlerIT.FailingController.class})
+@WithMockUser
 class GlobalExceptionHandlerIT {
 
     private static final String BASE = "/api/v1/test-errors";

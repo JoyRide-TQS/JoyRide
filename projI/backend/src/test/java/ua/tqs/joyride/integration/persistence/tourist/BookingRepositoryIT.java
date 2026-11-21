@@ -3,7 +3,6 @@ package ua.tqs.joyride.integration.persistence.tourist;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,15 +43,13 @@ class BookingRepositoryIT {
         User user = em.persist(TestData.user());
         Tourist tourist = new Tourist();
         tourist.setUser(user);
-        tourist.setBirthDate(LocalDate.of(2000, 1, 15));
         tourists.saveAndFlush(tourist);
         em.clear();
 
         Tourist loaded = tourists.findById(user.getId()).orElseThrow();
 
         assertThat(loaded.getUserId()).isEqualTo(user.getId());
-        assertThat(loaded.getBirthDate()).isEqualTo(LocalDate.of(2000, 1, 15));
-        assertThat(loaded.getUser().getEmail()).isEqualTo(user.getEmail());
+        assertThat(loaded.getUser().getExternalId()).isEqualTo(user.getExternalId());
     }
 
     @Test

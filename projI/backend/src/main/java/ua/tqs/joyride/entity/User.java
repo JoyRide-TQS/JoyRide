@@ -9,17 +9,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 
 /**
- * Local record of a person who uses JoyRide, linked to their account in the identity provider (Keycloak).
- * Keycloak is the source of truth for credentials and roles; what a user is (admin, operator, tourist)
- * is given by the token and by their profile rows in {@link Admin}, {@code Operator} and {@code Tourist}.
+ * Local record of a person who uses JoyRide: only the link to their account in the identity provider (Keycloak),
+ * so that bookings, payments and profiles can reference them. Keycloak is the only source of identity data
+ * (email, names, birth date) and roles; they are read from the access token and never copied here.
  */
 // "user" is a reserved word in PostgreSQL, hence the plural table name.
 @Entity
 @Table(name = "users")
 public class User extends BaseEntity {
-
-    @Column(nullable = false, unique = true)
-    private String email;
 
     /**
      * Id of the user in the identity provider (Keycloak): the {@code sub} claim of their access token.
@@ -28,21 +25,10 @@ public class User extends BaseEntity {
     @Column(name = "external_id", nullable = false, unique = true)
     private String externalId;
 
+    /** When the person first used JoyRide (their first API call after signing up). */
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
-
-    private String fname;
-
-    private String lname;
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
-        this.email = email;
-    }
 
     public String getExternalId() {
         return externalId;
@@ -54,21 +40,5 @@ public class User extends BaseEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
-    }
-
-    public String getFname() {
-        return fname;
-    }
-
-    public void setFname(String fname) {
-        this.fname = fname;
-    }
-
-    public String getLname() {
-        return lname;
-    }
-
-    public void setLname(String lname) {
-        this.lname = lname;
     }
 }
