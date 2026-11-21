@@ -1,5 +1,6 @@
 import { Link, Outlet } from '@tanstack/react-router'
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
+import logo from '../../assets/JoyRide-logo.svg'
 import { useAuth } from '../../hooks/useAuth'
 import { ROLE_AREAS } from '../../utils/roleAreas'
 
@@ -28,9 +29,9 @@ function Header() {
   const { user, authenticated, login, register, logout } = useAuth()
 
   return (
-    <header className="flex items-center justify-between border-b border-gray-200 px-6 py-3">
-      <Link to="/" className="text-xl font-bold text-blue-600">
-        JoyRide
+    <header className="flex items-center justify-between border-b border-gray-200 px-6 pt-4 pb-3">
+      <Link to="/">
+        <img src={logo} alt="JoyRide" className="h-10 w-auto" />
       </Link>
       {authenticated ? (
         <div className="flex items-center gap-4">
