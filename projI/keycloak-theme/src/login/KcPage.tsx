@@ -41,10 +41,11 @@ const classes = {
   kcHeaderWrapperClass: 'text-3xl font-bold text-blue-600',
   kcFormCardClass: 'w-full max-w-md rounded-xl bg-white p-8 shadow-md ring-1 ring-gray-200',
   kcFormHeaderClass: 'mb-6 text-xl font-semibold',
-  kcContentWrapperClass: 'space-y-4',
+  kcContentWrapperClass: 'flex flex-col gap-1',
   kcFormClass: 'space-y-4',
   kcFormGroupClass: 'space-y-1',
-  kcLabelClass: 'block text-sm font-medium text-gray-700',
+  kcLabelWrapperClass: 'flex items-baseline gap-1 text-sm font-medium text-gray-700',
+  kcLabelClass: 'text-sm font-medium text-gray-700',
   kcInputClass:
     'block w-full rounded-md border border-gray-300 bg-white px-3 py-2 shadow-sm ' +
     'focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30 focus:outline-none',

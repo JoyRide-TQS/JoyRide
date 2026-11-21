@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* Sign-up page: the "* Required fields" note goes under the page title, in small grey text.
+   Outside any layer, so it wins over the title's utility classes. */
+.subtitle {
+  order: 2;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-gray-500);
+}
+
 /* Elements of Keycloak's pages that have no class of their own */
 @layer base {
   a {
