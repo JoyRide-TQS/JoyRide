@@ -1,0 +1,85 @@
+package ua.tqs.joyride.integration.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import ua.tqs.joyride.TestcontainersConfiguration;
+import ua.tqs.joyride.repository.TripRepository;
+import ua.tqs.joyride.repository.TripSearchRow;
+
+/**
+ * The development data (db/dev/R__dev_data.sql, "dev" profile) loads on PostgreSQL after the schema migrations and
+ * gives the trip search something to show. It runs in its own database (this test's Spring context), so it never
+ * mixes with the data of other tests.
+ */
+@DataJpaTest
+@ActiveProfiles("dev")
+@Import(TestcontainersConfiguration.class)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class DevDataIT {
+
+    private static final int UPCOMING_TRIPS = 13;
+
+    @Autowired
+    private TripRepository trips;
+
+    @Autowired
+    private Flyway flyway;
+
+    @Test
+    void offersItsUpcomingTripsButNotTheCancelledNorTheLastMinuteOne() {
+        List<TripSearchRow> found = searchFromNow();
+
+        assertThat(found).hasSize(UPCOMING_TRIPS);
+        assertThat(found).extracting(row -> row.trip().getTitle())
+                .doesNotContain("Moliceiro morning tour (cancelled)", "Last-minute kart lap");
+    }
+
+    @Test
+    void hasFullAndAlmostFullTrips() {
+        List<TripSearchRow> found = searchFromNow();
+
+        assertThat(found).filteredOn(row -> row.bookedSeats() >= row.trip().getCapacity())
+                .extracting(row -> row.trip().getTitle())
+                .containsExactlyInAnyOrder("Sunset tuk-tuk to the lighthouse", "Solo kart challenge");
+        assertThat(found).filteredOn(row -> row.trip().getTitle().startsWith("Old town ride"))
+                .singleElement().extracting(TripSearchRow::bookedSeats).isEqualTo(2L);
+    }
+
+    @Test
+    void hasTheSameDeparturePointInTwoCompanies() {
+        List<TripSearchRow> fromCentro = trips.searchAvailable(cutoff(), null, null, null, "Hub Centro");
+
+        assertThat(fromCentro).extracting(row -> row.trip().getCompany().getName())
+                .contains("Ria Tours", "Costa Nova Rides");
+    }
+
+    /** Applied again on every start: it updates its rows and never duplicates them. */
+    @Test
+    void runningAgainUpdatesTheDataInsteadOfDuplicatingIt() {
+        flyway.migrate();
+
+        assertThat(searchFromNow()).hasSize(UPCOMING_TRIPS);
+    }
+
+    private List<TripSearchRow> searchFromNow() {
+        return trips.searchAvailable(cutoff(), null, null, null, null);
+    }
+
+    /** BR12: trips less than 30 minutes from departure are not offered. */
+    private static Instant cutoff() {
+        return Instant.now().plus(30, ChronoUnit.MINUTES);
+    }
+}

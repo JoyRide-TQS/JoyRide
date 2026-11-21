@@ -1,0 +1,101 @@
+-- DEVELOPMENT DATA ONLY: loaded by the "dev" profile (application-dev.properties), never in CI or production.
+-- Synthetic companies, hubs, vehicles, trips and bookings for trying the web UI (e.g. the trip search, SCRUM-58).
+--
+-- Re-applied on every start: Flyway re-runs a repeatable migration whenever its checksum changes, and the
+-- placeholder below changes on every run (applied at ${flyway:timestamp}). Rows have fixed ids, so re-running
+-- updates them instead of duplicating them, and moves the trips forward: their times are relative to today
+-- (Lisbon time), so there are always upcoming trips to search.
+
+-- Today + days, at a time of day, in Lisbon time (the platform's time zone).
+CREATE FUNCTION pg_temp.lisbon(days INTEGER, time_of_day TIME) RETURNS TIMESTAMPTZ AS $$
+    SELECT (((now() AT TIME ZONE 'Europe/Lisbon')::date + days) + time_of_day) AT TIME ZONE 'Europe/Lisbon'
+$$ LANGUAGE sql;
+
+-- ---------------------------------------------------------------------------
+-- Companies
+-- ---------------------------------------------------------------------------
+INSERT INTO company (id, name, email, nif, stripe_account_id, active) VALUES
+    ('d0000000-0000-4000-8000-00000000c001', 'Ria Tours',        'ria-tours@example.test',  '999999990', NULL, TRUE),
+    ('d0000000-0000-4000-8000-00000000c002', 'Costa Nova Rides', 'costa-nova@example.test', '999999991', NULL, TRUE),
+    ('d0000000-0000-4000-8000-00000000c003', 'Dunes Karting',    'dunes@example.test',      '999999992', NULL, TRUE)
+ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, active = EXCLUDED.active;
+
+-- ---------------------------------------------------------------------------
+-- Hubs (departure points). "Hub Centro" exists in two companies: the search matches hubs by name.
+-- ---------------------------------------------------------------------------
+INSERT INTO hub (id, name, address, latitude, longitude, max_vehicles, opening_hours, closing_hours, company_id) VALUES
+    ('d0000000-0000-4000-8000-00000000a001', 'Hub Ria',        'Canal Central, Aveiro',              40.641100, -8.653600, 10, '09:00', '20:00', 'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-00000000a002', 'Hub Centro',     'Praça do Peixe, Aveiro',             40.642600, -8.655700, 8,  '09:00', '19:00', 'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-00000000a003', 'Hub Centro',     'Rua João Mendonça, Aveiro',          40.642000, -8.654200, 6,  '10:00', '19:00', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-00000000a004', 'Hub Estação',    'Largo da Estação, Aveiro',           40.643700, -8.640800, 5,  '08:00', '18:00', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-00000000a005', 'Hub Costa Nova', 'Avenida José Estêvão, Costa Nova',   40.614300, -8.751400, 12, '10:00', '20:00', 'd0000000-0000-4000-8000-00000000c003')
+ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, address = EXCLUDED.address,
+    opening_hours = EXCLUDED.opening_hours, closing_hours = EXCLUDED.closing_hours;
+
+-- ---------------------------------------------------------------------------
+-- Vehicles (status and type come from the lookup tables, whose ids differ between databases)
+-- ---------------------------------------------------------------------------
+INSERT INTO vehicle (id, code, energy_type, seat_capacity, description, hub_id, type_id, status_id, company_id)
+SELECT v.id::uuid, v.code, v.energy, v.seats, v.description, v.hub::uuid, t.id, s.id, v.company::uuid
+FROM (VALUES
+    ('d0000000-0000-4000-8000-00000000b001', 'RT-MOL-01', 'ELECTRIC', 20, 'Moliceiro "Ria"',     'd0000000-0000-4000-8000-00000000a001', 'MOLICEIRO',     'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-00000000b002', 'RT-MOL-02', 'ELECTRIC', 16, 'Moliceiro "Salinas"', 'd0000000-0000-4000-8000-00000000a001', 'MOLICEIRO',     'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-00000000b003', 'RT-TUK-01', 'ELECTRIC', 4,  'Yellow tuk-tuk',      'd0000000-0000-4000-8000-00000000a002', 'TUKTUK',        'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-00000000b004', 'CN-TUK-01', 'ELECTRIC', 6,  'Striped tuk-tuk',     'd0000000-0000-4000-8000-00000000a003', 'TUKTUK',        'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-00000000b005', 'CN-TRN-01', 'DIESEL',   30, 'City train',          'd0000000-0000-4000-8000-00000000a004', 'TOURIST_TRAIN', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-00000000b006', 'DK-KRT-01', 'PETROL',   2,  'Two-seat kart',       'd0000000-0000-4000-8000-00000000a005', 'KART',          'd0000000-0000-4000-8000-00000000c003'),
+    ('d0000000-0000-4000-8000-00000000b007', 'DK-KRT-02', 'ELECTRIC', 1,  'Single-seat kart',    'd0000000-0000-4000-8000-00000000a005', 'KART',          'd0000000-0000-4000-8000-00000000c003')
+) AS v(id, code, energy, seats, description, hub, type, company)
+JOIN type t ON t.type = v.type
+JOIN vehicle_status s ON s.status = 'AVAILABLE'
+ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, seat_capacity = EXCLUDED.seat_capacity,
+    description = EXCLUDED.description, hub_id = EXCLUDED.hub_id, type_id = EXCLUDED.type_id;
+
+-- ---------------------------------------------------------------------------
+-- Trips, over the next two weeks. Besides the normal ones: one cancelled and one leaving in 20 minutes (both not
+-- offered, BR12), and some full or almost full (see the bookings below).
+-- ---------------------------------------------------------------------------
+INSERT INTO trip (id, title, scheduled_start, scheduled_end, capacity, price, status_id, actual_start, actual_end,
+                  hub_id, vehicle_id, company_id)
+SELECT v.id::uuid, v.title, v.start_at, v.start_at + v.minutes * INTERVAL '1 minute', v.capacity, v.price, s.id,
+       NULL, NULL, v.hub::uuid, v.vehicle::uuid, v.company::uuid
+FROM (VALUES
+    -- Ria Tours
+    ('d0000000-0000-4000-8000-000000001001', 'Ria by boat: the canals of Aveiro',           date_trunc('hour', now()) + INTERVAL '3 hours', 45,  20, 15.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a001', 'd0000000-0000-4000-8000-00000000b001', 'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-000000001002', 'Moliceiro to the salt pans',                  pg_temp.lisbon(1, '10:00'),                      120, 16, 22.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a001', 'd0000000-0000-4000-8000-00000000b002', 'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-000000001003', 'Sunset on the Ria',                           pg_temp.lisbon(2, '18:30'),                      60,  20, 18.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a001', 'd0000000-0000-4000-8000-00000000b001', 'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-000000001004', 'Old town ride with stops at the Art Nouveau houses', pg_temp.lisbon(1, '15:00'),              90,  4,  25.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a002', 'd0000000-0000-4000-8000-00000000b003', 'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-000000001005', 'Aveiro by tuk-tuk',                           pg_temp.lisbon(4, '11:00'),                      60,  4,  20.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a002', 'd0000000-0000-4000-8000-00000000b003', 'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-000000001006', 'Moliceiro morning tour (cancelled)',          pg_temp.lisbon(3, '09:30'),                      45,  20, 15.00, 'CANCELLED', 'd0000000-0000-4000-8000-00000000a001', 'd0000000-0000-4000-8000-00000000b001', 'd0000000-0000-4000-8000-00000000c001'),
+    -- Costa Nova Rides
+    ('d0000000-0000-4000-8000-000000002001', 'Striped houses of Costa Nova by tuk-tuk',     pg_temp.lisbon(2, '14:00'),                      75,  6,  18.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a003', 'd0000000-0000-4000-8000-00000000b004', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-000000002002', 'Sunset tuk-tuk to the lighthouse',            pg_temp.lisbon(3, '17:30'),                      90,  6,  30.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a003', 'd0000000-0000-4000-8000-00000000b004', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-000000002003', 'City train tour',                             pg_temp.lisbon(1, '11:30'),                      60,  30, 8.50,  'SCHEDULED', 'd0000000-0000-4000-8000-00000000a004', 'd0000000-0000-4000-8000-00000000b005', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-000000002004', 'Morning train through the university campus', pg_temp.lisbon(5, '09:30'),                      50,  30, 7.00,  'SCHEDULED', 'd0000000-0000-4000-8000-00000000a004', 'd0000000-0000-4000-8000-00000000b005', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-000000002005', 'Weekend train to the Ria',                    pg_temp.lisbon(9, '10:00'),                      80,  30, 9.50,  'SCHEDULED', 'd0000000-0000-4000-8000-00000000a004', 'd0000000-0000-4000-8000-00000000b005', 'd0000000-0000-4000-8000-00000000c002'),
+    -- Dunes Karting
+    ('d0000000-0000-4000-8000-000000003001', 'Kart circuit by the dunes',                   pg_temp.lisbon(2, '16:00'),                      30,  2,  20.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a005', 'd0000000-0000-4000-8000-00000000b006', 'd0000000-0000-4000-8000-00000000c003'),
+    ('d0000000-0000-4000-8000-000000003002', 'Solo kart challenge',                         pg_temp.lisbon(6, '15:00'),                      20,  1,  15.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a005', 'd0000000-0000-4000-8000-00000000b007', 'd0000000-0000-4000-8000-00000000c003'),
+    ('d0000000-0000-4000-8000-000000003003', 'Night kart race',                             pg_temp.lisbon(12, '21:00'),                     45,  2,  28.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a005', 'd0000000-0000-4000-8000-00000000b006', 'd0000000-0000-4000-8000-00000000c003'),
+    -- Leaves in 20 minutes: not offered any more (BR12)
+    ('d0000000-0000-4000-8000-000000003004', 'Last-minute kart lap',                        now() + INTERVAL '20 minutes',                   20,  2,  12.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a005', 'd0000000-0000-4000-8000-00000000b006', 'd0000000-0000-4000-8000-00000000c003')
+) AS v(id, title, start_at, minutes, capacity, price, status, hub, vehicle, company)
+JOIN trip_status s ON s.status = v.status
+ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, scheduled_start = EXCLUDED.scheduled_start,
+    scheduled_end = EXCLUDED.scheduled_end, capacity = EXCLUDED.capacity, price = EXCLUDED.price,
+    status_id = EXCLUDED.status_id, actual_start = NULL, actual_end = NULL;
+
+-- ---------------------------------------------------------------------------
+-- Bookings (no tourist: seats taken by "other people"): one trip full, others almost full.
+-- ---------------------------------------------------------------------------
+INSERT INTO booking (id, seats, price, status_id, trip_id, code, created_at)
+SELECT v.id::uuid, v.seats, v.price, s.id, v.trip::uuid, v.code, now()
+FROM (VALUES
+    ('d0000000-0000-4000-8000-00000000e001', 6, 180.00, 'CONFIRMED',       'd0000000-0000-4000-8000-000000002002', 'DEV-0001'), -- full
+    ('d0000000-0000-4000-8000-00000000e002', 2, 50.00,  'CONFIRMED',       'd0000000-0000-4000-8000-000000001004', 'DEV-0002'), -- 2 seats left
+    ('d0000000-0000-4000-8000-00000000e003', 1, 15.00,  'PENDING_PAYMENT', 'd0000000-0000-4000-8000-000000003002', 'DEV-0003'), -- full (1 seat)
+    ('d0000000-0000-4000-8000-00000000e004', 5, 75.00,  'CONFIRMED',       'd0000000-0000-4000-8000-000000001001', 'DEV-0004'),
+    ('d0000000-0000-4000-8000-00000000e005', 4, 72.00,  'CANCELLED',       'd0000000-0000-4000-8000-000000002001', 'DEV-0005')  -- does not take seats
+) AS v(id, seats, price, status, trip, code)
+JOIN booking_status s ON s.status = v.status
+ON CONFLICT (id) DO UPDATE SET seats = EXCLUDED.seats, status_id = EXCLUDED.status_id, trip_id = EXCLUDED.trip_id;

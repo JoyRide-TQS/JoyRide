@@ -27,6 +27,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-joyride}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-joyride}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-joyride}
+      # "dev" also loads synthetic development data (application-dev.properties); empty (the default) loads none
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
       # Tokens keep the issuer the browser sees (localhost:8180); the keys are fetched inside the Docker network
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/joyride/protocol/openid-connect/certs
     ports:
