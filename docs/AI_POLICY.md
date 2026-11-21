@@ -44,5 +44,7 @@ The course-wide rules on AI presented in the first lecture apply. In addition:
 |---|---|---|
 | Claude Opus 5.5 | Backend, complex logic, story generation from specs (AI4) | Human PR review, CI, quality gate, mandatory tests |
 | Claude Sonnet 5.5 | Unit/integration tests, Gherkin steps, refactoring, docs, AI-assisted PR review (AI3) | Tests run locally and in CI, coverage check; review findings marked accepted/rejected in the PR; human approval decides |
-| Gemini Flash Hydrogen | Brainstorming, non-code work (ideas, personas and scenarios drafts, report wording) | Human review; Product Owner validates anything that affects requirements |
+| Gemini 4 Carbon | Long and complex analysis (architecture options, hard debugging, cross-module reasoning) | Human PR review, CI, quality gate, mandatory tests |
+| Gemini 4 Neon | Code generation and analysis, second opinion on tests and refactoring | Tests run locally and in CI, coverage check; human PR review and approval decides |
+| Gemini 4 Hydrogen | Brainstorming, non-code work (ideas, personas and scenarios drafts, report wording) | Human review; Product Owner validates anything that affects requirements |
 
