@@ -54,6 +54,10 @@ public class Vehicle extends BaseEntity {
     @JoinColumn(name = "company_id")
     private Company company;
 
+    /** Cleared when maintenance finds the vehicle can't be repaired; only then can it be retired from maintenance. */
+    @Column(nullable = false)
+    private boolean repairable = true;
+
     public String getCode() {
         return code;
     }
@@ -148,5 +152,13 @@ public class Vehicle extends BaseEntity {
 
     public void setCompany(Company company) {
         this.company = company;
+    }
+
+    public boolean isRepairable() {
+        return repairable;
+    }
+
+    public void setRepairable(boolean repairable) {
+        this.repairable = repairable;
     }
 }
