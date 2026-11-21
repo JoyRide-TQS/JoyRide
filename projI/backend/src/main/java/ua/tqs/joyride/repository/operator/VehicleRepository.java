@@ -9,4 +9,6 @@ import ua.tqs.joyride.entity.operator.Vehicle;
 
 @Repository
 public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
+
+    long countByHubId(UUID hubId);
 }

@@ -30,7 +30,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 
 import ua.tqs.joyride.config.SecurityConfig;
+import ua.tqs.joyride.exception.AuthenticationRequiredException;
 import ua.tqs.joyride.exception.BusinessRuleException;
+import ua.tqs.joyride.exception.DuplicateResourceException;
+import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
 
 /**
@@ -65,6 +68,33 @@ class GlobalExceptionHandlerIT {
             .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.title").value("Business rule violated"))
             .andExpect(jsonPath("$.detail").value("The hub has no free space"));
+    }
+
+    @Test
+    void missingLoginIsUnauthorized() throws Exception {
+        mvc.perform(get(BASE + "/unauthenticated"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Authentication required"))
+            .andExpect(jsonPath("$.detail").value("You must be logged in to use this resource."));
+    }
+
+    @Test
+    void dataOfAnotherCompanyIsForbidden() throws Exception {
+        mvc.perform(get(BASE + "/forbidden"))
+            .andExpect(status().isForbidden())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Access denied"))
+            .andExpect(jsonPath("$.detail").value("The hub belongs to another company."));
+    }
+
+    @Test
+    void duplicateResourceIsAConflict() throws Exception {
+        mvc.perform(get(BASE + "/duplicate"))
+            .andExpect(status().isConflict())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Duplicate resource"))
+            .andExpect(jsonPath("$.detail").value("A hub named Aveiro Hub already exists in your company."));
     }
 
     @Test
@@ -144,6 +174,21 @@ class GlobalExceptionHandlerIT {
         @GetMapping("/business-rule")
         void businessRule() {
             throw new BusinessRuleException("The hub has no free space");
+        }
+
+        @GetMapping("/unauthenticated")
+        void unauthenticated() {
+            throw new AuthenticationRequiredException();
+        }
+
+        @GetMapping("/forbidden")
+        void forbidden() {
+            throw new ForbiddenException("The hub belongs to another company.");
+        }
+
+        @GetMapping("/duplicate")
+        void duplicate() {
+            throw new DuplicateResourceException("A hub named Aveiro Hub already exists in your company.");
         }
 
         @GetMapping("/conflict")

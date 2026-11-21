@@ -20,11 +20,12 @@ import io.cucumber.spring.CucumberContextConfiguration;
 import ua.tqs.joyride.TestcontainersConfiguration;
 
 /**
- * Spring context shared by all scenarios: the real application with PostgreSQL (Testcontainers).
+ * Spring context shared by all scenarios: the real application on a random port (for REST Assured; MockMvc
+ * works too) with PostgreSQL (Testcontainers).
  * Keycloak is not started: {@link IssuedTokens} plays its part, handing out access tokens with the same claims.
  */
 @CucumberContextConfiguration
-@SpringBootTest
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, CucumberSpringConfiguration.KeycloakStub.class,
     CucumberSpringConfiguration.AdminArea.class})

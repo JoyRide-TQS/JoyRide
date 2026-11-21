@@ -40,6 +40,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Business rule violated", ex.getMessage());
     }
 
+    @ExceptionHandler(AuthenticationRequiredException.class)
+    public ProblemDetail handleUnauthenticated(AuthenticationRequiredException ex) {
+        return problem(HttpStatus.UNAUTHORIZED, "Authentication required", ex.getMessage());
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ProblemDetail handleForbidden(ForbiddenException ex) {
+        return problem(HttpStatus.FORBIDDEN, "Access denied", ex.getMessage());
+    }
+
+    @ExceptionHandler(DuplicateResourceException.class)
+    public ProblemDetail handleDuplicate(DuplicateResourceException ex) {
+        return problem(HttpStatus.CONFLICT, "Duplicate resource", ex.getMessage());
+    }
+
     /** A database constraint (e.g. a unique email) rejected the change. SQL details are not exposed. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleDataConflict(DataIntegrityViolationException ex) {
