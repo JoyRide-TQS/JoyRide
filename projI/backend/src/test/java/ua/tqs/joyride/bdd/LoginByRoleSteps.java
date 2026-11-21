@@ -5,10 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.http.HttpHeaders;
@@ -22,11 +19,10 @@ import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 
 import ua.tqs.joyride.config.ClockConfig;
+import ua.tqs.joyride.support.KeycloakTokens;
 
 /** Steps of login_by_role.feature (SCRUM-47). A new instance is created for each scenario. */
 public class LoginByRoleSteps {
-
-    private static final LocalDate ADULT_BIRTH_DATE = LocalDate.of(1990, 3, 1);
 
     private final MockMvc mvc;
     private final CucumberSpringConfiguration.IssuedTokens issuedTokens;
@@ -42,7 +38,7 @@ public class LoginByRoleSteps {
     @Given("a person signed up in Keycloak with the email {string}")
     public void signedUpWithEmail(String email) {
         // Keycloak gives the TOURIST role to everyone who signs up (default role of the realm)
-        accessToken = issueToken(email, ADULT_BIRTH_DATE, "TOURIST");
+        accessToken = issueToken(email, KeycloakTokens.ADULT_BIRTH_DATE, "TOURIST");
     }
 
     @Given("a person who turns 18 today signed up in Keycloak")
@@ -58,7 +54,7 @@ public class LoginByRoleSteps {
 
     @Given("a user with the role {string} logged in through Keycloak")
     public void loggedInWithRole(String role) {
-        accessToken = issueToken(UUID.randomUUID() + "@example.test", ADULT_BIRTH_DATE, role);
+        accessToken = issueToken(UUID.randomUUID() + "@example.test", KeycloakTokens.ADULT_BIRTH_DATE, role);
     }
 
     @Given("a person who is not logged in")
@@ -107,17 +103,7 @@ public class LoginByRoleSteps {
     }
 
     private String issueToken(String email, LocalDate birthDate, String role) {
-        Jwt jwt = Jwt.withTokenValue("token-" + UUID.randomUUID())
-            .header("alg", "RS256")
-            .subject(UUID.randomUUID().toString())
-            .issuedAt(Instant.now())
-            .expiresAt(Instant.now().plusSeconds(300))
-            .claim("email", email)
-            .claim("given_name", "Test")
-            .claim("family_name", "User")
-            .claim("birthdate", birthDate.toString())
-            .claim("realm_access", Map.of("roles", List.of("offline_access", "default-roles-joyride", role)))
-            .build();
+        Jwt jwt = KeycloakTokens.accessToken(UUID.randomUUID().toString(), email, birthDate, role);
         issuedTokens.add(jwt);
         return jwt.getTokenValue();
     }

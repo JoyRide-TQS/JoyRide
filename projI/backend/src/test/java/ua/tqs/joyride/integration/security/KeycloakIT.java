@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -45,8 +46,13 @@ class KeycloakIT {
     private static final String ADMIN_USER = "admin";
     /** Generated for each run; the container is thrown away afterwards. */
     private static final String ADMIN_PASSWORD = UUID.randomUUID().toString();
-    /** Test-only client created in the container, so the test can log in without a browser. */
+    /**
+     * Test-only client created in the container, so the test can log in without a browser.
+     * Like joyride-frontend, its tokens are issued for the API (audience joyride-backend).
+     */
     private static final String TEST_CLIENT = "joyride-it";
+    /** Test-only client whose tokens are not issued for the API (no joyride-backend audience). */
+    private static final String OTHER_CLIENT = "joyride-it-other";
 
     static final GenericContainer<?> KEYCLOAK = new GenericContainer<>("quay.io/keycloak/keycloak:26.4.0")
         .withCommand("start-dev", "--import-realm")
@@ -72,13 +78,23 @@ class KeycloakIT {
     }
 
     @BeforeAll
-    static void createTestClient() {
+    static void createTestClients() {
+        createClient(TEST_CLIENT, List.of(Map.of(
+            "name", "joyride-backend audience",
+            "protocol", "openid-connect",
+            "protocolMapper", "oidc-audience-mapper",
+            "config", Map.of("included.client.audience", "joyride-backend", "access.token.claim", "true"))));
+        createClient(OTHER_CLIENT, List.of());
+    }
+
+    private static void createClient(String clientId, List<Map<String, Object>> protocolMappers) {
         given().auth().oauth2(adminToken()).contentType(ContentType.JSON)
             .body(Map.of(
-                "clientId", TEST_CLIENT,
+                "clientId", clientId,
                 "publicClient", true,
                 "standardFlowEnabled", false,
-                "directAccessGrantsEnabled", true))
+                "directAccessGrantsEnabled", true,
+                "protocolMappers", protocolMappers))
             .post(adminUrl() + "/clients")
             .then().statusCode(201);
     }
@@ -130,6 +146,35 @@ class KeycloakIT {
         assertThat(birthdate).extractingByKey("validations").asString().contains("iso-date");
     }
 
+    /**
+     * An operator is created by the admin, with only the OPERATOR role and no birth date (only tourists need one):
+     * Keycloak must not ask them to complete their profile, and the account opens as an operator.
+     */
+    @Test
+    void operatorAddedByTheAdminLogsInWithoutABirthDate() throws Exception {
+        String email = "it.operator." + UUID.randomUUID() + "@example.test";
+        String password = UUID.randomUUID().toString();
+        assertThat(createUser(email, password, null)).isEqualTo(201);
+        String userId = userId(email);
+        setRealmRoles(userId, "OPERATOR", "default-roles-joyride");
+
+        mvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + login(email, password)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.roles", contains("OPERATOR")));
+    }
+
+    /** The API accepts only tokens issued for it: a valid token of another client of the realm is refused. */
+    @Test
+    void tokenIssuedForAnotherClientIsRefused() throws Exception {
+        String email = "it.other." + UUID.randomUUID() + "@example.test";
+        String password = UUID.randomUUID().toString();
+        createUser(email, password, "1990-03-01");
+
+        mvc.perform(get("/api/v1/users/me")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + login(OTHER_CLIENT, email, password)))
+            .andExpect(status().isUnauthorized());
+    }
+
     @Test
     void tokenWithoutValidSignatureIsRefused() throws Exception {
         String email = "it.forged." + UUID.randomUUID() + "@example.test";
@@ -143,26 +188,57 @@ class KeycloakIT {
             .andExpect(status().isUnauthorized());
     }
 
-    /** Creates an account through Keycloak's admin API and returns the HTTP status. */
+    /** Creates an account through Keycloak's admin API and returns the HTTP status; birthDate may be null. */
     private static int createUser(String email, String password, String birthDate) {
+        Map<String, Object> user = new HashMap<>(Map.of(
+            "username", email,
+            "email", email,
+            "firstName", "Test",
+            "lastName", "Tourist",
+            "enabled", true,
+            "emailVerified", true,
+            "credentials", List.of(Map.of("type", "password", "value", password, "temporary", false))));
+        if (birthDate != null) {
+            user.put("attributes", Map.of("birthdate", List.of(birthDate)));
+        }
         return given().auth().oauth2(adminToken()).contentType(ContentType.JSON)
-            .body(Map.of(
-                "username", email,
-                "email", email,
-                "firstName", "Test",
-                "lastName", "Tourist",
-                "enabled", true,
-                "emailVerified", true,
-                "attributes", Map.of("birthdate", List.of(birthDate)),
-                "credentials", List.of(Map.of("type", "password", "value", password, "temporary", false))))
+            .body(user)
             .post(adminUrl() + "/users")
             .then().extract().statusCode();
     }
 
+    private static String userId(String email) {
+        return given().auth().oauth2(adminToken())
+            .queryParam("email", email).queryParam("exact", true)
+            .get(adminUrl() + "/users")
+            .then().statusCode(200)
+            .extract().path("[0].id");
+    }
+
+    /** Gives the user the realm role {@code add} and takes away {@code remove}, as the admin does. */
+    private static void setRealmRoles(String userId, String add, String remove) {
+        String mappings = adminUrl() + "/users/" + userId + "/role-mappings/realm";
+        given().auth().oauth2(adminToken()).contentType(ContentType.JSON).body(List.of(role(add)))
+            .post(mappings).then().statusCode(204);
+        given().auth().oauth2(adminToken()).contentType(ContentType.JSON).body(List.of(role(remove)))
+            .delete(mappings).then().statusCode(204);
+    }
+
+    private static Map<String, Object> role(String name) {
+        return given().auth().oauth2(adminToken())
+            .get(adminUrl() + "/roles/" + name)
+            .then().statusCode(200)
+            .extract().jsonPath().getMap("");
+    }
+
     private static String login(String email, String password) {
+        return login(TEST_CLIENT, email, password);
+    }
+
+    private static String login(String clientId, String email, String password) {
         return given().contentType(ContentType.URLENC)
             .formParam("grant_type", "password")
-            .formParam("client_id", TEST_CLIENT)
+            .formParam("client_id", clientId)
             .formParam("scope", "openid")
             .formParam("username", email)
             .formParam("password", password)

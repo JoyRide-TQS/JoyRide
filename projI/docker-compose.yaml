@@ -7,10 +7,14 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-joyride}
       POSTGRES_USER: ${POSTGRES_USER:-joyride}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-joyride}
+      # Keycloak's own database on the same server, created on the first start (db/init)
+      KEYCLOAK_DB_USER: ${KEYCLOAK_DB_USER:-keycloak}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
     ports:
       - "5432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -30,10 +34,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    # Ready when Spring Boot answers; lets `docker compose up --wait` wait for the API, not just the container
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
 
   # Identity provider: login and sign-up pages, users and roles. Admin console: http://localhost:8180/admin
   keycloak:
-    image: quay.io/keycloak/keycloak:26.4.0
+    # Keycloak 26.4.0 with the JoyRide login theme (projI/keycloak-theme)
+    build: ./keycloak-theme
     command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
@@ -42,18 +54,42 @@ services:
       KC_HOSTNAME: http://localhost:8180
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
+      # Users, roles and sessions live in Keycloak's own database on the PostgreSQL server
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db:5432/keycloak
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
     ports:
       - "8180:8080"
     volumes:
-      # Imported only when the realm does not exist yet; delete the keycloak-data volume to re-import it
+      # Imported only when the realm does not exist yet in Keycloak's database
       - ./keycloak/joyride-realm.json:/opt/keycloak/data/import/joyride-realm.json:ro
-      - keycloak-data:/opt/keycloak/data
+    depends_on:
+      db:
+        condition: service_healthy
     healthcheck:
       # The image has no curl: ask the management port (9000) for readiness with bash
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q '200 OK' <&3"]
       interval: 10s
       timeout: 5s
       retries: 15
+
+  # One-shot: creates the first platform admin (JOYRIDE_ADMIN_EMAIL / JOYRIDE_ADMIN_PASSWORD) if it does not exist
+  keycloak-init:
+    image: quay.io/keycloak/keycloak:26.4.0
+    entrypoint: ["/bin/bash", "/opt/keycloak/init/create-admin.sh"]
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      JOYRIDE_ADMIN_EMAIL: ${JOYRIDE_ADMIN_EMAIL:-}
+      JOYRIDE_ADMIN_PASSWORD: ${JOYRIDE_ADMIN_PASSWORD:-}
+    volumes:
+      - ./keycloak/create-admin.sh:/opt/keycloak/init/create-admin.sh:ro
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    restart: "no"
 
   frontend:
     build: ./frontend
@@ -95,7 +131,6 @@ services:
 
 volumes:
   db-data:
-  keycloak-data:
   sonar-data:
   sonar-extensions:
   sonar-logs:

@@ -15,6 +15,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -71,6 +72,14 @@ class GlobalExceptionHandlerIT {
             .andExpect(jsonPath("$.title").value("Data conflict"))
             .andExpect(jsonPath("$.detail").value("The request conflicts with existing data."))
             .andExpect(content().string(not(containsString("users_email_key"))));
+    }
+
+    @Test
+    void missingLoginInTheCodeIsUnauthorized() throws Exception {
+        mvc.perform(get(BASE + "/not-authenticated"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Not authenticated"));
     }
 
     @Test
@@ -137,6 +146,11 @@ class GlobalExceptionHandlerIT {
         @GetMapping("/conflict")
         void conflict() {
             throw new DataIntegrityViolationException("duplicate key value violates unique constraint \"users_email_key\"");
+        }
+
+        @GetMapping("/not-authenticated")
+        void notAuthenticated() {
+            throw new AuthenticationCredentialsNotFoundException("No access token in this request.");
         }
 
         @GetMapping("/unexpected")

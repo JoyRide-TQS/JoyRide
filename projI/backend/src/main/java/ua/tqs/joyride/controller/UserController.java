@@ -1,7 +1,5 @@
 package ua.tqs.joyride.controller;
 
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -12,7 +10,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 import ua.tqs.joyride.config.OpenApiConfig;
 import ua.tqs.joyride.dto.CurrentUserResponse;
-import ua.tqs.joyride.security.AuthenticatedUser;
+import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.service.UserService;
 
 @RestController
@@ -21,9 +19,11 @@ import ua.tqs.joyride.service.UserService;
 public class UserController {
 
     private final UserService userService;
+    private final CurrentUserProvider currentUserProvider;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService, CurrentUserProvider currentUserProvider) {
         this.userService = userService;
+        this.currentUserProvider = currentUserProvider;
     }
 
     @GetMapping("/me")
@@ -33,7 +33,7 @@ public class UserController {
             + "On the first call after signing up in Keycloak, the JoyRide account is created.")
     @ApiResponse(responseCode = "200", description = "The user's account")
     @ApiResponse(responseCode = "401", description = "Missing, invalid or expired access token")
-    public CurrentUserResponse me(@AuthenticationPrincipal Jwt token) {
-        return userService.getCurrentUser(AuthenticatedUser.from(token));
+    public CurrentUserResponse me() {
+        return userService.getCurrentUser(currentUserProvider.authenticatedUser());
     }
 }

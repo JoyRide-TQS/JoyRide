@@ -11,10 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -41,6 +38,7 @@ import ua.tqs.joyride.repository.AdminRepository;
 import ua.tqs.joyride.repository.UserRepository;
 import ua.tqs.joyride.repository.operator.OperatorRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;
+import ua.tqs.joyride.support.KeycloakTokens;
 
 /**
  * The whole security chain with Keycloak-shaped access tokens: only the signature check is replaced
@@ -176,25 +174,14 @@ class SecurityIT {
 
     /** Sends a bearer token that the mocked decoder turns into a Keycloak access token with this realm role. */
     private MockHttpServletRequestBuilder as(String sub, String role, MockHttpServletRequestBuilder request) {
-        return as(sub, role, LocalDate.of(1990, 3, 1), request);
+        return as(sub, role, KeycloakTokens.ADULT_BIRTH_DATE, request);
     }
 
     private MockHttpServletRequestBuilder as(
             String sub, String role, LocalDate birthDate, MockHttpServletRequestBuilder request) {
-        String tokenValue = "token-" + sub;
-        Jwt jwt = Jwt.withTokenValue(tokenValue)
-            .header("alg", "RS256")
-            .subject(sub)
-            .issuedAt(Instant.now())
-            .expiresAt(Instant.now().plusSeconds(300))
-            .claim("email", sub + "@example.test")
-            .claim("given_name", "Test")
-            .claim("family_name", "User")
-            .claim("birthdate", birthDate.toString())
-            .claim("realm_access", Map.of("roles", List.of("offline_access", "default-roles-joyride", role)))
-            .build();
-        when(jwtDecoder.decode(tokenValue)).thenReturn(jwt);
-        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenValue);
+        Jwt jwt = KeycloakTokens.accessToken(sub, sub + "@example.test", birthDate, role);
+        when(jwtDecoder.decode(jwt.getTokenValue())).thenReturn(jwt);
+        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt.getTokenValue());
     }
 
     /** Test-only endpoint restricted to admins; nested, so the application never scans it. */

@@ -4,13 +4,17 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
 
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.dto.CurrentUserResponse;
 import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.User;
+import ua.tqs.joyride.entity.UserProfile;
 import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.exception.BusinessRuleException;
@@ -63,19 +67,13 @@ public class UserService {
 
         User user = existing.orElseGet(() -> register(authenticated));
         if (newTourist) {
-            Tourist tourist = new Tourist();
-            tourist.setUser(user);
-            touristRepository.save(tourist);
+            addProfile(user, touristRepository, new Tourist());
         }
-        if (authenticated.roles().contains(Role.OPERATOR) && !operatorRepository.existsById(user.getId())) {
-            Operator operator = new Operator();
-            operator.setUser(user);
-            operatorRepository.save(operator);
+        if (authenticated.roles().contains(Role.OPERATOR)) {
+            addProfileIfMissing(user, operatorRepository, Operator::new);
         }
-        if (authenticated.roles().contains(Role.ADMIN) && !adminRepository.existsById(user.getId())) {
-            Admin admin = new Admin();
-            admin.setUser(user);
-            adminRepository.save(admin);
+        if (authenticated.roles().contains(Role.ADMIN)) {
+            addProfileIfMissing(user, adminRepository, Admin::new);
         }
 
         List<Role> roles = authenticated.roles().stream().sorted().toList();
@@ -92,6 +90,18 @@ public class UserService {
             throw new BusinessRuleException(
                 "Tourists must be at least " + MINIMUM_TOURIST_AGE + " years old to register.");
         }
+    }
+
+    private static <P extends UserProfile> void addProfileIfMissing(
+            User user, JpaRepository<P, UUID> repository, Supplier<P> newProfile) {
+        if (!repository.existsById(user.getId())) {
+            addProfile(user, repository, newProfile.get());
+        }
+    }
+
+    private static <P extends UserProfile> void addProfile(User user, JpaRepository<P, UUID> repository, P profile) {
+        profile.setUser(user);
+        repository.save(profile);
     }
 
     private User register(AuthenticatedUser authenticated) {

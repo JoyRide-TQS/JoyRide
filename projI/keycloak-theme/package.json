@@ -1,0 +1,26 @@
+{
+  "name": "joyride-keycloak-theme",
+  "private": true,
+  "version": "0.0.0",
+  "description": "JoyRide look for Keycloak's login and sign-up pages (Keycloakify)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "build-keycloak-theme": "npm run build && keycloakify build"
+  },
+  "dependencies": {
+    "keycloakify": "^11.16.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3",
+    "vite": "^8.3.8"
+  }
+}
