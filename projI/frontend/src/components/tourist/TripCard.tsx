@@ -27,8 +27,9 @@ export function TripCard({ trip }: { trip: TripSearchResult }) {
         trip.full ? 'opacity-60 grayscale' : 'hover:shadow-lg'
       }`}
     >
-      <div className="relative">
-        <TripImagePlaceholder vehicleType={trip.vehicleType} />
+      {/* overflow-hidden keeps the zoomed image inside its frame */}
+      <div className="relative overflow-hidden">
+        <TripImagePlaceholder vehicleType={trip.vehicleType} zoomOnHover={!trip.full} />
         {trip.full && <Badge className="bg-gray-800 text-white">Full</Badge>}
         {fewSeats && (
           <Badge className="bg-brand-orange text-brand-navy">
@@ -80,12 +81,15 @@ function Badge({ className, children }: { className: string; children: React.Rea
 }
 
 /** Stand-in for the trip's photo: a coloured block with the logo's slanted stripes and the vehicle type. */
-function TripImagePlaceholder({ vehicleType }: { vehicleType: VehicleType }) {
+/** zoomOnHover: zooms in a little while the card is hovered (not for full trips, which cannot be selected). */
+function TripImagePlaceholder({ vehicleType, zoomOnHover }: { vehicleType: VehicleType; zoomOnHover: boolean }) {
   return (
     <div
       role="img"
       aria-label={`${VEHICLE_LABELS[vehicleType]} trip`}
-      className={`relative aspect-[4/3] overflow-hidden ${PLACEHOLDER_COLOURS[vehicleType]}`}
+      className={`relative aspect-[4/3] overflow-hidden ${PLACEHOLDER_COLOURS[vehicleType]} ${
+        zoomOnHover ? 'transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none' : ''
+      }`}
     >
       <div aria-hidden="true" className="absolute inset-y-0 right-6 flex gap-3">
         <span className="h-full w-6 -skew-x-[20deg] bg-white/20" />
