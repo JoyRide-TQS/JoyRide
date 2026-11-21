@@ -4,6 +4,6 @@ import { requireRole } from '../../utils/requireRole'
 
 /** Layout route for every URL under /tourist; only tourists may open it. */
 export const Route = createFileRoute('/tourist')({
-  beforeLoad: ({ context }) => requireRole(context.auth, 'TOURIST'),
+  beforeLoad: ({ context, location, preload }) => requireRole(context.auth, 'TOURIST', location.href, preload),
   component: TouristLayout,
 })

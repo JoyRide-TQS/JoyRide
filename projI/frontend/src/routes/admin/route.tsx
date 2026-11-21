@@ -4,6 +4,6 @@ import { requireRole } from '../../utils/requireRole'
 
 /** Layout route for every URL under /admin; only admins may open it. */
 export const Route = createFileRoute('/admin')({
-  beforeLoad: ({ context }) => requireRole(context.auth, 'ADMIN'),
+  beforeLoad: ({ context, location, preload }) => requireRole(context.auth, 'ADMIN', location.href, preload),
   component: AdminLayout,
 })

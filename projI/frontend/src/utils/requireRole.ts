@@ -3,17 +3,19 @@ import type { AuthState, Role } from '../contexts/AuthContext'
 
 /**
  * Route guard for a route's beforeLoad: only users with this role may open the route.
- * Users who are not logged in go to the login page; users with other roles go to the home page.
+ * Users who are not logged in are sent to Keycloak's login page and come back to the requested page;
+ * users with another role (or whose account was refused) go to the home page.
  *
  *   export const Route = createFileRoute('/operator')({
- *     beforeLoad: ({ context }) => requireRole(context.auth, 'OPERATOR'),
+ *     beforeLoad: ({ context, location, preload }) => requireRole(context.auth, 'OPERATOR', location.href, preload),
  *   })
  *
+ * While preloading (hovering a link), it never starts a login.
  * This only hides pages in the browser. The backend must still check the role on every request.
  */
-export function requireRole(auth: AuthState, role: Role): void {
-  if (!auth.user) {
-    throw redirect({ to: '/login' })
+export function requireRole(auth: AuthState, role: Role, requestedPath: string, preload = false): void {
+  if (!auth.authenticated && !preload) {
+    auth.login(requestedPath)
   }
   if (!auth.hasRole(role)) {
     throw redirect({ to: '/' })
