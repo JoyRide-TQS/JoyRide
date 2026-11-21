@@ -2,13 +2,19 @@ package ua.tqs.joyride.service.tourist;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.tourist.TripSearchFilters;
 import ua.tqs.joyride.dto.tourist.TripSearchResponse;
+import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.repository.TripRepository;
+import ua.tqs.joyride.repository.TripSearchRow;
 
 /**
  * Search of available trips for tourists (SCRUM-58). Only trips that can still be booked are offered: scheduled,
@@ -28,8 +34,46 @@ public class TripSearchService {
         this.clock = clock;
     }
 
-    // TODO SCRUM-58: implement (TDD skeleton; TripSearchServiceTest defines the behaviour)
+    @Transactional(readOnly = true)
     public List<TripSearchResponse> search(TripSearchFilters filters) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        Instant cutoff = clock.instant().plus(BOOKING_CUTOFF);
+        Instant notBefore = cutoff;
+        Instant before = null;
+
+        LocalDate date = filters.date();
+        if (date != null) {
+            Instant startOfDay = date.atStartOfDay(ClockConfig.PLATFORM_ZONE).toInstant();
+            before = date.plusDays(1).atStartOfDay(ClockConfig.PLATFORM_ZONE).toInstant();
+            if (!before.isAfter(cutoff)) {
+                return List.of();
+            }
+            notBefore = startOfDay.isAfter(cutoff) ? startOfDay : cutoff;
+        }
+
+        return trips.searchAvailable(notBefore, before, filters.companyId(), filters.vehicleType(),
+                        departurePoint(filters.departurePoint()))
+                .stream()
+                .map(TripSearchService::toResponse)
+                .toList();
+    }
+
+    private static String departurePoint(String name) {
+        return name == null || name.isBlank() ? null : name.strip();
+    }
+
+    private static TripSearchResponse toResponse(TripSearchRow row) {
+        Trip trip = row.trip();
+        int seatsLeft = (int) Math.max(0, trip.getCapacity() - row.bookedSeats());
+        return new TripSearchResponse(
+                trip.getId(),
+                trip.getTitle(),
+                trip.getCompany().getName(),
+                trip.getVehicle().getType().getType(),
+                trip.getHub().getName(),
+                trip.getScheduledStart(),
+                Duration.between(trip.getScheduledStart(), trip.getScheduledEnd()).toMinutes(),
+                trip.getPrice(),
+                seatsLeft,
+                seatsLeft == 0);
     }
 }

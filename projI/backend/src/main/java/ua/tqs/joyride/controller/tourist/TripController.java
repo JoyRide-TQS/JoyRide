@@ -1,0 +1,66 @@
+package ua.tqs.joyride.controller.tourist;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
+import ua.tqs.joyride.dto.tourist.TripSearchFilters;
+import ua.tqs.joyride.dto.tourist.TripSearchResponse;
+import ua.tqs.joyride.entity.operator.VehicleCategory;
+import ua.tqs.joyride.service.tourist.TripSearchService;
+
+/**
+ * Trips that tourists can book (SCRUM-58).
+ */
+@RestController
+@RequestMapping("/api/v1/trips")
+@Tag(name = "Trips", description = "Trips that tourists can search and book")
+@ApiResponse(responseCode = "401", description = "Nobody is logged in",
+        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(responseCode = "403", description = "Not a tourist",
+        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+public class TripController {
+
+    private final TripSearchService tripSearchService;
+
+    public TripController(TripSearchService tripSearchService) {
+        this.tripSearchService = tripSearchService;
+    }
+
+    @GetMapping
+    @PreAuthorize("hasRole('TOURIST')")
+    @Operation(summary = "Search available trips, soonest first",
+            description = "Every filter is optional; without filters, all upcoming trips are listed. Cancelled and "
+                    + "started trips, and trips less than 30 minutes from departure, are not offered (BR12). Full "
+                    + "trips are listed with full = true. No match is an empty list, not an error.")
+    @ApiResponse(responseCode = "200", description = "The matching trips (possibly none)")
+    @ApiResponse(responseCode = "400", description = "A malformed filter; the detail names it",
+            content = @Content(mediaType = "application/problem+json",
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    public List<TripSearchResponse> searchTrips(
+            @Parameter(description = "Day of departure, in Portuguese time", example = "2026-12-01")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @Parameter(description = "Company that runs the trip")
+            @RequestParam(required = false) UUID companyId,
+            @Parameter(description = "Type of the trip's vehicle")
+            @RequestParam(required = false) VehicleCategory vehicleType,
+            @Parameter(description = "Name of the hub the trip leaves from, ignoring case", example = "Hub Centro")
+            @RequestParam(required = false) String departurePoint) {
+        return tripSearchService.search(new TripSearchFilters(date, companyId, vehicleType, departurePoint));
+    }
+}

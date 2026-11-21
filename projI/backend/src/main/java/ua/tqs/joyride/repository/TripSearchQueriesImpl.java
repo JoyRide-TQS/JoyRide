@@ -1,0 +1,76 @@
+package ua.tqs.joyride.repository;
+
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
+
+import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.operator.VehicleCategory;
+
+/**
+ * The trip search query. Only the filters that are given become conditions: PostgreSQL cannot type a null parameter
+ * in {@code :x is null or ...}, so optional filters are left out of the query instead. Every value is still bound as
+ * a parameter, never concatenated.
+ */
+class TripSearchQueriesImpl implements TripSearchQueries {
+
+    /** Trips that can still be booked (BR12: scheduled and not started), with their company, hub and vehicle type. */
+    private static final String AVAILABLE_TRIPS = """
+            select t,
+                   (select coalesce(sum(b.seats), 0) from Booking b
+                    where b.trip = t
+                      and b.status.status in (ua.tqs.joyride.entity.tourist.BookingState.PENDING_PAYMENT,
+                                              ua.tqs.joyride.entity.tourist.BookingState.CONFIRMED))
+            from Trip t
+            join fetch t.company c
+            join fetch t.hub h
+            join fetch t.vehicle v
+            join fetch v.type vt
+            where t.status.status = ua.tqs.joyride.entity.TripState.SCHEDULED
+              and t.actualStart is null
+              and t.scheduledStart >= :notBefore
+            """;
+
+    private final EntityManager em;
+
+    TripSearchQueriesImpl(EntityManager em) {
+        this.em = em;
+    }
+
+    @Override
+    public List<TripSearchRow> searchAvailable(Instant notBefore, Instant before, UUID companyId,
+            VehicleCategory vehicleType, String departurePoint) {
+        StringBuilder jpql = new StringBuilder(AVAILABLE_TRIPS);
+        Map<String, Object> parameters = new HashMap<>();
+        parameters.put("notBefore", notBefore);
+
+        if (before != null) {
+            jpql.append(" and t.scheduledStart < :before");
+            parameters.put("before", before);
+        }
+        if (companyId != null) {
+            jpql.append(" and c.id = :companyId");
+            parameters.put("companyId", companyId);
+        }
+        if (vehicleType != null) {
+            jpql.append(" and vt.type = :vehicleType");
+            parameters.put("vehicleType", vehicleType);
+        }
+        if (departurePoint != null) {
+            jpql.append(" and lower(h.name) = lower(:departurePoint)");
+            parameters.put("departurePoint", departurePoint);
+        }
+        jpql.append(" order by t.scheduledStart, t.id");
+
+        TypedQuery<Object[]> query = em.createQuery(jpql.toString(), Object[].class);
+        parameters.forEach(query::setParameter);
+        return query.getResultList().stream()
+                .map(row -> new TripSearchRow((Trip) row[0], ((Number) row[1]).longValue()))
+                .toList();
+    }
+}
