@@ -5,7 +5,10 @@ import { useAuth } from '../../hooks/useAuth'
 import { ROLE_AREAS } from '../../utils/roleAreas'
 
 const outlinedButton = 'rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-50'
-const primaryButton = 'rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700'
+// Log in and Sign up: rectangular, with the top-left and bottom-right corners cut on hover (clip-corners, in index.css)
+const authButton = 'clip-corners px-3 py-1.5 text-sm font-medium'
+const signUpButton = `${authButton} border border-gray-300 hover:bg-gray-50`
+const logInButton = `${authButton} bg-brand-navy text-white hover:bg-brand-navy/85`
 
 /**
  * Shared layout of every page: a header with the login state, a banner when the account cannot be used,
@@ -53,10 +56,10 @@ function Header() {
       ) : (
         // Both open Keycloak's own pages; Keycloak then returns to the home page, which opens the user's area.
         <div className="flex items-center gap-3">
-          <button type="button" className={outlinedButton} onClick={() => register('/')}>
+          <button type="button" className={signUpButton} onClick={() => register('/')}>
             Sign up
           </button>
-          <button type="button" className={primaryButton} onClick={() => login('/')}>
+          <button type="button" className={logInButton} onClick={() => login('/')}>
             Log in
           </button>
         </div>
