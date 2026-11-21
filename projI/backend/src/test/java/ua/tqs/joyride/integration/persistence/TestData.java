@@ -3,6 +3,7 @@ package ua.tqs.joyride.integration.persistence;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
@@ -64,6 +65,8 @@ public final class TestData {
         hub.setLatitude(new BigDecimal("40.640600"));
         hub.setLongitude(new BigDecimal("-8.653800"));
         hub.setMaxVehicles(10);
+        hub.setOpeningHours(LocalTime.of(9, 0));
+        hub.setClosingHours(LocalTime.of(19, 0));
         hub.setService(service);
         hub.setCompany(company);
         return hub;

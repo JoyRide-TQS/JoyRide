@@ -1,6 +1,7 @@
 package ua.tqs.joyride.entity.operator;
 
 import java.math.BigDecimal;
+import java.time.LocalTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -27,6 +28,12 @@ public class Hub extends BaseEntity {
 
     @Column(name = "max_vehicles")
     private Integer maxVehicles;
+
+    @Column(name = "opening_hours")
+    private LocalTime openingHours;
+
+    @Column(name = "closing_hours")
+    private LocalTime closingHours;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "service_id")
@@ -74,6 +81,22 @@ public class Hub extends BaseEntity {
 
     public void setMaxVehicles(Integer maxVehicles) {
         this.maxVehicles = maxVehicles;
+    }
+
+    public LocalTime getOpeningHours() {
+        return openingHours;
+    }
+
+    public void setOpeningHours(LocalTime openingHours) {
+        this.openingHours = openingHours;
+    }
+
+    public LocalTime getClosingHours() {
+        return closingHours;
+    }
+
+    public void setClosingHours(LocalTime closingHours) {
+        this.closingHours = closingHours;
     }
 
     public ServiceOffering getService() {

@@ -26,7 +26,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
     │       ├── e2e/java/           # end-to-end tests (*E2EIT.java, Playwright, `e2e` profile) (planned)
     │       └── test/
     │           ├── java/           # unit (*Test.java) and integration (*IT.java) tests
-    │           ├── resources/features/  # Gherkin scenarios (Cucumber) (planned)
+    │           ├── resources/features/  # Gherkin scenarios (Cucumber)
     │           └── k6/             # load test scripts (planned)
     └── frontend/        # web UI (stack to be defined)
 ```
@@ -54,6 +54,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Integration tests use Testcontainers, so Docker must be running before you run them.
 - Pin container image versions (for example the PostgreSQL image used by Testcontainers); never use `latest`, so builds are reproducible.
 - Configuration goes in `application.yml` profiles (`dev`, `test`, `prod`) *(planned: today there is only `application.properties`)*; never hardcode URLs, ports or credentials. Pass environment-specific values, such as the SonarQube URL, as properties or environment variables.
+- Services get the logged-in user (id and company) only through the `CurrentUserProvider` port (`security` package); never read JWT claims in services or controllers. Until Keycloak is integrated *(planned)*, the `dev` profile uses `DevCurrentUserProvider` (set `JOYRIDE_DEV_USER` and, for an operator, `JOYRIDE_DEV_COMPANY`), every other profile answers 401, and tests use `TestCurrentUserProvider`.
 - The platform reads telemetry only through the telemetry port/adapter. Never call the simulator directly from business logic; it must be replaceable by another simulator without changing the domain code.
 
 ## Code style
@@ -73,7 +74,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Run end-to-end tests with `docker compose up -d` in `projI/`, then `./mvnw verify -Pe2e` in `projI/backend/` (the UI URL defaults to `http://localhost:3000`; override it with `-De2e.baseUrl=...`). The first time, install the browser with `./mvnw -Pe2e test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`. They are not part of the default build and do not count towards coverage.
 - Run a load test with `k6 run projI/backend/src/test/k6/<script>.js` against a running instance; thresholds encode the SLOs *(planned)*.
 - Business rules get unit tests. Persistence, REST API, simulator and payment adapters get integration tests.
-- Acceptance criteria of core stories are Gherkin scenarios in `projI/backend/src/test/resources/features/`, automated with Cucumber. Keep the scenario text aligned with the Jira story. You cannot see Jira: a human gives you the story and its acceptance criteria. Cucumber writes `target/cucumber-reports/cucumber.json` (configured in `src/test/resources/junit-platform.properties`), and CI imports it into Xray on every push to `main`. Tag scenarios with the Jira story key (e.g. `@SCRUM-12`) so Xray links them to the story.
+- Acceptance criteria of core stories are Gherkin scenarios in `projI/backend/src/test/resources/features/`, automated with Cucumber. Keep the scenario text aligned with the Jira story. You cannot see Jira: a human gives you the story and its acceptance criteria. Cucumber writes `target/cucumber-reports/cucumber.json` (configured in `src/test/resources/junit-platform.properties`), and CI imports it into Xray on every push to `main`. Tag scenarios with the Jira story key (e.g. `@SCRUM-12`) so Xray links them to the story, and with the business rules they check (e.g. `@BR3`). `CucumberIT` runs every feature; step definitions live in `ua.tqs.joyride.bdd`.
 - Fix any failing test or quality gate issue until the whole suite is green.
 - Add or update tests for the code you change, even if nobody asked.
 - Never delete, skip (`@Disabled`) or weaken an existing test, and never lower coverage limits, to make the build pass.

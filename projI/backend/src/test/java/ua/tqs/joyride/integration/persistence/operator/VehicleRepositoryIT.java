@@ -1,14 +1,17 @@
 package ua.tqs.joyride.integration.persistence.operator;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.time.LocalTime;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.operator.Company;
@@ -78,10 +81,38 @@ class VehicleRepositoryIT {
         assertThat(loaded.getLatitude()).isEqualByComparingTo("40.640600");
         assertThat(loaded.getLongitude()).isEqualByComparingTo("-8.653800");
         assertThat(loaded.getMaxVehicles()).isEqualTo(10);
+        assertThat(loaded.getOpeningHours()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(loaded.getClosingHours()).isEqualTo(LocalTime.of(19, 0));
         assertThat(loaded.getCompany().getId()).isEqualTo(company.getId());
         assertThat(loaded.getService().getServiceType()).isEqualTo("Guided tour");
         assertThat(loaded.getService().getDescription()).isEqualTo("Synthetic service for tests");
         assertThat(loaded.getService().getCompany().getId()).isEqualTo(company.getId());
+    }
+
+    @Test
+    void savesAHubWhoseOpeningHoursCrossMidnight() {
+        Company company = em.persist(TestData.company());
+        Hub hub = TestData.hub(company, null);
+        hub.setOpeningHours(LocalTime.of(19, 0));
+        hub.setClosingHours(LocalTime.of(2, 0));
+        hubs.saveAndFlush(hub);
+        em.clear();
+
+        Hub loaded = hubs.findById(hub.getId()).orElseThrow();
+
+        assertThat(loaded.getOpeningHours()).isEqualTo(LocalTime.of(19, 0));
+        assertThat(loaded.getClosingHours()).isEqualTo(LocalTime.of(2, 0));
+    }
+
+    @Test
+    void refusesAHubThatOpensAndClosesAtTheSameTime() {
+        Company company = em.persist(TestData.company());
+        Hub hub = TestData.hub(company, null);
+        hub.setOpeningHours(LocalTime.of(9, 0));
+        hub.setClosingHours(LocalTime.of(9, 0));
+
+        assertThatThrownBy(() -> hubs.saveAndFlush(hub))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
