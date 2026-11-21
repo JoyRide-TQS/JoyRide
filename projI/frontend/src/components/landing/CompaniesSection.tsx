@@ -40,10 +40,6 @@ export function CompaniesSection() {
         <h2 id="companies-title" className="mt-2 max-w-3xl text-3xl leading-tight font-bold sm:text-4xl">
           Your whole operation <span className="text-brand-yellow">in one place</span>
         </h2>
-        <p className="mt-5 max-w-2xl text-white/75">
-          Leave the spreadsheets, phone calls and separate tools behind. JoyRide gives tourist companies one platform
-          to organise their trips and fleet with less effort and fewer errors.
-        </p>
 
         <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((feature) => (

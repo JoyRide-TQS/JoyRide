@@ -34,21 +34,32 @@ export function HomePage() {
           </p>
 
           {!authenticated && (
-            <div className="mt-8 flex flex-wrap gap-3">
-              <button
-                type="button"
-                className={`${button} bg-brand-navy text-white hover:bg-brand-navy/85`}
-                onClick={() => register('/')}
-              >
-                Create account
-              </button>
-              <button
-                type="button"
-                className={`${button} border border-gray-300 hover:bg-gray-50`}
-                onClick={() => login('/')}
-              >
-                Log in
-              </button>
+            <div className="mt-8">
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  className={`${button} bg-brand-navy text-white hover:bg-brand-navy/85`}
+                  onClick={() => register('/')}
+                  aria-describedby="why-account"
+                >
+                  Create account
+                </button>
+                <button
+                  type="button"
+                  className={`${button} border border-gray-300 hover:bg-gray-50`}
+                  onClick={() => login('/')}
+                >
+                  Log in
+                </button>
+              </div>
+
+              {/* Hand-drawn style arrow with a loop, from the note up to "Create account" */}
+              <div className="mt-1 flex items-start gap-1 pl-8">
+                <LoopArrow />
+                <p id="why-account" className="mt-14 max-w-xs text-sm text-gray-600">
+                  You need an account so that we can save your choices and guarantee that you have your trips waiting for you :)
+                </p>
+              </div>
             </div>
           )}
         </div>
@@ -57,5 +68,26 @@ export function HomePage() {
       </section>
       <CompaniesSection />
     </>
+  )
+}
+
+/** Orange arrow with a loop (logo colours) that starts next to the note and points up at "Create account". */
+function LoopArrow() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 120 90"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-20 w-28 shrink-0"
+    >
+      <path
+        className="stroke-brand-orange"
+        strokeWidth="3"
+        d="M112 80 C80 84 55 72 58 54 C60 40 78 40 76 54 C74 68 40 68 30 48 C24 36 22 22 22 8"
+      />
+      <path className="stroke-brand-orange" strokeWidth="3" d="M13 18 L22 6 L31 18" />
+    </svg>
   )
 }

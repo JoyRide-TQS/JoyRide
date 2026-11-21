@@ -2,6 +2,7 @@ import { Link, Outlet } from '@tanstack/react-router'
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import logo from '../../assets/JoyRide-logo.svg'
 import { useAuth } from '../../hooks/useAuth'
+import { Footer } from './Footer'
 import { ROLE_AREAS } from '../../utils/roleAreas'
 
 const outlinedButton = 'rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-50'
@@ -12,19 +13,20 @@ const logInButton = `${authButton} bg-brand-navy text-white hover:bg-brand-navy/
 
 /**
  * Shared layout of every page: a header with the login state, a banner when the account cannot be used,
- * and the current page in the Outlet.
+ * the current page in the Outlet and the footer, which stays at the bottom of the window on short pages.
  */
 export function RootLayout() {
   return (
-    <>
+    <div className="flex min-h-screen flex-col">
       <Header />
       <AccountProblem />
       <main>
         <Outlet />
       </main>
+      <Footer />
       {/* Only shown in development; removed from the production build */}
       <TanStackRouterDevtools position="bottom-right" />
-    </>
+    </div>
   )
 }
 
