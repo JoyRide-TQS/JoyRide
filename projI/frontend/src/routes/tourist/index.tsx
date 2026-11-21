@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { TouristHomePage } from '../../pages/tourist/TouristHomePage'
+import { TripSearchPage } from '../../pages/tourist/TripSearchPage'
 
+/** The tourist's home is the trip search (SCRUM-58). */
 export const Route = createFileRoute('/tourist/')({
-  component: TouristHomePage,
+  component: TripSearchPage,
 })
