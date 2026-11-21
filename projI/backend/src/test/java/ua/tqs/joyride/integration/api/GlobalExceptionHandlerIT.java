@@ -3,6 +3,7 @@ package ua.tqs.joyride.integration.api;
 import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -15,6 +16,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,6 +29,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 
+import ua.tqs.joyride.config.SecurityConfig;
 import ua.tqs.joyride.exception.AuthenticationRequiredException;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.DuplicateResourceException;
@@ -34,9 +38,11 @@ import ua.tqs.joyride.exception.ResourceNotFoundException;
 
 /**
  * Every error reaches the client as an RFC 9457 problem detail with the right status, without leaking internals.
+ * The user is mocked (no bearer token), so changes carry a CSRF token, as CSRF protection is on.
  */
 @WebMvcTest(GlobalExceptionHandlerIT.FailingController.class)
-@Import(GlobalExceptionHandlerIT.FailingController.class)
+@Import({SecurityConfig.class, GlobalExceptionHandlerIT.FailingController.class})
+@WithMockUser
 class GlobalExceptionHandlerIT {
 
     private static final String BASE = "/api/v1/test-errors";
@@ -101,6 +107,14 @@ class GlobalExceptionHandlerIT {
     }
 
     @Test
+    void missingLoginInTheCodeIsUnauthorized() throws Exception {
+        mvc.perform(get(BASE + "/not-authenticated"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Not authenticated"));
+    }
+
+    @Test
     void unexpectedErrorIsAServerErrorWithoutInternalDetails() throws Exception {
         mvc.perform(get(BASE + "/unexpected"))
             .andExpect(status().isInternalServerError())
@@ -111,7 +125,7 @@ class GlobalExceptionHandlerIT {
 
     @Test
     void invalidBodyListsEachInvalidField() throws Exception {
-        mvc.perform(post(BASE + "/validated").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post(BASE + "/validated").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\": \"\", \"seats\": 0}"))
             .andExpect(status().isBadRequest())
             .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
@@ -123,14 +137,15 @@ class GlobalExceptionHandlerIT {
 
     @Test
     void validBodyIsAccepted() throws Exception {
-        mvc.perform(post(BASE + "/validated").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post(BASE + "/validated").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\": \"Tour\", \"seats\": 2}"))
             .andExpect(status().isOk());
     }
 
     @Test
     void malformedJsonIsABadRequest() throws Exception {
-        mvc.perform(post(BASE + "/validated").contentType(MediaType.APPLICATION_JSON).content("{not json"))
+        mvc.perform(post(BASE + "/validated").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{not json"))
             .andExpect(status().isBadRequest())
             .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.status").value(400));
@@ -138,7 +153,7 @@ class GlobalExceptionHandlerIT {
 
     @Test
     void unsupportedMethodKeepsItsStandardStatus() throws Exception {
-        mvc.perform(post(BASE + "/not-found"))
+        mvc.perform(post(BASE + "/not-found").with(csrf()))
             .andExpect(status().isMethodNotAllowed())
             .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
     }
@@ -179,6 +194,11 @@ class GlobalExceptionHandlerIT {
         @GetMapping("/conflict")
         void conflict() {
             throw new DataIntegrityViolationException("duplicate key value violates unique constraint \"users_email_key\"");
+        }
+
+        @GetMapping("/not-authenticated")
+        void notAuthenticated() {
+            throw new AuthenticationCredentialsNotFoundException("No access token in this request.");
         }
 
         @GetMapping("/unexpected")

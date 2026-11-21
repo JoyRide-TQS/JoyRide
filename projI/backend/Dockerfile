@@ -14,7 +14,9 @@ RUN ./mvnw -B package -DskipTests
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 
-RUN useradd --system --create-home spring
+# pebble (Ubuntu's service manager, shipped in the base image) is never run by this image and carries
+# Go stdlib CVEs (e.g. CVE-2026-97054, HIGH): remove it instead of ignoring them in Trivy.
+RUN rm -f /usr/bin/pebble && useradd --system --create-home spring
 USER spring
 
 COPY --from=build /app/target/*.jar app.jar

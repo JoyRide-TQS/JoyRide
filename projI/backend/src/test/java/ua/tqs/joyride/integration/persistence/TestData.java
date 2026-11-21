@@ -33,10 +33,7 @@ public final class TestData {
 
     public static User user() {
         User user = new User();
-        user.setEmail("user-" + UUID.randomUUID() + "@example.test");
         user.setExternalId(UUID.randomUUID().toString());
-        user.setFname("Test");
-        user.setLname("User");
         return user;
     }
 

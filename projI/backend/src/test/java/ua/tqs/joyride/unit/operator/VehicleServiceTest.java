@@ -16,6 +16,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +48,7 @@ import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
 import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
+import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.operator.VehicleService;
 
 /**
@@ -326,7 +328,7 @@ class VehicleServiceTest {
 
         @Test
         void refusesAUserWhoIsNotAnOperator() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null));
+            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
 
             assertThatThrownBy(() -> service.changeState(UUID.randomUUID(), VehicleState.INACTIVE))
                     .isInstanceOf(ForbiddenException.class);
@@ -389,7 +391,7 @@ class VehicleServiceTest {
 
         @Test
         void refusesToListTheFleetForAUserWhoIsNotAnOperator() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null));
+            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
 
             assertThatThrownBy(() -> service.listVehicles()).isInstanceOf(ForbiddenException.class);
         }
@@ -406,7 +408,8 @@ class VehicleServiceTest {
     }
 
     private void loggedInAsOperatorOf(Company company) {
-        when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, company.getId()));
+        when(currentUser.currentUser())
+                .thenReturn(new CurrentUser(USER_ID, company.getId(), Set.of(Role.OPERATOR)));
     }
 
     /** A vehicle the repository finds by id, with the seeded status of the given state. */

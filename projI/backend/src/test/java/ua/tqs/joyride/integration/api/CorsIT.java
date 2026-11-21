@@ -1,5 +1,6 @@
 package ua.tqs.joyride.integration.api;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -16,12 +17,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import ua.tqs.joyride.config.SecurityConfig;
+
 /**
  * The web UI's origin (joyride.cors.allowed-origins, http://localhost:3000 by default) may call /api/**;
- * other origins may not.
+ * other origins may not. Preflight requests carry no token, so they are answered before authentication.
  */
 @WebMvcTest(CorsIT.PingController.class)
-@Import(CorsIT.PingController.class)
+@Import({SecurityConfig.class, CorsIT.PingController.class})
 class CorsIT {
 
     private static final String FRONTEND = "http://localhost:3000";
@@ -44,7 +47,7 @@ class CorsIT {
 
     @Test
     void requestFromTheWebUiCanReadTheLocationHeader() throws Exception {
-        mvc.perform(get("/api/v1/ping").header(HttpHeaders.ORIGIN, FRONTEND))
+        mvc.perform(get("/api/v1/ping").header(HttpHeaders.ORIGIN, FRONTEND).with(jwt()))
             .andExpect(status().isOk())
             .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, FRONTEND))
             .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS, HttpHeaders.LOCATION));
@@ -61,7 +64,7 @@ class CorsIT {
 
     @Test
     void requestFromAnotherOriginIsRejected() throws Exception {
-        mvc.perform(get("/api/v1/ping").header(HttpHeaders.ORIGIN, OTHER_SITE))
+        mvc.perform(get("/api/v1/ping").header(HttpHeaders.ORIGIN, OTHER_SITE).with(jwt()))
             .andExpect(status().isForbidden());
     }
 

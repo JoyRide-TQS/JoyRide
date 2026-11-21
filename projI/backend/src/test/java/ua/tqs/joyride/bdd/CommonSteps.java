@@ -4,27 +4,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 import io.cucumber.java.After;
 import io.cucumber.java.Before;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.restassured.RestAssured;
+import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.response.Response;
 
+import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.integration.persistence.TestData;
+import ua.tqs.joyride.repository.UserRepository;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
+import ua.tqs.joyride.repository.operator.OperatorRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
-import ua.tqs.joyride.support.TestCurrentUserProvider;
+import ua.tqs.joyride.support.KeycloakTokens;
 
 /**
  * Steps shared by every feature: companies, logging in as an operator and refused requests. Other step
  * classes get this one injected (one instance per scenario) to share the companies and the last response.
+ * Logging in creates the operator's JoyRide account and sends an access token "issued by Keycloak" with every
+ * request, so the requests go through the real security chain and {@code KeycloakCurrentUserProvider}.
  */
 public class CommonSteps {
 
@@ -34,7 +43,9 @@ public class CommonSteps {
     @LocalServerPort
     private int port;
 
-    private final TestCurrentUserProvider currentUser;
+    private final CucumberSpringConfiguration.IssuedTokens issuedTokens;
+    private final UserRepository users;
+    private final OperatorRepository operators;
     private final CompanyRepository companies;
     private final HubRepository hubs;
     private final VehicleRepository vehicles;
@@ -42,11 +53,15 @@ public class CommonSteps {
 
     private final Map<String, Company> companiesByName = new HashMap<>();
     private Company loggedInCompany;
+    private UUID operatorUserId;
     private Response response;
 
-    public CommonSteps(TestCurrentUserProvider currentUser, CompanyRepository companies, HubRepository hubs,
+    public CommonSteps(CucumberSpringConfiguration.IssuedTokens issuedTokens, UserRepository users,
+            OperatorRepository operators, CompanyRepository companies, HubRepository hubs,
             VehicleRepository vehicles, MaintenanceTicketRepository tickets) {
-        this.currentUser = currentUser;
+        this.issuedTokens = issuedTokens;
+        this.users = users;
+        this.operators = operators;
         this.companies = companies;
         this.hubs = hubs;
         this.vehicles = vehicles;
@@ -60,10 +75,14 @@ public class CommonSteps {
 
     @After
     public void tearDown() {
-        currentUser.logOut();
+        RestAssured.reset();
         tickets.deleteAllInBatch();
         vehicles.deleteAllInBatch();
         hubs.deleteAllInBatch();
+        if (operatorUserId != null) {
+            operators.deleteById(operatorUserId);
+            users.deleteById(operatorUserId);
+        }
         companies.deleteAllInBatch();
     }
 
@@ -81,7 +100,18 @@ public class CommonSteps {
     @Given("I am logged in as an operator of {string}")
     public void iAmLoggedInAsAnOperatorOf(String name) {
         loggedInCompany = company(name);
-        currentUser.logInAsOperatorOf(loggedInCompany.getId());
+        User user = users.save(TestData.user());
+        Operator operator = new Operator();
+        operator.setUser(user);
+        operator.setCompany(loggedInCompany);
+        operators.save(operator);
+        operatorUserId = user.getId();
+
+        Jwt token = KeycloakTokens.accessToken(user.getExternalId(), user.getExternalId() + "@example.test",
+                KeycloakTokens.ADULT_BIRTH_DATE, "OPERATOR");
+        issuedTokens.add(token);
+        RestAssured.requestSpecification = new RequestSpecBuilder()
+                .addHeader("Authorization", "Bearer " + token.getTokenValue()).build();
     }
 
     @Then("the request is refused with {int}")

@@ -21,7 +21,8 @@ import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 
 /**
- * Steps of hub_management.feature (SCRUM-50). They drive the REST API, like the web UI will.
+ * Steps of hub_management.feature (SCRUM-50). They drive the REST API, like the web UI will; logging in is
+ * in {@link CommonSteps}.
  */
 public class HubSteps {
 

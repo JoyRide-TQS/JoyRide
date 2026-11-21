@@ -8,8 +8,8 @@ import org.junit.platform.suite.api.SelectClasspathResource;
 import org.junit.platform.suite.api.Suite;
 
 /**
- * Runs every Gherkin scenario in src/test/resources/features with Failsafe (named *IT: it needs Docker).
- * Reports: target/cucumber-reports (junit-platform.properties), imported into Xray by CI.
+ * Runs the Gherkin scenarios in {@code src/test/resources/features} (by Failsafe, as they start Spring
+ * and Testcontainers). The report goes to {@code target/cucumber-reports}, see junit-platform.properties.
  */
 @Suite
 @IncludeEngines("cucumber")

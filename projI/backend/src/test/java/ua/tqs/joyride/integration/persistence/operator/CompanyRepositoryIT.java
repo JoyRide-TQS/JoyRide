@@ -66,7 +66,7 @@ class CompanyRepositoryIT {
         Operator loaded = operators.findById(user.getId()).orElseThrow();
 
         assertThat(loaded.getUserId()).isEqualTo(user.getId());
-        assertThat(loaded.getUser().getEmail()).isEqualTo(user.getEmail());
+        assertThat(loaded.getUser().getExternalId()).isEqualTo(user.getExternalId());
         assertThat(loaded.getCompany().getId()).isEqualTo(company.getId());
     }
 

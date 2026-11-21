@@ -18,6 +18,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 
 import io.restassured.RestAssured;
+import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 
@@ -62,6 +63,8 @@ class HubControllerIT {
     @BeforeEach
     void setUp() {
         RestAssured.port = port;
+        RestAssured.requestSpecification = new RequestSpecBuilder()
+            .addHeader("Authorization", "Bearer " + TestCurrentUserProvider.BEARER_TOKEN).build();
         companyA = companies.save(TestData.company());
         companyB = companies.save(TestData.company());
         currentUser.logInAsOperatorOf(companyA.getId());
@@ -69,6 +72,7 @@ class HubControllerIT {
 
     @AfterEach
     void tearDown() {
+        RestAssured.reset();
         currentUser.logOut();
         vehicles.deleteAllInBatch();
         hubs.deleteAllInBatch();

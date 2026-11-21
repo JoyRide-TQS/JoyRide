@@ -11,6 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -58,6 +60,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ProblemDetail handleDataConflict(DataIntegrityViolationException ex) {
         LOG.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
         return problem(HttpStatus.CONFLICT, "Data conflict", "The request conflicts with existing data.");
+    }
+
+    /** No valid login reached the code (normally the security filter already answers 401). */
+    @ExceptionHandler(AuthenticationException.class)
+    public ProblemDetail handleNotAuthenticated(AuthenticationException ex) {
+        return problem(HttpStatus.UNAUTHORIZED, "Not authenticated", "Log in to do this.");
+    }
+
+    /** The user is logged in but their role may not do this (e.g. a {@code @PreAuthorize} check failed). */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+        return problem(HttpStatus.FORBIDDEN, "Access denied", "You do not have permission to do this.");
     }
 
     /** Any other error: logged in full, but the client only gets a generic message. */

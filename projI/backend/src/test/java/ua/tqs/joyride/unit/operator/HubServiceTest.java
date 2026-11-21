@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,7 @@ import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
+import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.operator.HubService;
 
 /**
@@ -134,7 +136,7 @@ class HubServiceTest {
 
         @Test
         void refusesAUserWhoIsNotAnOperator() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null));
+            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
 
             assertThatThrownBy(() -> service.createHub(request("Aveiro Hub", 10, NINE, SEVEN_PM)))
                     .isInstanceOf(ForbiddenException.class);
@@ -291,7 +293,7 @@ class HubServiceTest {
 
         @Test
         void refusesToListHubsForAUserWhoIsNotAnOperator() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null));
+            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
 
             assertThatThrownBy(() -> service.listHubs()).isInstanceOf(ForbiddenException.class);
         }
@@ -348,7 +350,8 @@ class HubServiceTest {
     }
 
     private void loggedInAsOperatorOf(Company company) {
-        when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, company.getId()));
+        when(currentUser.currentUser())
+                .thenReturn(new CurrentUser(USER_ID, company.getId(), Set.of(Role.OPERATOR)));
     }
 
     private static HubRequest request(String name, int maxVehicles, LocalTime opening, LocalTime closing) {

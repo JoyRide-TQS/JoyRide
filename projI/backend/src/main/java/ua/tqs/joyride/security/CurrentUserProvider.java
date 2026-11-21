@@ -1,17 +1,17 @@
 package ua.tqs.joyride.security;
 
-import ua.tqs.joyride.exception.AuthenticationRequiredException;
-
 /**
- * Port that gives services the logged-in user (Product Specification, section 4.3), so they never read
- * JWT claims themselves. The Keycloak adapter will implement it; until then, see
- * {@link DevCurrentUserProvider} and {@link NoCurrentUserProvider}.
+ * Port: who is calling the API. Controllers and services get the caller from here and never read
+ * the access token (JWT) themselves, so a change of identity provider only changes the adapter.
  */
 public interface CurrentUserProvider {
 
+    /** The person behind the access token, as the identity provider describes them. */
+    AuthenticatedUser authenticatedUser();
+
     /**
-     * @return the logged-in user
-     * @throws AuthenticationRequiredException when nobody is logged in
+     * The caller's JoyRide ids. Their account must already exist: the web UI creates it right after login
+     * with {@code GET /api/v1/users/me}.
      */
     CurrentUser currentUser();
 }
