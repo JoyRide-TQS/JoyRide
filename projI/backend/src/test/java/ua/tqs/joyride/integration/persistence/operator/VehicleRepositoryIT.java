@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.LocalTime;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
@@ -183,5 +186,84 @@ class VehicleRepositoryIT {
         assertThat(loaded.getTitle()).isEqualTo("Flat tyre");
         assertThat(loaded.getDescription()).isEqualTo("Synthetic problem report");
         assertThat(loaded.getStatus().getStatus()).isEqualTo(MaintenanceTicketState.OPEN);
+    }
+
+    @Test
+    void listsOnlyTheVehiclesOfOneCompanySortedByCode() {
+        Company mine = em.persist(TestData.company());
+        Company theirs = em.persist(TestData.company());
+        Vehicle second = em.persist(vehicleWithCode(mine, "VH-0002"));
+        Vehicle first = em.persist(vehicleWithCode(mine, "VH-0001"));
+        em.persist(vehicleWithCode(theirs, "VH-0000"));
+        em.flush();
+
+        assertThat(vehicles.findByCompanyIdOrderByCodeAsc(mine.getId()))
+                .extracting(Vehicle::getId)
+                .containsExactly(first.getId(), second.getId());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"OPEN, true", "ASSIGNED, true", "IN_PROGRESS, true", "CLOSED, false", "CANCELLED, false"})
+    void findsWhetherAVehicleHasATicketInSomeStates(MaintenanceTicketState state, boolean open) {
+        Company company = em.persist(TestData.company());
+        Vehicle vehicle = em.persist(TestData.vehicle(company, null));
+        Vehicle other = em.persist(TestData.vehicle(company, null));
+        em.persist(ticket(company, vehicle, state));
+        em.persist(ticket(company, other, MaintenanceTicketState.OPEN));
+        em.flush();
+
+        List<MaintenanceTicketState> openStates = List.of(
+                MaintenanceTicketState.OPEN, MaintenanceTicketState.ASSIGNED, MaintenanceTicketState.IN_PROGRESS);
+
+        assertThat(tickets.existsByVehicleIdAndStatusStatusIn(vehicle.getId(), openStates)).isEqualTo(open);
+    }
+
+    @Test
+    void aVehicleWithoutTicketsHasNoOpenTicket() {
+        Company company = em.persist(TestData.company());
+        Vehicle vehicle = em.persistAndFlush(TestData.vehicle(company, null));
+
+        assertThat(tickets.existsByVehicleIdAndStatusStatusIn(vehicle.getId(),
+                List.of(MaintenanceTicketState.OPEN))).isFalse();
+    }
+
+    @Test
+    void aVehicleIsRepairableUntilMarkedOtherwise() {
+        Company company = em.persist(TestData.company());
+        Vehicle repairable = vehicles.saveAndFlush(TestData.vehicle(company, null));
+        Vehicle broken = TestData.vehicle(company, null);
+        broken.setRepairable(false);
+        vehicles.saveAndFlush(broken);
+        em.clear();
+
+        assertThat(vehicles.findById(repairable.getId()).orElseThrow().isRepairable()).isTrue();
+        assertThat(vehicles.findById(broken.getId()).orElseThrow().isRepairable()).isFalse();
+    }
+
+    @Test
+    void savesARetiredVehicle() {
+        Company company = em.persist(TestData.company());
+        Vehicle vehicle = TestData.vehicle(company, null);
+        vehicle.setStatus(vehicleStatuses.findByStatus(VehicleState.RETIRED).orElseThrow());
+        vehicles.saveAndFlush(vehicle);
+        em.clear();
+
+        assertThat(vehicles.findById(vehicle.getId()).orElseThrow().getStatus().getStatus())
+                .isEqualTo(VehicleState.RETIRED);
+    }
+
+    private static Vehicle vehicleWithCode(Company company, String code) {
+        Vehicle vehicle = TestData.vehicle(company, null);
+        vehicle.setCode(code);
+        return vehicle;
+    }
+
+    private MaintenanceTicket ticket(Company company, Vehicle vehicle, MaintenanceTicketState state) {
+        MaintenanceTicket ticket = new MaintenanceTicket();
+        ticket.setVehicle(vehicle);
+        ticket.setCompany(company);
+        ticket.setTitle("Synthetic problem");
+        ticket.setStatus(ticketStatuses.findByStatus(state).orElseThrow());
+        return ticket;
     }
 }
