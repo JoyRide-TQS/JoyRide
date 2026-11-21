@@ -4,15 +4,24 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.config.ClockConfig;
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse;
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.CompanyOption;
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.DeparturePointOption;
 import ua.tqs.joyride.dto.tourist.TripSearchFilters;
 import ua.tqs.joyride.dto.tourist.TripSearchResponse;
 import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.repository.DeparturePointRow;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripSearchRow;
 
@@ -32,6 +41,38 @@ public class TripSearchService {
     public TripSearchService(TripRepository trips, Clock clock) {
         this.trips = trips;
         this.clock = clock;
+    }
+
+    /**
+     * The choices of the departure point and company filters: those of the trips that can still be booked (BR12), so
+     * every choice finds at least one trip. Hubs with the same name (ignoring case) are one departure point, because
+     * the search matches them by name.
+     */
+    @Transactional(readOnly = true)
+    public TripFilterOptionsResponse filterOptions() {
+        Instant cutoff = clock.instant().plus(BOOKING_CUTOFF);
+        List<DeparturePointOption> departurePoints = departurePoints(trips.findDeparturePointsOfAvailableTrips(cutoff));
+        List<CompanyOption> companies = trips.findCompaniesOfAvailableTrips(cutoff).stream()
+                .map(company -> new CompanyOption(company.id(), company.name()))
+                .toList();
+        return new TripFilterOptionsResponse(departurePoints, companies);
+    }
+
+    /** One departure point per name (the first spelling found), with its addresses, without blanks or repetitions. */
+    private static List<DeparturePointOption> departurePoints(List<DeparturePointRow> hubs) {
+        Map<String, String> nameByKey = new LinkedHashMap<>();
+        Map<String, Set<String>> addressesByKey = new LinkedHashMap<>();
+        for (DeparturePointRow hub : hubs) {
+            String key = hub.name().toLowerCase(Locale.ROOT);
+            nameByKey.putIfAbsent(key, hub.name());
+            Set<String> addresses = addressesByKey.computeIfAbsent(key, ignored -> new LinkedHashSet<>());
+            if (hub.address() != null && !hub.address().isBlank()) {
+                addresses.add(hub.address());
+            }
+        }
+        return nameByKey.entrySet().stream()
+                .map(entry -> new DeparturePointOption(entry.getValue(), List.copyOf(addressesByKey.get(entry.getKey()))))
+                .toList();
     }
 
     @Transactional(readOnly = true)

@@ -19,6 +19,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse;
 import ua.tqs.joyride.dto.tourist.TripSearchFilters;
 import ua.tqs.joyride.dto.tourist.TripSearchResponse;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
@@ -62,5 +63,16 @@ public class TripController {
             @Parameter(description = "Name of the hub the trip leaves from, ignoring case", example = "Hub Centro")
             @RequestParam(required = false) String departurePoint) {
         return tripSearchService.search(new TripSearchFilters(date, companyId, vehicleType, departurePoint));
+    }
+
+    @GetMapping("/filter-options")
+    @PreAuthorize("hasRole('TOURIST')")
+    @Operation(summary = "Choices of the departure point and company filters",
+            description = "The departure points (hub names, each with the addresses of the hubs with that name) and the "
+                    + "companies of the trips that can still be booked, by name, so every choice finds at least one "
+                    + "trip. Vehicle types are fixed: MOLICEIRO, TUKTUK, KART and TOURIST_TRAIN.")
+    @ApiResponse(responseCode = "200", description = "The choices (possibly none)")
+    public TripFilterOptionsResponse filterOptions() {
+        return tripSearchService.filterOptions();
     }
 }

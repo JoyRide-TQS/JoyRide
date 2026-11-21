@@ -25,6 +25,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse;
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.CompanyOption;
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.DeparturePointOption;
 import ua.tqs.joyride.dto.tourist.TripSearchFilters;
 import ua.tqs.joyride.dto.tourist.TripSearchResponse;
 import ua.tqs.joyride.entity.Trip;
@@ -33,6 +36,8 @@ import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleType;
+import ua.tqs.joyride.repository.CompanyRow;
+import ua.tqs.joyride.repository.DeparturePointRow;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripSearchRow;
 import ua.tqs.joyride.service.tourist.TripSearchService;
@@ -188,6 +193,65 @@ class TripSearchServiceTest {
             found();
 
             assertThat(service.search(TripSearchFilters.none())).isEmpty();
+        }
+    }
+
+    /** The choices of the departure point and company filters: only those of trips that can still be booked. */
+    @Nested
+    class FilterOptions {
+
+        @Test
+        void asksOnlyForTheOptionsOfTripsFromThirtyMinutesFromNow() {
+            service.filterOptions();
+
+            verify(trips).findDeparturePointsOfAvailableTrips(CUTOFF);
+            verify(trips).findCompaniesOfAvailableTrips(CUTOFF);
+        }
+
+        /** The search matches hubs by name, ignoring case, so hubs with the same name are one choice. */
+        @Test
+        void hubsWithTheSameNameAreOneDeparturePointWithAllTheirAddresses() {
+            when(trips.findDeparturePointsOfAvailableTrips(CUTOFF)).thenReturn(List.of(
+                    new DeparturePointRow("Hub Centro", "Praça do Peixe, Aveiro"),
+                    new DeparturePointRow("hub centro", "Rua João Mendonça, Aveiro"),
+                    new DeparturePointRow("Hub Ria", "Canal Central, Aveiro")));
+
+            TripFilterOptionsResponse options = service.filterOptions();
+
+            assertThat(options.departurePoints()).containsExactly(
+                    new DeparturePointOption("Hub Centro", List.of("Praça do Peixe, Aveiro", "Rua João Mendonça, Aveiro")),
+                    new DeparturePointOption("Hub Ria", List.of("Canal Central, Aveiro")));
+        }
+
+        @Test
+        void leavesOutMissingAndRepeatedAddresses() {
+            when(trips.findDeparturePointsOfAvailableTrips(CUTOFF)).thenReturn(List.of(
+                    new DeparturePointRow("Hub Ria", null),
+                    new DeparturePointRow("Hub Ria", "   "),
+                    new DeparturePointRow("Hub Ria", "Canal Central, Aveiro"),
+                    new DeparturePointRow("HUB RIA", "Canal Central, Aveiro")));
+
+            assertThat(service.filterOptions().departurePoints())
+                    .containsExactly(new DeparturePointOption("Hub Ria", List.of("Canal Central, Aveiro")));
+        }
+
+        @Test
+        void listsTheCompaniesInTheRepositorysOrder() {
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+            when(trips.findCompaniesOfAvailableTrips(CUTOFF)).thenReturn(List.of(
+                    new CompanyRow(first, "Company A"), new CompanyRow(second, "Company B")));
+
+            assertThat(service.filterOptions().companies()).containsExactly(
+                    new CompanyOption(first, "Company A"), new CompanyOption(second, "Company B"));
+        }
+
+        @Test
+        void withoutUpcomingTripsThereAreNoChoices() {
+            TripFilterOptionsResponse options = service.filterOptions();
+
+            assertThat(options.departurePoints()).isEmpty();
+            assertThat(options.companies()).isEmpty();
         }
     }
 

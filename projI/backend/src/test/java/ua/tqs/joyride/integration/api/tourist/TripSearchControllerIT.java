@@ -69,6 +69,7 @@ import ua.tqs.joyride.support.KeycloakTokens;
 class TripSearchControllerIT {
 
     private static final String TRIPS = "/api/v1/trips";
+    private static final String FILTER_OPTIONS = "/api/v1/trips/filter-options";
     private static final String PROBLEM_JSON = "application/problem+json";
 
     private static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
@@ -245,6 +246,44 @@ class TripSearchControllerIT {
     @ValueSource(strings = {"OPERATOR", "ADMIN"})
     void isOnlyForTourists(String role) throws Exception {
         mvc.perform(as(role, get(TRIPS))).andExpect(status().isForbidden());
+    }
+
+    // ----- Filter options -----
+
+    @Test
+    void listsTheDeparturePointsAndCompaniesOfUpcomingTrips() throws Exception {
+        trip(companyB, "Hub Ria", VehicleCategory.MOLICEIRO, "2026-12-01T10:00:00Z", 20);
+        trip(companyA, "Hub Centro", VehicleCategory.TUKTUK, "2026-12-02T10:00:00Z", 4);
+        trip(companyB, "Hub Centro", VehicleCategory.TUKTUK, "2026-12-02T11:00:00Z", 4);
+        // Leaves in 29 minutes: not offered (BR12), so neither is its departure point
+        trip(companyA, "Hub Too Soon", VehicleCategory.KART, "2026-12-01T09:29:00Z", 2);
+
+        mvc.perform(asTourist(get(FILTER_OPTIONS)))
+            .andExpect(status().isOk())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.departurePoints[*].name", contains("Hub Centro", "Hub Ria")))
+            .andExpect(jsonPath("$.departurePoints[0].addresses", contains("1 Test Street")))
+            .andExpect(jsonPath("$.companies[*].name", contains("Company A", "Company B")))
+            .andExpect(jsonPath("$.companies[0].id").value(companyA.getId().toString()));
+    }
+
+    @Test
+    void withoutUpcomingTripsThereAreNoFilterOptions() throws Exception {
+        mvc.perform(asTourist(get(FILTER_OPTIONS)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.departurePoints", hasSize(0)))
+            .andExpect(jsonPath("$.companies", hasSize(0)));
+    }
+
+    @Test
+    void filterOptionsRequireLoggingIn() throws Exception {
+        mvc.perform(get(FILTER_OPTIONS)).andExpect(status().isUnauthorized());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OPERATOR", "ADMIN"})
+    void filterOptionsAreOnlyForTourists(String role) throws Exception {
+        mvc.perform(as(role, get(FILTER_OPTIONS))).andExpect(status().isForbidden());
     }
 
     // ----- Helpers -----
