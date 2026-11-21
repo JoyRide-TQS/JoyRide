@@ -1,2 +1,48 @@
 /* Tailwind CSS: style components with utility classes, e.g. <h1 className="text-2xl font-bold"> */
 @import 'tailwindcss';
+
+/* Poppins (loaded in index.html) is the app's font; the system sans-serif is the fallback while it loads */
+@theme {
+  --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+
+  /* Colours of the JoyRide logo: text-brand-navy, bg-brand-orange, ... */
+  --color-brand-yellow: #ffc83a;
+  --color-brand-orange: #f59e1b;
+  --color-brand-navy: #16243f;
+}
+
+@layer components {
+  /*
+   * Rectangular button whose top-left and bottom-right corners are cut off on hover (and keyboard focus).
+   * clip-path only hides those corners, so no line is drawn along the cut. Both shapes have the same six
+   * points, so the cut animates.
+   */
+  .clip-corners {
+    --clip-cut: 8px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 100% 100%, 0 100%, 0 0);
+    transition: clip-path 150ms ease-out, background-color 150ms ease-out;
+  }
+
+  .clip-corners:hover,
+  .clip-corners:focus-visible {
+    clip-path: polygon(
+      var(--clip-cut) 0,
+      100% 0,
+      100% calc(100% - var(--clip-cut)),
+      calc(100% - var(--clip-cut)) 100%,
+      0 100%,
+      0 var(--clip-cut)
+    );
+  }
+
+  /* clip-path would hide an outline drawn outside the button, so draw the focus outline inside it */
+  .clip-corners:focus-visible {
+    outline-offset: -4px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .clip-corners {
+      transition: none;
+    }
+  }
+}

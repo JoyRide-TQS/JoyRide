@@ -62,7 +62,7 @@ export function KeycloakAuthProvider({ children }: { children: ReactNode }) {
     void keycloak.register({ redirectUri: urlOf(redirectPath) })
   }, [])
   const logout = useCallback(() => {
-    void keycloak.logout({ redirectUri: window.location.origin + '/login' })
+    void keycloak.logout({ redirectUri: window.location.origin + '/' })
   }, [])
 
   const value = useMemo<AuthState>(
