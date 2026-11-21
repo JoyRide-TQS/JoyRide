@@ -3,6 +3,7 @@ package ua.tqs.joyride.integration.api;
 import static org.hamcrest.Matchers.aMapWithSize;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -34,6 +35,7 @@ import ua.tqs.joyride.exception.ResourceNotFoundException;
 
 /**
  * Every error reaches the client as an RFC 9457 problem detail with the right status, without leaking internals.
+ * The user is mocked (no bearer token), so changes carry a CSRF token, as CSRF protection is on.
  */
 @WebMvcTest(GlobalExceptionHandlerIT.FailingController.class)
 @Import({SecurityConfig.class, GlobalExceptionHandlerIT.FailingController.class})
@@ -93,7 +95,7 @@ class GlobalExceptionHandlerIT {
 
     @Test
     void invalidBodyListsEachInvalidField() throws Exception {
-        mvc.perform(post(BASE + "/validated").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post(BASE + "/validated").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\": \"\", \"seats\": 0}"))
             .andExpect(status().isBadRequest())
             .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
@@ -105,14 +107,15 @@ class GlobalExceptionHandlerIT {
 
     @Test
     void validBodyIsAccepted() throws Exception {
-        mvc.perform(post(BASE + "/validated").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post(BASE + "/validated").with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"name\": \"Tour\", \"seats\": 2}"))
             .andExpect(status().isOk());
     }
 
     @Test
     void malformedJsonIsABadRequest() throws Exception {
-        mvc.perform(post(BASE + "/validated").contentType(MediaType.APPLICATION_JSON).content("{not json"))
+        mvc.perform(post(BASE + "/validated").with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{not json"))
             .andExpect(status().isBadRequest())
             .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
             .andExpect(jsonPath("$.status").value(400));
@@ -120,7 +123,7 @@ class GlobalExceptionHandlerIT {
 
     @Test
     void unsupportedMethodKeepsItsStandardStatus() throws Exception {
-        mvc.perform(post(BASE + "/not-found"))
+        mvc.perform(post(BASE + "/not-found").with(csrf()))
             .andExpect(status().isMethodNotAllowed())
             .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
     }

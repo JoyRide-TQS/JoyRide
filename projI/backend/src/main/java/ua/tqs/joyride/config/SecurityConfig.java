@@ -5,7 +5,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.SecurityFilterChain;
@@ -32,8 +31,8 @@ public class SecurityConfig {
         http
             // CORS rules come from CorsConfig (Spring MVC); preflight requests are answered before authentication.
             .cors(Customizer.withDefaults())
-            // Safe to disable: the API is stateless and authenticated by bearer tokens, never by cookies.
-            .csrf(AbstractHttpConfigurer::disable)
+            // CSRF protection stays on. The resource server skips it only for requests with a bearer token,
+            // which a browser never adds by itself (unlike cookies), so they cannot be forged by another site.
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(PUBLIC_PATHS).permitAll()

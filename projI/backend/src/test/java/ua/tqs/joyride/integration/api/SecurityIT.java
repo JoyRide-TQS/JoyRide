@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -29,6 +30,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
@@ -159,6 +161,20 @@ class SecurityIT {
             .andExpect(status().isOk());
     }
 
+    /** CSRF protection is on, but requests authenticated by a bearer token need no CSRF token. */
+    @Test
+    void changeWithBearerTokenNeedsNoCsrfToken() throws Exception {
+        mvc.perform(as(UUID.randomUUID().toString(), "ADMIN", post("/api/v1/test-admin-area")))
+            .andExpect(status().isOk());
+    }
+
+    /** A change without a bearer token (e.g. a forged form relying on cookies) is refused. */
+    @Test
+    void changeWithoutBearerTokenIsRefused() throws Exception {
+        mvc.perform(post("/api/v1/test-admin-area"))
+            .andExpect(status().isForbidden());
+    }
+
     @Test
     void minorWhoSignedUpGetsNoAccount() throws Exception {
         String sub = UUID.randomUUID().toString();
@@ -192,6 +208,12 @@ class SecurityIT {
         @PreAuthorize("hasRole('ADMIN')")
         String adminArea() {
             return "ok";
+        }
+
+        @PostMapping("/api/v1/test-admin-area")
+        @PreAuthorize("hasRole('ADMIN')")
+        String changeAdminArea() {
+            return "changed";
         }
     }
 }
