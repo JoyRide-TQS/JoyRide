@@ -22,18 +22,18 @@ class TripSearchQueriesImpl implements TripSearchQueries {
     /** Trips that can still be booked (BR12: scheduled and not started), with their company, hub and vehicle type. */
     private static final String AVAILABLE_TRIPS = """
             select t,
-                   (select coalesce(sum(b.seats), 0) from Booking b
+                (select coalesce(sum(b.seats), 0) from Booking b
                     where b.trip = t
-                      and b.status.status in (ua.tqs.joyride.entity.tourist.BookingState.PENDING_PAYMENT,
-                                              ua.tqs.joyride.entity.tourist.BookingState.CONFIRMED))
+                    and b.status.status in (ua.tqs.joyride.entity.tourist.BookingState.PENDING_PAYMENT,
+                        ua.tqs.joyride.entity.tourist.BookingState.CONFIRMED))
             from Trip t
             join fetch t.company c
             join fetch t.hub h
             join fetch t.vehicle v
             join fetch v.type vt
             where t.status.status = ua.tqs.joyride.entity.TripState.SCHEDULED
-              and t.actualStart is null
-              and t.scheduledStart >= :notBefore
+                and t.actualStart is null
+                and t.scheduledStart >= :notBefore
             """;
 
     private final EntityManager em;

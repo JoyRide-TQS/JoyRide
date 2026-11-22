@@ -56,9 +56,9 @@ ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, seat_capacity = EXCLUDED.se
 -- offered, BR12), and some full or almost full (see the bookings below).
 -- ---------------------------------------------------------------------------
 INSERT INTO trip (id, title, scheduled_start, scheduled_end, capacity, price, status_id, actual_start, actual_end,
-                  hub_id, vehicle_id, company_id)
+    hub_id, vehicle_id, company_id)
 SELECT v.id::uuid, v.title, v.start_at, v.start_at + v.minutes * INTERVAL '1 minute', v.capacity, v.price, s.id,
-       NULL, NULL, v.hub::uuid, v.vehicle::uuid, v.company::uuid
+    NULL, NULL, v.hub::uuid, v.vehicle::uuid, v.company::uuid
 FROM (VALUES
     -- Ria Tours
     ('d0000000-0000-4000-8000-000000001001', 'Ria by boat: the canals of Aveiro',           date_trunc('hour', now()) + INTERVAL '3 hours', 45,  20, 15.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a001', 'd0000000-0000-4000-8000-00000000b001', 'd0000000-0000-4000-8000-00000000c001'),
