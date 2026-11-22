@@ -14,6 +14,9 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
 
     long countByHubId(UUID hubId);
 
+    /** Vehicle codes are unique on the platform, in every company, ignoring case (SCRUM-52). */
+    boolean existsByCodeIgnoreCase(String code);
+
     /** The fleet of a company, with each vehicle's status and type loaded in the same query. */
     @EntityGraph(attributePaths = {"status", "type"})
     List<Vehicle> findByCompanyIdOrderByCodeAsc(UUID companyId);

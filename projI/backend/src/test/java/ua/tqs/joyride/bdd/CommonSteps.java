@@ -21,14 +21,17 @@ import io.restassured.RestAssured;
 import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.response.Response;
 
+import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.integration.persistence.TestData;
+import ua.tqs.joyride.repository.AdminRepository;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.UserRepository;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
+import ua.tqs.joyride.repository.operator.DriverRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.OperatorRepository;
@@ -39,7 +42,8 @@ import ua.tqs.joyride.support.KeycloakTokens;
 import ua.tqs.joyride.support.MutableClock;
 
 /**
- * Steps shared by every feature: the time, companies, logging in (as an operator or a tourist) and refused requests.
+ * Steps shared by every feature: the time, companies, logging in (as an operator, a tourist or an admin, or not at all)
+ * and refused requests.
  * Other step classes get this one injected (one instance per scenario) to share the companies and the last response.
  * Logging in creates the user's JoyRide account and sends an access token "issued by Keycloak" with every
  * request, so the requests go through the real security chain and {@code KeycloakCurrentUserProvider}.
@@ -58,33 +62,39 @@ public class CommonSteps {
     private final UserRepository users;
     private final OperatorRepository operators;
     private final TouristRepository tourists;
+    private final AdminRepository admins;
     private final CompanyRepository companies;
     private final HubRepository hubs;
     private final VehicleRepository vehicles;
     private final MaintenanceTicketRepository tickets;
+    private final DriverRepository drivers;
     private final TripRepository trips;
     private final BookingRepository bookings;
 
     private final Map<String, Company> companiesByName = new HashMap<>();
     private final List<UUID> operatorUserIds = new ArrayList<>();
     private final List<UUID> touristUserIds = new ArrayList<>();
+    private final List<UUID> adminUserIds = new ArrayList<>();
     private Company loggedInCompany;
     private Response response;
 
     @SuppressWarnings("java:S107") // one repository per table to clean up after each scenario
     public CommonSteps(CucumberSpringConfiguration.IssuedTokens issuedTokens, MutableClock clock,
-            UserRepository users, OperatorRepository operators, TouristRepository tourists,
+            UserRepository users, OperatorRepository operators, TouristRepository tourists, AdminRepository admins,
             CompanyRepository companies, HubRepository hubs, VehicleRepository vehicles,
-            MaintenanceTicketRepository tickets, TripRepository trips, BookingRepository bookings) {
+            MaintenanceTicketRepository tickets, DriverRepository drivers, TripRepository trips,
+            BookingRepository bookings) {
         this.issuedTokens = issuedTokens;
         this.clock = clock;
         this.users = users;
         this.operators = operators;
         this.tourists = tourists;
+        this.admins = admins;
         this.companies = companies;
         this.hubs = hubs;
         this.vehicles = vehicles;
         this.tickets = tickets;
+        this.drivers = drivers;
         this.trips = trips;
         this.bookings = bookings;
     }
@@ -100,13 +110,16 @@ public class CommonSteps {
         clock.reset();
         bookings.deleteAllInBatch();
         trips.deleteAllInBatch();
+        drivers.deleteAllInBatch();
         tickets.deleteAllInBatch();
         vehicles.deleteAllInBatch();
         hubs.deleteAllInBatch();
         operators.deleteAllById(operatorUserIds);
         tourists.deleteAllById(touristUserIds);
+        admins.deleteAllById(adminUserIds);
         users.deleteAllById(operatorUserIds);
         users.deleteAllById(touristUserIds);
+        users.deleteAllById(adminUserIds);
         companies.deleteAllInBatch();
     }
 
@@ -146,6 +159,22 @@ public class CommonSteps {
         tourists.save(tourist);
         touristUserIds.add(user.getId());
         sendTokenOf(user, "TOURIST");
+    }
+
+    @Given("I am logged in as an admin")
+    public void iAmLoggedInAsAnAdmin() {
+        User user = users.save(TestData.user());
+        Admin admin = new Admin();
+        admin.setUser(user);
+        admins.save(admin);
+        adminUserIds.add(user.getId());
+        sendTokenOf(user, "ADMIN");
+    }
+
+    /** The following requests carry no access token. */
+    @Given("I am not logged in")
+    public void iAmNotLoggedIn() {
+        RestAssured.requestSpecification = null;
     }
 
     @Then("the request is refused with {int}")

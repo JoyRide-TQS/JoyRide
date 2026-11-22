@@ -3,6 +3,7 @@ package ua.tqs.joyride.integration.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -78,6 +79,29 @@ class TripRepositoryIT {
         assertThat(loaded.getItinerary().getId()).isEqualTo(itinerary.getId());
     }
 
+    /** SCRUM-52 AC9 and AC13: the scheduled trips of a vehicle, with their capacity and driver. */
+    @Test
+    void findsTheTripsOfAVehicleInOneState() {
+        Company company = em.persist(TestData.company());
+        Hub hub = em.persist(TestData.hub(company, null));
+        Vehicle vehicle = em.persist(TestData.vehicle(company, hub));
+        Vehicle otherVehicle = em.persist(TestData.vehicle(company, hub));
+        Driver driver = em.persist(TestData.driver(company));
+        Trip scheduled = em.persist(tripIn(company, hub, vehicle, TripState.SCHEDULED));
+        scheduled.setDriver(driver);
+        em.persist(tripIn(company, hub, vehicle, TripState.COMPLETED));
+        em.persist(tripIn(company, hub, vehicle, TripState.CANCELLED));
+        em.persist(tripIn(company, hub, otherVehicle, TripState.SCHEDULED));
+        em.flush();
+        em.clear();
+
+        List<Trip> found = trips.findByVehicleIdAndStatusStatus(vehicle.getId(), TripState.SCHEDULED);
+
+        assertThat(found).extracting(Trip::getId).containsExactly(scheduled.getId());
+        assertThat(found.get(0).getCapacity()).isEqualTo(20);
+        assertThat(found.get(0).getDriver().getLicenceCategory()).isEqualTo("B");
+    }
+
     @Test
     void savesAndLoadsAnItineraryCreatedByAUser() {
         Company company = em.persist(TestData.company());
@@ -90,5 +114,11 @@ class TripRepositoryIT {
         assertThat(loaded.getName()).isEqualTo("Test Itinerary");
         assertThat(loaded.getUser().getId()).isEqualTo(creator.getId());
         assertThat(loaded.getCompany().getId()).isEqualTo(company.getId());
+    }
+
+    private Trip tripIn(Company company, Hub hub, Vehicle vehicle, TripState state) {
+        Trip trip = TestData.trip(company, hub, vehicle);
+        trip.setStatus(tripStatuses.findByStatus(state).orElseThrow());
+        return trip;
     }
 }
