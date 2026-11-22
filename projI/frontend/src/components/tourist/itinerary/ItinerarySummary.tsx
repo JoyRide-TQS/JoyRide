@@ -36,7 +36,6 @@ export function ItinerarySummary({
   const first = trips.at(0)
   const last = trips.at(-1)
   const pricePerPerson = trips.reduce((sum, trip) => sum + trip.price, 0)
-  const blocked = trips.some((trip) => trip.unavailableReason !== null)
 
   return (
     <div className="space-y-5">
@@ -63,11 +62,6 @@ export function ItinerarySummary({
       >
         {booking ? 'Booking…' : 'Book itinerary'}
       </button>
-      <p className="text-sm text-gray-500">
-        {blocked
-          ? 'Substitute or remove the trips that are no longer available to book your itinerary.'
-          : 'Every trip is booked, or none is. You then have 15 minutes to pay.'}
-      </p>
 
       {bookError && (
         <div role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
