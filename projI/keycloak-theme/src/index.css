@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* Same font and colours as the web UI (projI/frontend/src/index.css); Poppins is loaded in index.html */
+@theme {
+  --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+
+  /* Colours of the JoyRide logo: text-brand-navy, bg-brand-orange, ... */
+  --color-brand-yellow: #ffc83a;
+  --color-brand-orange: #f59e1b;
+  --color-brand-navy: #16243f;
+}
+
 /* Sign-up page: the "* Required fields" note goes under the page title, in small grey text.
   Outside any layer, so it wins over the title's utility classes. */
 .subtitle {
@@ -9,14 +19,204 @@
   color: var(--color-gray-500);
 }
 
+@layer components {
+  /* The JoyRide logo above the card. The realm name stays in the page as text, for screen readers, but is pushed
+    out of sight. */
+  .joyride-logo {
+    width: 12rem;
+    height: 2.75rem;
+    margin-inline: auto;
+    overflow: hidden;
+    white-space: nowrap;
+    text-indent: 100%;
+    background: url('./assets/JoyRide-logo.svg') center / contain no-repeat;
+  }
+
+  /* Buttons of the web UI: the top-left and bottom-right corners are cut off on hover and keyboard focus
+    (same as clip-corners in projI/frontend/src/index.css) */
+  .clip-corners {
+    --clip-cut: 8px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 100% 100%, 0 100%, 0 0);
+    transition: clip-path 150ms ease-out, background-color 150ms ease-out;
+  }
+
+  .clip-corners:hover,
+  .clip-corners:focus-visible {
+    clip-path: polygon(
+      var(--clip-cut) 0,
+      100% 0,
+      100% calc(100% - var(--clip-cut)),
+      calc(100% - var(--clip-cut)) 100%,
+      0 100%,
+      0 var(--clip-cut)
+    );
+  }
+
+  /* clip-path would hide an outline drawn outside the button, so draw the focus outline inside it */
+  .clip-corners:focus-visible {
+    outline-offset: -4px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .clip-corners {
+      transition: none;
+    }
+  }
+
+  /*
+   * "Back to home" (BackToApp.tsx): an orange square with an arrow and a slanted orange edge. On hover or keyboard
+   * focus a navy ribbon unrolls from it to the right, its orange edge leading, and the text slides in behind.
+   * The ribbon's width animates through a grid column (0fr to 1fr), so the edge moves with it.
+   */
+  .back-ribbon {
+    z-index: 10;
+    display: inline-flex;
+    align-items: stretch;
+    height: 2.5rem;
+    color: white;
+    text-decoration: none;
+  }
+
+  .back-ribbon:hover {
+    color: white;
+    text-decoration: none;
+  }
+
+  .back-ribbon:focus-visible {
+    outline: 2px solid var(--color-brand-navy);
+    outline-offset: 3px;
+  }
+
+  .back-ribbon-arrow {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    width: 2.5rem;
+    align-items: center;
+    justify-content: center;
+    background: var(--color-brand-orange);
+  }
+
+  .back-ribbon-arrow svg {
+    transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .back-ribbon-label {
+    position: relative;
+    display: grid;
+    grid-template-columns: 0fr;
+    background: var(--color-brand-navy);
+    transition: grid-template-columns 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* The ribbon's leading edge: slanted like the carousel's streaks, in the logo's orange */
+  .back-ribbon-label::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    right: -4px;
+    width: 8px;
+    background: var(--color-brand-orange);
+    transform: skewX(-12deg);
+  }
+
+  .back-ribbon-clip {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .back-ribbon-text {
+    display: block;
+    padding-inline: 0.875rem 1.25rem;
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+    line-height: 2.5rem;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-0.75rem);
+    transition:
+      opacity 200ms ease-out,
+      transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .back-ribbon:hover .back-ribbon-label,
+  .back-ribbon:focus-visible .back-ribbon-label {
+    grid-template-columns: 1fr;
+  }
+
+  .back-ribbon:hover .back-ribbon-text,
+  .back-ribbon:focus-visible .back-ribbon-text {
+    opacity: 1;
+    transform: none;
+    transition-delay: 120ms;
+  }
+
+  .back-ribbon:hover .back-ribbon-arrow svg,
+  .back-ribbon:focus-visible .back-ribbon-arrow svg {
+    transform: translateX(-2px);
+  }
+
+  /* Touch screens have no hover: keep the ribbon unrolled so the text is always seen */
+  @media (hover: none) {
+    .back-ribbon-label {
+      grid-template-columns: 1fr;
+    }
+
+    .back-ribbon-text {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .back-ribbon-label,
+    .back-ribbon-text,
+    .back-ribbon-arrow svg {
+      transition: none;
+    }
+  }
+}
+
 /* Elements of Keycloak's pages that have no class of their own */
 @layer base {
   a {
-    @apply text-blue-600 hover:underline;
+    @apply font-medium text-brand-navy underline-offset-4 hover:text-brand-orange hover:underline;
+  }
+
+  /* The login form has no kcFormClass, so space its fields here (the sign-up form gets space-y-4 from kcFormClass) */
+  #kc-form-login {
+    @apply space-y-4;
+  }
+
+  /* Sign-up page: "Already have an account? Log in" goes under the Register button, centred, like
+    "New user? Register" on the login page. Keycloak puts it before the button, in the same group. */
+  #kc-register-form div:has(> #kc-form-options) {
+    @apply flex flex-col gap-3;
+  }
+
+  #kc-register-form #kc-form-options {
+    @apply order-last text-center text-sm;
+  }
+
+  #kc-register-form #kc-form-options a {
+    @apply inline-block px-3 py-3 font-normal text-gray-600 no-underline hover:text-gray-600;
+  }
+
+  #kc-register-form #kc-form-options a strong {
+    @apply font-medium text-brand-navy underline-offset-4;
+  }
+
+  #kc-register-form #kc-form-options a:hover strong,
+  #kc-register-form #kc-form-options a:focus-visible strong {
+    @apply text-brand-orange underline;
+  }
+
+  #kc-page-title {
+    @apply text-2xl font-bold text-brand-navy;
   }
 
   .required {
-    @apply text-red-600;
+    @apply text-brand-orange;
   }
 
   /* Messages at the top of the card: Keycloak adds alert-<type> next to kcAlertClass */
@@ -34,5 +234,37 @@
 
   .alert-info {
     @apply border-blue-300 bg-blue-50 text-blue-800;
+  }
+}
+
+/* Opened from the web UI (main.tsx): the form slides in from the right, where the web UI's animation left its grey
+  panel (projI/frontend/src/index.css) */
+@keyframes kc-card-in {
+  from {
+    opacity: 0;
+    transform: translateX(3rem);
+  }
+}
+
+html[data-from-app] .kc-card {
+  animation: kc-card-in 450ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* "Back to home" (BackToApp.tsx): the form slides out to the right before the browser goes back to the web UI */
+@keyframes kc-card-out {
+  to {
+    opacity: 0;
+    transform: translateX(3rem);
+  }
+}
+
+html[data-leaving] .kc-card {
+  animation: kc-card-out 280ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-from-app] .kc-card,
+  html[data-leaving] .kc-card {
+    animation: none;
   }
 }

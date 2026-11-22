@@ -1,15 +1,11 @@
-import touristTrain from '../assets/comboio-turistico.jpg'
-import moliceiro from '../assets/moliceiro.jpg'
-import tuktuk from '../assets/tuktuk.jpg'
+import { useEffect, useState } from 'react'
+import { AuthSplitPreview } from '../components/landing/AuthSplitPreview'
 import { CompaniesSection } from '../components/landing/CompaniesSection'
-import { StreakCarousel, type Slide } from '../components/landing/StreakCarousel'
+import { AUTH_TRANSITION_NAMES, HERO_SLIDES, HERO_TEXT } from '../components/landing/heroContent'
+import { HeroTitle } from '../components/landing/HeroTitle'
+import { StreakCarousel } from '../components/landing/StreakCarousel'
 import { useAuth } from '../hooks/useAuth'
-
-const SLIDES: Slide[] = [
-  { src: moliceiro, alt: 'Moliceiro boat tour' },
-  { src: tuktuk, alt: 'Tuk-tuk tour' },
-  { src: touristTrain, alt: 'Tourist train ride' },
-]
+import { registerAuthStage, returnFromAuth } from '../utils/authTransition'
 
 const button = 'clip-corners px-5 py-2.5 font-medium'
 
@@ -20,17 +16,36 @@ const button = 'clip-corners px-5 py-2.5 font-medium'
  */
 export function HomePage() {
   const { authenticated, login, register } = useAuth()
+  // True while going to Keycloak's login or sign-up page: the split screen covers the page (utils/authTransition.ts)
+  const [leaving, setLeaving] = useState(false)
+
+  useEffect(() => registerAuthStage(setLeaving), [])
+  // Back from Keycloak, the browser may restore this page as it was left (back/forward cache): the split screen
+  // animates back to the landing page
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) returnFromAuth(setLeaving)
+    }
+    window.addEventListener('pageshow', onPageShow)
+    return () => window.removeEventListener('pageshow', onPageShow)
+  }, [])
+
+  // Each part moves to the same part of the split screen; while it is shown, the split screen has the names
+  const transitionName = (name: string) => (leaving ? undefined : { viewTransitionName: name })
 
   return (
     <>
+      {leaving && <AuthSplitPreview />}
       <section className="mx-auto grid max-w-[100rem] items-center gap-12 px-6 py-12 lg:min-h-[calc(100vh-5rem)] lg:grid-cols-[2fr_3fr] lg:px-16">
         <div>
-          <h1 className="mt-2 text-4xl leading-tight font-bold text-brand-navy sm:text-5xl">
-            Plan your whole trip <span className="text-brand-orange">in one ride</span>
+          <h1
+            className="mt-2 text-4xl leading-tight font-bold text-brand-navy sm:text-5xl"
+            style={transitionName(AUTH_TRANSITION_NAMES.title)}
+          >
+            <HeroTitle />
           </h1>
-          <p className="mt-5 max-w-lg text-gray-600">
-            Search tourist trips, book your seats, combine trips from different companies into one itinerary, rent
-            vehicles and pay online.
+          <p className="mt-5 max-w-lg text-gray-600" style={transitionName(AUTH_TRANSITION_NAMES.text)}>
+            {HERO_TEXT}
           </p>
 
           {!authenticated && (
@@ -64,7 +79,9 @@ export function HomePage() {
           )}
         </div>
 
-        <StreakCarousel slides={SLIDES} label="JoyRide experiences" />
+        <div style={transitionName(AUTH_TRANSITION_NAMES.carousel)}>
+          <StreakCarousel slides={HERO_SLIDES} label="JoyRide experiences" />
+        </div>
       </section>
       <CompaniesSection />
     </>

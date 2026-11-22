@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { api, setAccessTokenProvider } from '../services/apiClient'
 import { ApiError } from '../services/ApiError'
 import { freshAccessToken, initKeycloak, keycloak } from '../services/keycloak'
-import { AuthContext, type AuthState, type CurrentUser, type Role } from './AuthContext'
+import { leaveForAuth, withHomeHint } from '../utils/authTransition'
+import { AuthContext, type AuthPageOptions, type AuthState, type CurrentUser, type Role } from './AuthContext'
 
 /** Body of GET /api/v1/users/me. */
 interface CurrentUserResponse {
@@ -20,6 +21,23 @@ function toCurrentUser(response: CurrentUserResponse): CurrentUser {
 
 function urlOf(redirectPath?: string): string {
   return redirectPath ? new URL(redirectPath, window.location.origin).href : window.location.href
+}
+
+/**
+ * Opens a Keycloak page (keycloak.login() and register() do the same with location.assign), after the home page's
+ * animation (leaveForAuth). Can replace the current page in the history (options.replace).
+ */
+function openKeycloakPage(createUrl: () => Promise<string>, options?: AuthPageOptions) {
+  leaveForAuth((fromHome) => {
+    void createUrl().then((url) => {
+      const target = fromHome ? withHomeHint(url) : url
+      if (options?.replace) {
+        window.location.replace(target)
+      } else {
+        window.location.assign(target)
+      }
+    })
+  })
 }
 
 /**
@@ -55,11 +73,12 @@ export function KeycloakAuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const hasRole = useCallback((role: Role) => user?.roles.includes(role) ?? false, [user])
-  const login = useCallback((redirectPath?: string) => {
-    void keycloak.login({ redirectUri: urlOf(redirectPath) })
+  // On the home page, the landing content first moves to the left half of the screen (authTransition.ts)
+  const login = useCallback((redirectPath?: string, options?: AuthPageOptions) => {
+    openKeycloakPage(() => keycloak.createLoginUrl({ redirectUri: urlOf(redirectPath) }), options)
   }, [])
-  const register = useCallback((redirectPath?: string) => {
-    void keycloak.register({ redirectUri: urlOf(redirectPath) })
+  const register = useCallback((redirectPath?: string, options?: AuthPageOptions) => {
+    openKeycloakPage(() => keycloak.createRegisterUrl({ redirectUri: urlOf(redirectPath) }), options)
   }, [])
   const logout = useCallback(() => {
     void keycloak.logout({ redirectUri: window.location.origin + '/' })
