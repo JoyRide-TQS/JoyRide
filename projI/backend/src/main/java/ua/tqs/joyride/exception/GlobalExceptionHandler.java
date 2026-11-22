@@ -22,7 +22,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * Single place where exceptions become HTTP responses, as RFC 9457 problem details
@@ -118,6 +120,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail body = problem(HttpStatus.BAD_REQUEST, "Invalid request", detail);
         body.setProperty("errors", errors);
         return handleExceptionInternal(ex, body, headers, HttpStatus.BAD_REQUEST, request);
+    }
+
+    /** A path that matches no endpoint, e.g. {@code GET /api/v1/unknown}; the request path is not echoed back. */
+    @Override
+    protected ResponseEntity<Object> handleNoResourceFoundException(
+            NoResourceFoundException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return unknownEndpoint(ex, headers, request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleNoHandlerFoundException(
+            NoHandlerFoundException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        return unknownEndpoint(ex, headers, request);
+    }
+
+    private ResponseEntity<Object> unknownEndpoint(Exception ex, HttpHeaders headers, WebRequest request) {
+        ProblemDetail body = problem(HttpStatus.NOT_FOUND, "Endpoint not found",
+                "There is no endpoint at this address.");
+        return handleExceptionInternal(ex, body, headers, HttpStatus.NOT_FOUND, request);
     }
 
     private static ProblemDetail problem(HttpStatus status, String title, String detail) {

@@ -176,6 +176,17 @@ class GlobalExceptionHandlerIT {
             .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
     }
 
+    /** A path with no endpoint answers a 404 with a fixed message that does not echo the path. */
+    @Test
+    void unknownEndpointIsNotFoundWithAMessage() throws Exception {
+        mvc.perform(get("/api/v1/no-such-endpoint"))
+            .andExpect(status().isNotFound())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.status").value(404))
+            .andExpect(jsonPath("$.title").value("Endpoint not found"))
+            .andExpect(jsonPath("$.detail").value("There is no endpoint at this address."));
+    }
+
     record TestRequest(@NotBlank String name, @Positive int seats) {
     }
 
