@@ -7,13 +7,27 @@ export interface Slide {
 
 const AUTOPLAY_MS = 5000
 
+/** Height of the streaks: large on the landing page, compact in the left half of the login split screen */
+const HEIGHTS = {
+  large: 'h-72 sm:h-[26rem] xl:h-[32rem]',
+  compact: 'h-64 xl:h-80',
+}
+
 /**
  * Carousel of slanted image streaks, one per slide, that never change place: the selected streak is wide and the
  * others are narrow. The arrows (or the timer) select the next or previous streak; the old one shrinks while the
  * new one expands. Autoplay stops while the pointer or keyboard focus is on the carousel, and when the user
  * prefers reduced motion.
  */
-export function StreakCarousel({ slides, label }: { slides: Slide[]; label: string }) {
+export function StreakCarousel({
+  slides,
+  label,
+  size = 'large',
+}: {
+  slides: Slide[]
+  label: string
+  size?: keyof typeof HEIGHTS
+}) {
   const [selected, setSelected] = useState(0)
   const [paused, setPaused] = useState(false)
   const count = slides.length
@@ -43,7 +57,7 @@ export function StreakCarousel({ slides, label }: { slides: Slide[]; label: stri
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      <div className="flex h-72 items-stretch justify-center gap-3 px-8 sm:h-[26rem] sm:gap-5 sm:px-12 xl:h-[32rem] xl:px-16">
+      <div className={`flex items-stretch justify-center gap-3 px-8 sm:gap-5 sm:px-12 xl:px-16 ${HEIGHTS[size]}`}>
         {slides.map((slide, index) => (
           // The streak is slanted; the image inside is slanted back so it stays upright. Slanting it back leaves
           // a triangle uncovered on each side, so the image is wider than the streak (by 5rem on each side, enough

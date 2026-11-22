@@ -24,10 +24,18 @@ export interface AuthState {
   error: string | null
   hasRole: (role: Role) => boolean
   /** Opens Keycloak's login page; comes back to redirectPath (default: the current page). */
-  login: (redirectPath?: string) => void
+  login: (redirectPath?: string, options?: AuthPageOptions) => void
   /** Opens Keycloak's sign-up page. */
-  register: (redirectPath?: string) => void
+  register: (redirectPath?: string, options?: AuthPageOptions) => void
   logout: () => void
+}
+
+export interface AuthPageOptions {
+  /**
+   * Replace the current page in the browser history, e.g. for /login, which only opens Keycloak: otherwise the
+   * browser's back button would return to it and it would open Keycloak again.
+   */
+  replace?: boolean
 }
 
 export const AuthContext = createContext<AuthState | null>(null)

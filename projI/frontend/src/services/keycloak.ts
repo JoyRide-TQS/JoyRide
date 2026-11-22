@@ -12,13 +12,19 @@ export const keycloak = new Keycloak({
 
 let initialization: Promise<boolean> | undefined
 
+/** Paths of the app that only open Keycloak's login or sign-up page */
+const OPENS_KEYCLOAK = ['/login', '/signup']
+
 /**
  * Starts the Keycloak client once (React StrictMode mounts twice in development). With check-sso,
  * a user who already has a Keycloak session is logged in silently; nobody is forced to log in.
  */
 export function initKeycloak(): Promise<boolean> {
   initialization ??= keycloak.init({
-    onLoad: 'check-sso',
+    // /login and /signup only open Keycloak's page (routes/login.tsx), so they skip the session check: the check
+    // goes to Keycloak and back, which adds a history entry that the back button would return to, opening Keycloak
+    // again. A user who already has a session is logged in by Keycloak itself and sent back.
+    onLoad: OPENS_KEYCLOAK.includes(window.location.pathname) ? undefined : 'check-sso',
     pkceMethod: 'S256',
     checkLoginIframe: false,
   })

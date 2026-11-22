@@ -46,3 +46,63 @@
     }
   }
 }
+
+/*
+ * Going from the home page to Keycloak's login or sign-up page (utils/authTransition.ts): the headline, text and
+ * carousel move to the left half and Keycloak's grey panel slides in from the right. The browser animates between
+ * the two layouts (view transition); everything else fades out.
+ */
+::view-transition-group(auth-title),
+::view-transition-group(auth-text),
+::view-transition-group(auth-carousel) {
+  animation-duration: 600ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The headline and text wrap differently in the two layouts: move them without stretching the letters, and swap
+  the old wrapping for the new one quickly so they are never seen twice */
+::view-transition-old(auth-title),
+::view-transition-new(auth-title),
+::view-transition-old(auth-text),
+::view-transition-new(auth-text) {
+  width: auto;
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+
+::view-transition-old(auth-title),
+::view-transition-old(auth-text) {
+  animation-duration: 150ms;
+}
+
+::view-transition-new(auth-title),
+::view-transition-new(auth-text) {
+  animation-duration: 250ms;
+}
+
+::view-transition-new(auth-panel) {
+  animation: auth-panel-in 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 300ms;
+}
+
+@keyframes auth-panel-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+/* Back from Keycloak (returnFromAuth): the grey panel slides out to the right */
+::view-transition-old(auth-panel) {
+  animation: auth-panel-out 500ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes auth-panel-out {
+  to {
+    transform: translateX(100%);
+  }
+}

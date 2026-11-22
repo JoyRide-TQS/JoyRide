@@ -3,7 +3,27 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Poppins, the font of the web UI (see --font-sans in src/index.css): regular, medium, semibold and bold -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap"
+    />
     <title>JoyRide</title>
+    <!-- Background while the page's script loads, so it never flashes white: grey (gray-50) on small screens and,
+      on large ones, the split screen the web UI animates to (white left half, grey right half; see BrandPanel) -->
+    <style>
+      html {
+        background: #f9fafb;
+      }
+
+      @media (min-width: 64rem) {
+        html {
+          background: linear-gradient(to right, #fff 50%, #f9fafb 50%);
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
