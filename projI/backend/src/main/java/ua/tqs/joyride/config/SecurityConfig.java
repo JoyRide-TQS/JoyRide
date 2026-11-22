@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
@@ -13,6 +14,7 @@ import org.springframework.security.oauth2.server.resource.web.access.BearerToke
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import ua.tqs.joyride.security.KeycloakRoleConverter;
@@ -25,7 +27,8 @@ import ua.tqs.joyride.security.KeycloakRoleConverter;
  * <p>
  * Requests refused by the security filters (no or invalid token, missing CSRF token) never reach a controller;
  * their errors are passed to the {@code GlobalExceptionHandler}, so the client gets the same problem detail
- * (title and message) as for any other error, not only a status code.
+ * (title and message) as for any other error, not only a status code. A change without a bearer token, refused by
+ * the CSRF check, gets 401 like any other request without a token.
  */
 @Configuration
 @EnableMethodSecurity
@@ -41,7 +44,7 @@ public class SecurityConfig {
             HttpSecurity http,
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) throws Exception {
         AuthenticationEntryPoint entryPoint = problemDetailEntryPoint(exceptionResolver);
-        AccessDeniedHandler accessDeniedHandler = problemDetailAccessDeniedHandler(exceptionResolver);
+        AccessDeniedHandler accessDeniedHandler = problemDetailAccessDeniedHandler(exceptionResolver, entryPoint);
         http
             // CORS rules come from CorsConfig (Spring MVC); preflight requests are answered before authentication.
             .cors(Customizer.withDefaults())
@@ -70,10 +73,20 @@ public class SecurityConfig {
         };
     }
 
-    /** 403: keeps the standard {@code WWW-Authenticate} header for bearer tokens and adds the problem detail body. */
-    static AccessDeniedHandler problemDetailAccessDeniedHandler(HandlerExceptionResolver exceptionResolver) {
+    /**
+     * 403: keeps the standard {@code WWW-Authenticate} header for bearer tokens and adds the problem detail body.
+     * A change refused by the CSRF check never carried a bearer token (those skip the check), so nobody is logged
+     * in: it gets the 401 of the entry point instead, as any other request without a token (SCRUM-52, AC12).
+     */
+    static AccessDeniedHandler problemDetailAccessDeniedHandler(HandlerExceptionResolver exceptionResolver,
+            AuthenticationEntryPoint entryPoint) {
         BearerTokenAccessDeniedHandler bearer = new BearerTokenAccessDeniedHandler();
         return (request, response, exception) -> {
+            if (exception instanceof CsrfException) {
+                entryPoint.commence(request, response,
+                        new InsufficientAuthenticationException("No bearer token", exception));
+                return;
+            }
             bearer.handle(request, response, exception);
             exceptionResolver.resolveException(request, response, null, exception);
         };

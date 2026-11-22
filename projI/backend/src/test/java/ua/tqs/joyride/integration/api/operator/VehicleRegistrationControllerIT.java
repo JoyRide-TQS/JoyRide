@@ -237,7 +237,7 @@ class VehicleRegistrationControllerIT {
     @Test
     void editsAVehicleAndTheChangesAppearInTheFleet() { // AC7
         Vehicle vehicle = vehicle(companyA, hubA, "BUS-01", VehicleState.AVAILABLE);
-        Hub otherHubA = hubs.save(TestData.hub(companyA, null));
+        Hub otherHubA = hubs.save(secondHubOf(companyA));
         Map<String, Object> body = edit(VehicleCategory.KART, EnergyType.ELECTRIC, LicenceCategory.B, 2, otherHubA,
                 "Two-seat kart");
 
@@ -292,7 +292,7 @@ class VehicleRegistrationControllerIT {
     @Test
     void refusesToChangeTheHubOfAReservedVehicle() { // AC8
         Vehicle vehicle = vehicle(companyA, hubA, "BUS-01", VehicleState.RESERVED);
-        Hub otherHubA = hubs.save(TestData.hub(companyA, null));
+        Hub otherHubA = hubs.save(secondHubOf(companyA));
 
         update(vehicle, edit(VehicleCategory.TOURIST_TRAIN, EnergyType.DIESEL, LicenceCategory.D, 30, otherHubA, null))
             .then().statusCode(422).contentType(PROBLEM_JSON)
@@ -365,5 +365,12 @@ class VehicleRegistrationControllerIT {
         vehicle.setSeatCapacity(30);
         vehicle.setStatus(vehicleStatuses.findByStatus(state).orElseThrow());
         return vehicles.save(vehicle);
+    }
+
+    /** Another hub of the company; hub names are unique within a company. */
+    private static Hub secondHubOf(Company company) {
+        Hub hub = TestData.hub(company, null);
+        hub.setName("Second Test Hub");
+        return hub;
     }
 }
