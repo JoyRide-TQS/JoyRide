@@ -24,7 +24,7 @@ import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.repository.DeparturePointRow;
 import ua.tqs.joyride.repository.TripRepository;
-import ua.tqs.joyride.repository.TripSearchRow;
+import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 
@@ -98,7 +98,7 @@ public class TripSearchService {
         }
 
         return trips.searchAvailable(notBefore, before, filters.companyId(), filters.vehicleType(),
-                        departurePoint(filters.departurePoint()))
+                        departurePoint(filters.departurePoint()), clock.instant().minus(BookingService.TIME_TO_PAY))
                 .stream()
                 .map(TripSearchService::toResponse)
                 .toList();

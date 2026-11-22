@@ -26,7 +26,7 @@ import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.repository.TripRepository;
-import ua.tqs.joyride.repository.TripSearchRow;
+import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
 import ua.tqs.joyride.repository.TripStatusRepository;
 import ua.tqs.joyride.repository.operator.VehicleTypeRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
@@ -40,9 +40,9 @@ import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 @Import(TestcontainersConfiguration.class)
 class TripSearchRepositoryIT {
 
-    /** BR12 cutoff the service would pass: now + 30 minutes. */
+    private static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
     private static final Instant CUTOFF = Instant.parse("2026-12-01T09:30:00Z");
-    /** A day window, as the service builds it for 2 December 2026 (winter, UTC+0). */
+    private static final Instant UNPAID_SINCE = Instant.parse("2026-12-01T08:45:00Z");
     private static final Instant DAY_START = Instant.parse("2026-12-02T00:00:00Z");
     private static final Instant DAY_END = Instant.parse("2026-12-03T00:00:00Z");
 
@@ -187,15 +187,27 @@ class TripSearchRepositoryIT {
         booking(trip, 5, BookingState.EXPIRED);
         flushAndClear();
 
-        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null))
+        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE))
                 .singleElement().extracting(TripSearchRow::bookedSeats).isEqualTo(5L);
+    }
+
+    /** BR15: an unpaid booking holds its seats up to 15 minutes after it was made, even before the job expires it. */
+    @Test
+    void anUnpaidBookingStopsHoldingSeatsFifteenMinutesAfterItWasMade() {
+        Trip trip = trip(companyA, "Hub Ria", VehicleCategory.MOLICEIRO, DAY_START);
+        booking(trip, 2, BookingState.PENDING_PAYMENT, UNPAID_SINCE);
+        booking(trip, 3, BookingState.PENDING_PAYMENT, UNPAID_SINCE.minusSeconds(1));
+        flushAndClear();
+
+        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE))
+                .singleElement().extracting(TripSearchRow::bookedSeats).isEqualTo(2L);
     }
 
     @Test
     void aTripWithoutBookingsHasNoBookedSeats() {
         trip(companyA, "Hub Ria", VehicleCategory.MOLICEIRO, DAY_START);
 
-        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null))
+        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE))
                 .singleElement().extracting(TripSearchRow::bookedSeats).isEqualTo(0L);
     }
 
@@ -206,7 +218,7 @@ class TripSearchRepositoryIT {
         booking(trip, trip.getCapacity(), BookingState.CONFIRMED);
         flushAndClear();
 
-        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null))
+        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE))
                 .singleElement().satisfies(row -> {
                     assertThat(row.trip().getId()).isEqualTo(trip.getId());
                     assertThat(row.bookedSeats()).isEqualTo(trip.getCapacity().longValue());
@@ -219,7 +231,8 @@ class TripSearchRepositoryIT {
     private List<Trip> search(Instant notBefore, Instant before, UUID companyId, VehicleCategory vehicleType,
             String departurePoint) {
         flushAndClear();
-        return trips.searchAvailable(notBefore, before, companyId, vehicleType, departurePoint).stream()
+        return trips.searchAvailable(notBefore, before, companyId, vehicleType, departurePoint, UNPAID_SINCE)
+                .stream()
                 .map(TripSearchRow::trip)
                 .toList();
     }
@@ -249,7 +262,12 @@ class TripSearchRepositoryIT {
     }
 
     private void booking(Trip trip, int seats, BookingState state) {
+        booking(trip, seats, state, NOW);
+    }
+
+    private void booking(Trip trip, int seats, BookingState state, Instant madeAt) {
         Booking booking = new Booking();
+        booking.setCreatedAt(madeAt);
         booking.setTrip(trip);
         booking.setSeats(seats);
         booking.setPrice(trip.getPrice());

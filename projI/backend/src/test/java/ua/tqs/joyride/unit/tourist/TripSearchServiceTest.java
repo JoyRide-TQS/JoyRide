@@ -39,7 +39,7 @@ import ua.tqs.joyride.entity.operator.VehicleType;
 import ua.tqs.joyride.repository.CompanyRow;
 import ua.tqs.joyride.repository.DeparturePointRow;
 import ua.tqs.joyride.repository.TripRepository;
-import ua.tqs.joyride.repository.TripSearchRow;
+import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.service.tourist.TripSearchService;
@@ -50,6 +50,7 @@ class TripSearchServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
     private static final Instant CUTOFF = Instant.parse("2026-12-01T09:30:00Z");
+    private static final Instant UNPAID_SINCE = Instant.parse("2026-12-01T08:45:00Z");
 
     @Mock
     private TripRepository trips;
@@ -75,7 +76,7 @@ class TripSearchServiceTest {
         void withoutFiltersAsksForEveryTripFromThirtyMinutesFromNow() {
             service.search(TripSearchFilters.none());
 
-            verify(trips).searchAvailable(CUTOFF, null, null, null, null);
+            verify(trips).searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE);
         }
 
         @Test
@@ -99,14 +100,14 @@ class TripSearchServiceTest {
         void aDateFilterAsksForTheWholeDayInPortugueseTime(LocalDate date, Instant startOfDay, Instant endOfDay) {
             service.search(new TripSearchFilters(date, null, null, null));
 
-            verify(trips).searchAvailable(startOfDay, endOfDay, null, null, null);
+            verify(trips).searchAvailable(startOfDay, endOfDay, null, null, null, UNPAID_SINCE);
         }
 
         @Test
         void todayStartsAtTheCutoffNotAtMidnight() {
             service.search(new TripSearchFilters(LocalDate.of(2026, 12, 1), null, null, null));
 
-            verify(trips).searchAvailable(CUTOFF, Instant.parse("2026-12-02T00:00:00Z"), null, null, null);
+            verify(trips).searchAvailable(CUTOFF, Instant.parse("2026-12-02T00:00:00Z"), null, null, null, UNPAID_SINCE);
         }
 
         @Test
@@ -124,21 +125,21 @@ class TripSearchServiceTest {
 
             service.search(new TripSearchFilters(null, companyId, VehicleCategory.TUKTUK, "Hub Centro"));
 
-            verify(trips).searchAvailable(CUTOFF, null, companyId, VehicleCategory.TUKTUK, "Hub Centro");
+            verify(trips).searchAvailable(CUTOFF, null, companyId, VehicleCategory.TUKTUK, "Hub Centro", UNPAID_SINCE);
         }
 
         @Test
         void ignoresSpacesAroundTheDeparturePoint() {
             service.search(new TripSearchFilters(null, null, null, "  Hub Centro  "));
 
-            verify(trips).searchAvailable(CUTOFF, null, null, null, "Hub Centro");
+            verify(trips).searchAvailable(CUTOFF, null, null, null, "Hub Centro", UNPAID_SINCE);
         }
 
         @Test
         void aBlankDeparturePointIsNoFilter() {
             service.search(new TripSearchFilters(null, null, null, "   "));
 
-            verify(trips).searchAvailable(CUTOFF, null, null, null, null);
+            verify(trips).searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE);
         }
     }
 
@@ -275,7 +276,7 @@ class TripSearchServiceTest {
     // ----- Helpers -----
 
     private void found(TripSearchRow... rows) {
-        when(trips.searchAvailable(any(), any(), any(), any(), any())).thenReturn(List.of(rows));
+        when(trips.searchAvailable(any(), any(), any(), any(), any(), any())).thenReturn(List.of(rows));
     }
 
     private static Trip anyTripWithCapacity(int capacity) {

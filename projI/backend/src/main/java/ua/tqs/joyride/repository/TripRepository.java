@@ -12,8 +12,9 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
 import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.repository.tripsearch.TripSearchQueries;
 
-/** Trips; the tourists' search (SCRUM-58) is in {@link TripSearchQueries}. */
+/** Trips; the tourists' search (SCRUM-58) is in the fragment {@link TripSearchQueries} (package tripsearch). */
 @Repository
 public interface TripRepository extends JpaRepository<Trip, UUID>, TripSearchQueries {
 

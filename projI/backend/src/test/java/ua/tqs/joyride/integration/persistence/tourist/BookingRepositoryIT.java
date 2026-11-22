@@ -3,6 +3,7 @@ package ua.tqs.joyride.integration.persistence.tourist;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,9 +23,16 @@ import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;
 
+/**
+ * Bookings in PostgreSQL, including the seat counts of SCRUM-59: a booking holds its seats while paid, or unpaid and
+ * made at or after {@code unpaidSince} (BR15); BR11 counts every tourist's seats, BR33 one tourist's.
+ */
 @DataJpaTest
 @Import(TestcontainersConfiguration.class)
 class BookingRepositoryIT {
+
+    /** Now minus the 15 minutes to pay: unpaid bookings made at or after it still hold their seats. */
+    private static final Instant UNPAID_SINCE = Instant.parse("2026-12-01T08:45:00Z");
 
     @Autowired
     private BookingRepository bookings;
@@ -81,5 +89,111 @@ class BookingRepositoryIT {
         assertThat(loaded.getTrip().getId()).isEqualTo(trip.getId());
         assertThat(loaded.getCheckedInAt()).isEqualTo(TestData.at(55));
         assertThat(loaded.getCreatedAt()).isNotNull();
+    }
+
+    // ----- Seats held (SCRUM-59) -----
+
+    /** BR11, BR15: paid bookings and unpaid ones still within their time to pay, on this trip only. */
+    @Test
+    void countsTheSeatsHeldOnATrip() {
+        Trip trip = trip();
+        Tourist tourist = tourist();
+        booking(trip, tourist, 3, BookingState.CONFIRMED, UNPAID_SINCE.minusSeconds(3600));
+        booking(trip, tourist, 2, BookingState.PENDING_PAYMENT, UNPAID_SINCE);
+        booking(trip, tourist, 4, BookingState.PENDING_PAYMENT, UNPAID_SINCE.minusSeconds(1));
+        booking(trip, tourist, 5, BookingState.CANCELLED, UNPAID_SINCE);
+        booking(trip, tourist, 6, BookingState.EXPIRED, UNPAID_SINCE);
+        booking(trip(), tourist, 7, BookingState.CONFIRMED, UNPAID_SINCE);
+
+        assertThat(bookings.seatsHeldOnTrip(trip.getId(), UNPAID_SINCE)).isEqualTo(5);
+    }
+
+    @Test
+    void aTripWithoutBookingsHoldsNoSeats() {
+        assertThat(bookings.seatsHeldOnTrip(trip().getId(), UNPAID_SINCE)).isZero();
+    }
+
+    /** BR33: only the seats this tourist holds on the trip count towards their limit. */
+    @Test
+    void countsTheSeatsOneTouristHoldsOnATrip() {
+        Trip trip = trip();
+        Tourist me = tourist();
+        booking(trip, me, 2, BookingState.PENDING_PAYMENT, UNPAID_SINCE);
+        booking(trip, me, 1, BookingState.CONFIRMED, UNPAID_SINCE);
+        booking(trip, me, 4, BookingState.PENDING_PAYMENT, UNPAID_SINCE.minusSeconds(1));
+        booking(trip, tourist(), 3, BookingState.CONFIRMED, UNPAID_SINCE);
+
+        assertThat(bookings.seatsHeldOnTripByTourist(trip.getId(), me.getUserId(), UNPAID_SINCE)).isEqualTo(3);
+    }
+
+    /** A tourist has at most one unpaid booking per trip; an overdue or paid one does not count. */
+    @Test
+    void findsAnUnpaidBookingStillWithinItsTimeToPay() {
+        Trip trip = trip();
+        Tourist withUnpaid = tourist();
+        Tourist withOverdue = tourist();
+        Tourist withPaid = tourist();
+        booking(trip, withUnpaid, 1, BookingState.PENDING_PAYMENT, UNPAID_SINCE);
+        booking(trip, withOverdue, 1, BookingState.PENDING_PAYMENT, UNPAID_SINCE.minusSeconds(1));
+        booking(trip, withPaid, 1, BookingState.CONFIRMED, UNPAID_SINCE);
+
+        assertThat(bookings.existsUnpaid(trip.getId(), withUnpaid.getUserId(), UNPAID_SINCE)).isTrue();
+        assertThat(bookings.existsUnpaid(trip.getId(), withOverdue.getUserId(), UNPAID_SINCE)).isFalse();
+        assertThat(bookings.existsUnpaid(trip.getId(), withPaid.getUserId(), UNPAID_SINCE)).isFalse();
+    }
+
+    @Test
+    void findsATouristsOwnBookingOnly() {
+        Tourist owner = tourist();
+        Booking booking = booking(trip(), owner, 1, BookingState.PENDING_PAYMENT, UNPAID_SINCE);
+
+        assertThat(bookings.findByIdAndTouristUserId(booking.getId(), owner.getUserId())).isPresent();
+        assertThat(bookings.findByIdAndTouristUserId(booking.getId(), tourist().getUserId())).isEmpty();
+    }
+
+    /** BR15: only unpaid bookings made before the instant expire; paid and recent ones are untouched. */
+    @Test
+    void expiresUnpaidBookingsMadeBeforeAnInstant() {
+        Trip trip = trip();
+        Tourist tourist = tourist();
+        Booking overdue = booking(trip, tourist, 1, BookingState.PENDING_PAYMENT, UNPAID_SINCE.minusSeconds(1));
+        Booking recent = booking(trip, tourist, 1, BookingState.PENDING_PAYMENT, UNPAID_SINCE);
+        Booking paid = booking(trip, tourist, 1, BookingState.CONFIRMED, UNPAID_SINCE.minusSeconds(3600));
+
+        assertThat(bookings.expireUnpaidMadeBefore(UNPAID_SINCE)).isEqualTo(1);
+
+        assertThat(stateOf(overdue)).isEqualTo(BookingState.EXPIRED);
+        assertThat(stateOf(recent)).isEqualTo(BookingState.PENDING_PAYMENT);
+        assertThat(stateOf(paid)).isEqualTo(BookingState.CONFIRMED);
+    }
+
+    // ----- Helpers -----
+
+    private Trip trip() {
+        return em.persist(TestData.trip(em.persist(TestData.company()), null, null));
+    }
+
+    private Tourist tourist() {
+        Tourist tourist = new Tourist();
+        tourist.setUser(em.persist(TestData.user()));
+        return em.persist(tourist);
+    }
+
+    private Booking booking(Trip trip, Tourist tourist, int seats, BookingState state, Instant madeAt) {
+        Booking booking = new Booking();
+        booking.setTrip(trip);
+        booking.setTourist(tourist);
+        booking.setSeats(seats);
+        booking.setPrice(trip.getPrice().multiply(BigDecimal.valueOf(seats)));
+        booking.setStatus(bookingStatuses.findByStatus(state).orElseThrow());
+        booking.setCreatedAt(madeAt);
+        Booking saved = em.persist(booking);
+        em.flush();
+        return saved;
+    }
+
+    private BookingState stateOf(Booking booking) {
+        em.clear();
+        return bookings.findById(booking.getId()).orElseThrow().getStatus().getStatus();
     }
 }

@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.repository.TripRepository;
-import ua.tqs.joyride.repository.TripSearchRow;
+import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
 
 /**
  * The development data (db/dev/R__dev_data.sql, "dev" profile) loads on PostgreSQL after the schema migrations and
@@ -60,7 +60,8 @@ class DevDataIT {
 
     @Test
     void hasTheSameDeparturePointInTwoCompanies() {
-        List<TripSearchRow> fromCentro = trips.searchAvailable(cutoff(), null, null, null, "Hub Centro");
+        List<TripSearchRow> fromCentro =
+                trips.searchAvailable(cutoff(), null, null, null, "Hub Centro", unpaidSince());
 
         assertThat(fromCentro).extracting(row -> row.trip().getCompany().getName())
                 .contains("Ria Tours", "Costa Nova Rides");
@@ -75,11 +76,16 @@ class DevDataIT {
     }
 
     private List<TripSearchRow> searchFromNow() {
-        return trips.searchAvailable(cutoff(), null, null, null, null);
+        return trips.searchAvailable(cutoff(), null, null, null, null, unpaidSince());
     }
 
     /** BR12: trips less than 30 minutes from departure are not offered. */
     private static Instant cutoff() {
         return Instant.now().plus(30, ChronoUnit.MINUTES);
+    }
+
+    /** BR15: unpaid bookings made in the last 15 minutes still hold their seats. */
+    private static Instant unpaidSince() {
+        return Instant.now().minus(15, ChronoUnit.MINUTES);
     }
 }

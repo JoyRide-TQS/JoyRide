@@ -1,4 +1,4 @@
-package ua.tqs.joyride.repository;
+package ua.tqs.joyride.repository.tripsearch;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -11,6 +11,7 @@ import jakarta.persistence.TypedQuery;
 
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
+import ua.tqs.joyride.repository.tourist.BookingRepository;
 
 /**
  * The trip search query. Only the filters that are given become conditions: PostgreSQL cannot type a null parameter
@@ -19,13 +20,15 @@ import ua.tqs.joyride.entity.operator.VehicleCategory;
  */
 class TripSearchQueriesImpl implements TripSearchQueries {
 
-    /** Trips that can still be booked (BR12: scheduled and not started), with their company, hub and vehicle type. */
+    /**
+     * Trips that can still be booked (BR12: scheduled and not started), with their company, hub and vehicle type, and
+     * the seats their bookings hold (the same rule as for booking, {@link BookingRepository#HOLDS_SEATS}).
+     */
     private static final String AVAILABLE_TRIPS = """
             select t,
                 (select coalesce(sum(b.seats), 0) from Booking b
-                    where b.trip = t
-                    and b.status.status in (ua.tqs.joyride.entity.tourist.BookingState.PENDING_PAYMENT,
-                        ua.tqs.joyride.entity.tourist.BookingState.CONFIRMED))
+                    where b.trip = t and """ + BookingRepository.HOLDS_SEATS + """
+                )
             from Trip t
             join fetch t.company c
             join fetch t.hub h
@@ -44,10 +47,11 @@ class TripSearchQueriesImpl implements TripSearchQueries {
 
     @Override
     public List<TripSearchRow> searchAvailable(Instant notBefore, Instant before, UUID companyId,
-            VehicleCategory vehicleType, String departurePoint) {
+            VehicleCategory vehicleType, String departurePoint, Instant unpaidSince) {
         StringBuilder jpql = new StringBuilder(AVAILABLE_TRIPS);
         Map<String, Object> parameters = new HashMap<>();
         parameters.put("notBefore", notBefore);
+        parameters.put("unpaidSince", unpaidSince);
 
         if (before != null) {
             jpql.append(" and t.scheduledStart < :before");
