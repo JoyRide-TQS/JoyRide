@@ -224,6 +224,17 @@ public class TripSearchSteps {
     // ----- Helpers -----
 
     /**
+     * A scheduled trip with this many seats left, for other features (e.g. booking). Two seats are already booked
+     * and paid by another tourist, so the seats left are counted from bookings, not just the capacity.
+     */
+    public Trip scheduledTrip(VehicleCategory vehicleType, Instant start, BigDecimal price, int seatsLeft) {
+        int seatsBookedByOthers = 2;
+        return saveTrip(THIS_TRIP_TITLE, THIS_TRIP_COMPANY, THIS_TRIP_HUB, vehicleType, start,
+                start.plus(Duration.ofHours(1)), price, seatsLeft + seatsBookedByOthers, seatsBookedByOthers,
+                TripState.SCHEDULED);
+    }
+
+    /**
      * Sends the search with the filters named as in the feature. Company names become the company's id; a name the
      * scenario never created is sent as it is, so malformed values (AC4) reach the API unchanged.
      */
