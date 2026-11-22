@@ -9,16 +9,13 @@ import jakarta.validation.constraints.Size;
 
 import ua.tqs.joyride.entity.operator.EnergyType;
 import ua.tqs.joyride.entity.operator.LicenceCategory;
-import ua.tqs.joyride.entity.operator.VehicleCategory;
 
 /**
- * The new values of a vehicle to edit (SCRUM-52). The code, the state and the telemetry are not editable, so they
- * are not part of the request (AC10); any such field sent is ignored.
+ * The new values of a vehicle to edit (SCRUM-52). The code, the type, the state and the telemetry are not editable,
+ * so they are not part of the request (AC10; a vehicle's type is set once, when it is registered); any such field
+ * sent is ignored.
  */
 public record VehicleUpdateRequest(
-        @Schema(example = "KART")
-        @NotNull VehicleCategory type,
-
         @Schema(example = "ELECTRIC")
         @NotNull EnergyType energyType,
 

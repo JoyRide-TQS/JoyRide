@@ -1,19 +1,11 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ApiError } from '../../services/ApiError'
-import { registerVehicle, updateVehicle, vehicleKeys } from '../../services/vehicles'
-import type { Hub, Vehicle, VehicleInput } from '../../types/operator'
-import { vehicleLabel } from '../../utils/tripFormat'
-import {
-  ENERGY_LABELS,
-  ENERGY_TYPES,
-  LICENCE_CATEGORIES,
-  LICENCE_LABELS,
-  LOCKED_STATES,
-  VEHICLE_TYPES,
-} from '../../utils/vehicleOptions'
-import { STATE_LABELS } from '../../utils/vehicleStates'
-import { errorMessage, primaryButton, secondaryButton } from './ui'
+import { useState, type ChangeEvent, type FormEvent, type SelectHTMLAttributes } from 'react'
+import { useMutation, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { useVehicleOptions } from '../../../hooks/useVehicleOptions'
+import { ApiError } from '../../../services/ApiError'
+import { registerVehicle, updateVehicle, vehicleKeys } from '../../../services/vehicles'
+import type { Hub, Vehicle, VehicleInput, VehicleOption } from '../../../types/operator'
+import { LOCKED_STATES, STATE_LABELS } from '../../../utils/vehicleStates'
+import { errorMessage, primaryButton, secondaryButton } from '../ui'
 
 type Field = keyof VehicleInput
 
@@ -47,7 +39,7 @@ function toValues(vehicle: Vehicle): Values {
   }
 }
 
-/** The selects only offer the platform's values, so the casts hold; the backend checks them again. */
+/** The selects only offer the values the backend listed, so the casts hold; the backend checks them again. */
 function toInput(values: Values): VehicleInput {
   return {
     code: values.code.trim(),
@@ -72,9 +64,10 @@ interface VehicleFormProps {
 }
 
 /**
- * Registers or edits a vehicle of the operator's company (SCRUM-52). A new vehicle starts inactive. The code can't
- * be changed after registering. A reserved or in-use vehicle keeps its hub, type, energy type and licence category,
- * so those fields are locked. Full hubs can't be chosen. The API checks everything: its answer is shown next to the
+ * Registers or edits a vehicle of the operator's company (SCRUM-52). A new vehicle starts inactive. The code and the
+ * type can't be changed after registering. A reserved or in-use vehicle keeps its hub, energy type and licence
+ * category, so those fields are locked. Full hubs can't be chosen. The choices of type, energy type and licence
+ * category come from the backend. The API checks everything: its answer is shown next to the
  * field it is about (400), or above the buttons for a code already in use (409) or a broken rule (422: a full hub,
  * a scheduled trip the vehicle no longer fits, a driver without the licence).
  */
@@ -82,13 +75,14 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
   const queryClient = useQueryClient()
   const [values, setValues] = useState<Values>(vehicle ? toValues(vehicle) : EMPTY)
   const locked = vehicle !== undefined && LOCKED_STATES.includes(vehicle.state)
+  const options = useVehicleOptions()
 
   const save = useMutation({
     mutationFn: (input: VehicleInput) => {
       if (!vehicle) return registerVehicle(input)
-      // The code is not editable, so it is not sent
-      const { type, energyType, licenceCategory, seatCapacity, hubId, description } = input
-      return updateVehicle(vehicle.id, { type, energyType, licenceCategory, seatCapacity, hubId, description })
+      // The code and the type are not editable, so they are not sent
+      const { energyType, licenceCategory, seatCapacity, hubId, description } = input
+      return updateVehicle(vehicle.id, { energyType, licenceCategory, seatCapacity, hubId, description })
     },
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: vehicleKeys.all })
@@ -138,8 +132,8 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
     <form onSubmit={handleSubmit} className="space-y-5">
       {locked && (
         <p className="border border-brand-yellow bg-brand-yellow/15 px-4 py-3 text-sm text-brand-navy">
-          This vehicle is {STATE_LABELS[vehicle.state].toLowerCase()}, so its hub, type, energy type and licence
-          category can't be changed until it is free again.
+          This vehicle is {STATE_LABELS[vehicle.state].toLowerCase()}, so its hub, energy type and licence category
+          can't be changed until it is free again.
         </p>
       )}
 
@@ -168,17 +162,20 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
           <label htmlFor="vehicle-type" className={labelClass}>
             Type
           </label>
-          <select {...fieldProps('type')} required disabled={locked}>
-            <option value="" disabled>
-              Choose a type
-            </option>
-            {VEHICLE_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {vehicleLabel(type)}
-              </option>
-            ))}
-          </select>
-          <FieldError field="type" message={fieldErrors.type} />
+          <OptionSelect
+            {...fieldProps('type')}
+            options={options.types}
+            placeholder="Choose a type"
+            disabled={vehicle !== undefined}
+            aria-describedby={vehicle ? 'vehicle-type-hint' : fieldProps('type')['aria-describedby']}
+          />
+          {vehicle ? (
+            <p id="vehicle-type-hint" className="mt-1 text-sm text-gray-500">
+              The type can't be changed.
+            </p>
+          ) : (
+            <FieldError field="type" message={fieldErrors.type} />
+          )}
         </div>
       </div>
 
@@ -187,32 +184,24 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
           <label htmlFor="vehicle-energyType" className={labelClass}>
             Energy type
           </label>
-          <select {...fieldProps('energyType')} required disabled={locked}>
-            <option value="" disabled>
-              Choose an energy type
-            </option>
-            {ENERGY_TYPES.map((energy) => (
-              <option key={energy} value={energy}>
-                {ENERGY_LABELS[energy]}
-              </option>
-            ))}
-          </select>
+          <OptionSelect
+            {...fieldProps('energyType')}
+            options={options.energyTypes}
+            placeholder="Choose an energy type"
+            disabled={locked}
+          />
           <FieldError field="energyType" message={fieldErrors.energyType} />
         </div>
         <div>
           <label htmlFor="vehicle-licenceCategory" className={labelClass}>
             Required licence
           </label>
-          <select {...fieldProps('licenceCategory')} required disabled={locked}>
-            <option value="" disabled>
-              Choose a licence category
-            </option>
-            {LICENCE_CATEGORIES.map((category) => (
-              <option key={category} value={category}>
-                {LICENCE_LABELS[category]}
-              </option>
-            ))}
-          </select>
+          <OptionSelect
+            {...fieldProps('licenceCategory')}
+            options={options.licenceCategories}
+            placeholder="Choose a licence category"
+            disabled={locked}
+          />
           <FieldError field="licenceCategory" message={fieldErrors.licenceCategory} />
         </div>
       </div>
@@ -264,6 +253,36 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
         </button>
       </div>
     </form>
+  )
+}
+
+interface OptionSelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'value'> {
+  value: string
+  options: UseQueryResult<VehicleOption[]>
+  placeholder: string
+}
+
+/**
+ * A required select of a list the backend gives (types, energy types, licence categories). While the list loads, or
+ * if it can't be loaded, the select says so and can't be used; the vehicle's own value always stays shown.
+ */
+function OptionSelect({ options, placeholder, disabled, ...props }: OptionSelectProps) {
+  const choices = options.data ?? []
+  const status = options.isPending ? 'Loading…' : options.isError ? 'Could not load the choices' : placeholder
+  return (
+    <select {...props} required disabled={disabled || !options.data}>
+      <option value="" disabled>
+        {status}
+      </option>
+      {choices.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+      {props.value && !choices.some((option) => option.value === props.value) && (
+        <option value={props.value}>{props.value}</option>
+      )}
+    </select>
   )
 }
 

@@ -78,8 +78,8 @@ public class VehicleRegistrationSteps {
         this.drivers = drivers;
     }
 
-    /** The editable fields the scenarios name; "hub", "type"... map to the API's hubId, type... */
-    @ParameterType("hub|type|energy type|licence category|description")
+    /** The editable fields the scenarios name; "hub", "energy type"... map to the API's hubId, energyType... */
+    @ParameterType("hub|energy type|licence category|description")
     public String field(String name) {
         return name;
     }
@@ -177,12 +177,11 @@ public class VehicleRegistrationSteps {
     // When: edit
     // ---------------------------------------------------------------------------------------------------------------
 
-    @When("I change the vehicle {string} to type {word}, energy {word}, licence {word}, with {int} seats, "
+    @When("I change the vehicle {string} to energy {word}, licence {word}, with {int} seats, "
             + "at the hub {string}, described as {string}")
-    public void iChangeTheVehicle(String code, String type, String energy, String licence, int seats, String hub,
+    public void iChangeTheVehicle(String code, String energy, String licence, int seats, String hub,
             String description) {
         Map<String, Object> body = currentValues(code);
-        body.put("type", type);
         body.put("energyType", energy);
         body.put("licenceCategory", licence);
         body.put("seatCapacity", seats);
@@ -197,7 +196,6 @@ public class VehicleRegistrationSteps {
         Map<String, Object> body = currentValues(code);
         switch (field) {
             case "hub" -> body.put("hubId", hubSteps.hubId("Ilhavo Hub"));
-            case "type" -> body.put("type", VehicleCategory.KART.name());
             case "energy type" -> body.put("energyType", EnergyType.HYBRID.name());
             case "licence category" -> body.put("licenceCategory", LicenceCategory.BOAT.name());
             default -> body.put("description", "Changed description");
@@ -237,6 +235,15 @@ public class VehicleRegistrationSteps {
         body.put("latitude", 41.000000);
         body.put("longitude", -8.000000);
         body.put("lastTelemetryAt", "2026-01-01T00:00:00Z");
+        edit(code, body);
+    }
+
+    /** The edit request has no type: the API must ignore one sent anyway. */
+    @When("I change the description of the vehicle {string} and also send the type {word}")
+    public void iChangeTheDescriptionAndSendTheType(String code, String type) {
+        Map<String, Object> body = currentValues(code);
+        body.put("description", "Changed description");
+        body.put("type", type);
         edit(code, body);
     }
 
@@ -347,6 +354,14 @@ public class VehicleRegistrationSteps {
         assertThat(now.description()).isEqualTo("Changed description");
     }
 
+    @Then("the vehicle {string} is still a {word}")
+    public void theVehicleIsStillA(String code, String type) {
+        assertThat(common.response().<String>path("type")).isEqualTo(type);
+        assertThat(listed(code).get("type")).isEqualTo(type);
+        UUID typeId = snapshot(vehicleIdsByCode.get(code)).typeId();
+        assertThat(vehicleTypes.findById(typeId).orElseThrow().getType()).isEqualTo(VehicleCategory.valueOf(type));
+    }
+
     @Then("no data of the vehicle {string} is returned")
     public void noDataOfTheVehicleIsReturned(String code) {
         String body = common.response().asString();
@@ -374,7 +389,6 @@ public class VehicleRegistrationSteps {
     private Map<String, Object> currentValues(String code) {
         Snapshot current = snapshot(vehicleIdsByCode.get(code));
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("type", vehicleTypes.findById(current.typeId()).orElseThrow().getType().name());
         body.put("energyType", current.energyType().name());
         body.put("licenceCategory", current.licenceCategory().name());
         body.put("seatCapacity", current.seatCapacity());

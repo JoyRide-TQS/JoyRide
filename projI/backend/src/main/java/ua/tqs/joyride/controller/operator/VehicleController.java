@@ -83,9 +83,9 @@ public class VehicleController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Edit a vehicle of the operator's company",
-            description = "Changes the type, energy type, licence category, seats, hub and description; the code, "
-                    + "state and telemetry are not editable. A reserved or in-use vehicle keeps its hub, type, "
-                    + "energy type and licence category, and a retired vehicle can't be edited. The seats must hold "
+            description = "Changes the energy type, licence category, seats, hub and description; the code, type, "
+                    + "state and telemetry are not editable. A reserved or in-use vehicle keeps its hub, energy type "
+                    + "and licence category, and a retired vehicle can't be edited. The seats must hold "
                     + "every scheduled trip of the vehicle, and their drivers must have the licence category.")
     @ApiResponse(responseCode = "200", description = "The vehicle with its new values")
     @ApiResponse(responseCode = "400", description = "Missing or invalid fields")

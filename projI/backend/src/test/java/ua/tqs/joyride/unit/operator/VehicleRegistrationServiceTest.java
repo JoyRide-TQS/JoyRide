@@ -71,7 +71,7 @@ import ua.tqs.joyride.service.operator.VehicleRegistrationService;
 class VehicleRegistrationServiceTest {
 
     static final String RESERVED_OR_IN_USE_MESSAGE =
-            "The vehicle is reserved or in use, so its hub, type, energy type and licence category can't be changed.";
+            "The vehicle is reserved or in use, so its hub, energy type and licence category can't be changed.";
     static final String RETIRED_MESSAGE = "A retired vehicle can't be edited.";
     static final String SEATS_MESSAGE =
             "The vehicle is assigned to a scheduled trip with a capacity of 20, so it needs at least 20 seats.";
@@ -248,17 +248,15 @@ class VehicleRegistrationServiceTest {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, myHub, state);
 
-            VehicleResponse changed = service.update(vehicle.getId(), new VehicleUpdateRequest(VehicleCategory.KART,
-                    EnergyType.ELECTRIC, LicenceCategory.B, 2, myOtherHub.getId(), "Two-seat kart"));
+            VehicleResponse changed = service.update(vehicle.getId(), new VehicleUpdateRequest(EnergyType.ELECTRIC,
+                    LicenceCategory.B, 2, myOtherHub.getId(), "Two-seat kart"));
 
-            assertThat(vehicle.getType().getType()).isEqualTo(VehicleCategory.KART);
             assertThat(vehicle.getEnergyType()).isEqualTo(EnergyType.ELECTRIC);
             assertThat(vehicle.getLicenceCategory()).isEqualTo(LicenceCategory.B);
             assertThat(vehicle.getSeatCapacity()).isEqualTo(2);
             assertThat(vehicle.getHub()).isEqualTo(myOtherHub);
             assertThat(vehicle.getDescription()).isEqualTo("Two-seat kart");
             assertThat(vehicle.getCode()).isEqualTo("BUS-01");
-            assertThat(changed.type()).isEqualTo(VehicleCategory.KART);
             assertThat(changed.hubId()).isEqualTo(myOtherHub.getId());
             assertThat(changed.state()).isEqualTo(state);
         }
@@ -292,17 +290,25 @@ class VehicleRegistrationServiceTest {
             assertRefusedWhileReservedOrInUse(state, r -> withHub(r, myOtherHub));
         }
 
+        /** A vehicle's type is set when it is registered and never changes: the edit request has no type. */
         @ParameterizedTest
-        @EnumSource(value = VehicleState.class, names = {"RESERVED", "IN_USE"})
-        void refusesAnotherTypeWhileReservedOrInUse(VehicleState state) { // AC8
-            assertRefusedWhileReservedOrInUse(state, r -> new VehicleUpdateRequest(VehicleCategory.KART,
-                    r.energyType(), r.licenceCategory(), r.seatCapacity(), r.hubId(), r.description()));
+        @EnumSource(value = VehicleState.class, names = {"AVAILABLE", "INACTIVE", "UNDER_MAINTENANCE"})
+        void keepsTheTypeOnEveryEdit(VehicleState state) {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, myHub, state);
+
+            VehicleResponse changed = service.update(vehicle.getId(), new VehicleUpdateRequest(EnergyType.ELECTRIC,
+                    LicenceCategory.B, 2, myOtherHub.getId(), "Two-seat kart"));
+
+            assertThat(vehicle.getType().getType()).isEqualTo(VehicleCategory.TOURIST_TRAIN);
+            assertThat(changed.type()).isEqualTo(VehicleCategory.TOURIST_TRAIN);
+            verify(types, never()).findByType(any());
         }
 
         @ParameterizedTest
         @EnumSource(value = VehicleState.class, names = {"RESERVED", "IN_USE"})
         void refusesAnotherEnergyTypeWhileReservedOrInUse(VehicleState state) { // AC8
-            assertRefusedWhileReservedOrInUse(state, r -> new VehicleUpdateRequest(r.type(), EnergyType.HYBRID,
+            assertRefusedWhileReservedOrInUse(state, r -> new VehicleUpdateRequest(EnergyType.HYBRID,
                     r.licenceCategory(), r.seatCapacity(), r.hubId(), r.description()));
         }
 
@@ -312,7 +318,7 @@ class VehicleRegistrationServiceTest {
             assertRefusedWhileReservedOrInUse(state, r -> withLicence(r, LicenceCategory.BOAT));
         }
 
-        /** AC8 names only the hub, type, energy type and licence category; the description stays editable. */
+        /** AC8 names only the hub, energy type and licence category; the description stays editable. */
         @ParameterizedTest
         @EnumSource(value = VehicleState.class, names = {"RESERVED", "IN_USE"})
         void changesTheDescriptionWhileReservedOrInUse(VehicleState state) {
@@ -424,8 +430,8 @@ class VehicleRegistrationServiceTest {
             UUID missing = UUID.randomUUID();
             when(vehicles.findById(missing)).thenReturn(Optional.empty());
 
-            VehicleUpdateRequest request = new VehicleUpdateRequest(VehicleCategory.KART, EnergyType.ELECTRIC,
-                    LicenceCategory.B, 2, myHub.getId(), "Two-seat kart");
+            VehicleUpdateRequest request = new VehicleUpdateRequest(EnergyType.ELECTRIC, LicenceCategory.B, 2,
+                    myHub.getId(), "Two-seat kart");
             assertThatThrownBy(() -> service.update(missing, request))
                     .isInstanceOf(ResourceNotFoundException.class);
         }
@@ -461,28 +467,27 @@ class VehicleRegistrationServiceTest {
 
     /** The vehicle's current values, with one change applied. */
     private static VehicleUpdateRequest unchanged(Vehicle vehicle, UnaryOperator<VehicleUpdateRequest> change) {
-        return change.apply(new VehicleUpdateRequest(vehicle.getType().getType(), vehicle.getEnergyType(),
-                vehicle.getLicenceCategory(), vehicle.getSeatCapacity(), vehicle.getHub().getId(),
-                vehicle.getDescription()));
+        return change.apply(new VehicleUpdateRequest(vehicle.getEnergyType(), vehicle.getLicenceCategory(),
+                vehicle.getSeatCapacity(), vehicle.getHub().getId(), vehicle.getDescription()));
     }
 
     private static VehicleUpdateRequest withHub(VehicleUpdateRequest r, Hub hub) {
-        return new VehicleUpdateRequest(r.type(), r.energyType(), r.licenceCategory(), r.seatCapacity(), hub.getId(),
+        return new VehicleUpdateRequest(r.energyType(), r.licenceCategory(), r.seatCapacity(), hub.getId(),
                 r.description());
     }
 
     private static VehicleUpdateRequest withDescription(VehicleUpdateRequest r, String description) {
-        return new VehicleUpdateRequest(r.type(), r.energyType(), r.licenceCategory(), r.seatCapacity(), r.hubId(),
+        return new VehicleUpdateRequest(r.energyType(), r.licenceCategory(), r.seatCapacity(), r.hubId(),
                 description);
     }
 
     private static VehicleUpdateRequest withSeats(VehicleUpdateRequest r, int seats) {
-        return new VehicleUpdateRequest(r.type(), r.energyType(), r.licenceCategory(), seats, r.hubId(),
+        return new VehicleUpdateRequest(r.energyType(), r.licenceCategory(), seats, r.hubId(),
                 r.description());
     }
 
     private static VehicleUpdateRequest withLicence(VehicleUpdateRequest r, LicenceCategory category) {
-        return new VehicleUpdateRequest(r.type(), r.energyType(), category, r.seatCapacity(), r.hubId(),
+        return new VehicleUpdateRequest(r.energyType(), category, r.seatCapacity(), r.hubId(),
                 r.description());
     }
 

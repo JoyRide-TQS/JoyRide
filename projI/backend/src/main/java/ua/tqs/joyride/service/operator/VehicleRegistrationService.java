@@ -34,8 +34,8 @@ import ua.tqs.joyride.security.CurrentUserProvider;
 
 /**
  * Registering and editing the vehicles of the operator's company (SCRUM-52). A new vehicle starts INACTIVE, with a
- * code unique on the platform ignoring case, at a hub with room for it (BR4). Edits never touch the code, the state
- * or the telemetry; a reserved or in-use vehicle keeps its hub, type, energy type and licence category; a retired
+ * code unique on the platform ignoring case, at a hub with room for it (BR4). Edits never touch the code, the type,
+ * the state or the telemetry; a reserved or in-use vehicle keeps its hub, energy type and licence category; a retired
  * vehicle is final; and the scheduled trips of the vehicle must still fit it (seats and the driver's licence).
  * BR3: an operator only uses their own company's hubs and vehicles.
  */
@@ -43,7 +43,7 @@ import ua.tqs.joyride.security.CurrentUserProvider;
 @Transactional
 public class VehicleRegistrationService {
 
-    /** The states in which a vehicle's hub, type, energy type and licence category are locked (AC8). */
+    /** The states in which a vehicle's hub, energy type and licence category are locked (AC8). */
     private static final Set<VehicleState> LOCKED_STATES = Set.of(VehicleState.RESERVED, VehicleState.IN_USE);
 
     private final VehicleRepository vehicles;
@@ -99,8 +99,8 @@ public class VehicleRegistrationService {
         Hub hub = findOwnHub(request.hubId(), companyId);
         boolean moves = vehicle.getHub() == null || !vehicle.getHub().getId().equals(hub.getId());
         if (LOCKED_STATES.contains(state) && (moves || changesLockedFields(vehicle, request))) {
-            throw new BusinessRuleException("The vehicle is reserved or in use, so its hub, type, energy type and "
-                    + "licence category can't be changed.");
+            throw new BusinessRuleException("The vehicle is reserved or in use, so its hub, energy type and licence "
+                    + "category can't be changed.");
         }
         if (moves) {
             hubService.ensureRoomForAnotherVehicle(hub);
@@ -108,7 +108,6 @@ public class VehicleRegistrationService {
         ensureScheduledTripsStillFit(vehicle, request);
 
         vehicle.setHub(hub);
-        vehicle.setType(type(request.type()));
         vehicle.setEnergyType(request.energyType());
         vehicle.setLicenceCategory(request.licenceCategory());
         vehicle.setSeatCapacity(request.seatCapacity());
@@ -116,11 +115,9 @@ public class VehicleRegistrationService {
         return VehicleResponse.from(vehicle);
     }
 
-    /** AC8: the type, energy type or licence category differ from the vehicle's (the hub is checked apart). */
+    /** AC8: the energy type or licence category differ from the vehicle's (the hub is checked apart). */
     private static boolean changesLockedFields(Vehicle vehicle, VehicleUpdateRequest request) {
-        VehicleCategory currentType = vehicle.getType() == null ? null : vehicle.getType().getType();
-        return currentType != request.type()
-                || vehicle.getEnergyType() != request.energyType()
+        return vehicle.getEnergyType() != request.energyType()
                 || vehicle.getLicenceCategory() != request.licenceCategory();
     }
 

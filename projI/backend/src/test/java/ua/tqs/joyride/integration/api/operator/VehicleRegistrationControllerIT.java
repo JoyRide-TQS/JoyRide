@@ -238,13 +238,12 @@ class VehicleRegistrationControllerIT {
     void editsAVehicleAndTheChangesAppearInTheFleet() { // AC7
         Vehicle vehicle = vehicle(companyA, hubA, "BUS-01", VehicleState.AVAILABLE);
         Hub otherHubA = hubs.save(secondHubOf(companyA));
-        Map<String, Object> body = edit(VehicleCategory.KART, EnergyType.ELECTRIC, LicenceCategory.B, 2, otherHubA,
-                "Two-seat kart");
+        Map<String, Object> body = edit(EnergyType.ELECTRIC, LicenceCategory.B, 2, otherHubA, "Two-seat kart");
 
         update(vehicle, body).then().statusCode(200)
             .body("id", equalTo(vehicle.getId().toString()))
             .body("code", equalTo("BUS-01"))
-            .body("type", equalTo("KART"))
+            .body("type", equalTo("TOURIST_TRAIN"))
             .body("energyType", equalTo("ELECTRIC"))
             .body("licenceCategory", equalTo("B"))
             .body("seatCapacity", equalTo(2))
@@ -253,14 +252,13 @@ class VehicleRegistrationControllerIT {
             .body("state", equalTo("AVAILABLE"));
 
         given().when().get(VEHICLES + "/" + vehicle.getId())
-            .then().statusCode(200).body("type", equalTo("KART")).body("seatCapacity", equalTo(2));
+            .then().statusCode(200).body("energyType", equalTo("ELECTRIC")).body("seatCapacity", equalTo(2));
     }
 
     @Test
     void ignoresTheCodeStateAndTelemetryInAnEdit() { // AC10; the code identifies the vehicle and is not editable
         Vehicle vehicle = vehicle(companyA, hubA, "BUS-01", VehicleState.INACTIVE);
-        Map<String, Object> body = edit(VehicleCategory.TOURIST_TRAIN, EnergyType.DIESEL, LicenceCategory.D, 30, hubA,
-                "New description");
+        Map<String, Object> body = edit(EnergyType.DIESEL, LicenceCategory.D, 30, hubA, "New description");
         body.put("code", "BUS-99");
         body.put("state", "AVAILABLE");
         body.put("energyLevel", 5);
@@ -281,9 +279,22 @@ class VehicleRegistrationControllerIT {
     }
 
     @Test
+    void ignoresTheTypeInAnEdit() { // a vehicle's type is set when it is registered and never changes
+        Vehicle vehicle = vehicle(companyA, hubA, "BUS-01", VehicleState.AVAILABLE);
+        Map<String, Object> body = edit(EnergyType.DIESEL, LicenceCategory.D, 30, hubA, "New description");
+        body.put("type", "KART");
+
+        update(vehicle, body).then().statusCode(200)
+            .body("type", equalTo("TOURIST_TRAIN"))
+            .body("description", equalTo("New description"));
+        given().when().get(VEHICLES + "/" + vehicle.getId())
+            .then().statusCode(200).body("type", equalTo("TOURIST_TRAIN"));
+    }
+
+    @Test
     void refusesAnEditWithoutARequiredField() { // AC2 applies to edits too
         Vehicle vehicle = vehicle(companyA, hubA, "BUS-01", VehicleState.AVAILABLE);
-        Map<String, Object> body = edit(VehicleCategory.KART, EnergyType.ELECTRIC, LicenceCategory.B, 2, hubA, null);
+        Map<String, Object> body = edit(EnergyType.ELECTRIC, LicenceCategory.B, 2, hubA, null);
         body.remove("seatCapacity");
 
         update(vehicle, body).then().statusCode(400).body("errors", hasKey("seatCapacity"));
@@ -294,7 +305,7 @@ class VehicleRegistrationControllerIT {
         Vehicle vehicle = vehicle(companyA, hubA, "BUS-01", VehicleState.RESERVED);
         Hub otherHubA = hubs.save(secondHubOf(companyA));
 
-        update(vehicle, edit(VehicleCategory.TOURIST_TRAIN, EnergyType.DIESEL, LicenceCategory.D, 30, otherHubA, null))
+        update(vehicle, edit(EnergyType.DIESEL, LicenceCategory.D, 30, otherHubA, null))
             .then().statusCode(422).contentType(PROBLEM_JSON)
             .body("detail", containsString("reserved or in use"));
     }
@@ -303,7 +314,7 @@ class VehicleRegistrationControllerIT {
     void refusesToEditAVehicleOfAnotherCompany() { // AC11, BR3
         Vehicle vehicle = vehicle(companyB, hubB, "BUS-01", VehicleState.AVAILABLE);
 
-        update(vehicle, edit(VehicleCategory.KART, EnergyType.ELECTRIC, LicenceCategory.B, 2, hubB, "Changed"))
+        update(vehicle, edit(EnergyType.ELECTRIC, LicenceCategory.B, 2, hubB, "Changed"))
             .then().statusCode(403).contentType(PROBLEM_JSON)
             .body(not(containsString("BUS-01")));
         assertThat(vehicles.findById(vehicle.getId()).orElseThrow().getDescription())
@@ -313,7 +324,7 @@ class VehicleRegistrationControllerIT {
     @Test
     void refusesToEditAVehicleThatDoesNotExist() {
         given().contentType(ContentType.JSON)
-            .body(edit(VehicleCategory.KART, EnergyType.ELECTRIC, LicenceCategory.B, 2, hubA, null))
+            .body(edit(EnergyType.ELECTRIC, LicenceCategory.B, 2, hubA, null))
             .when().put(VEHICLES + "/" + UUID.randomUUID())
             .then().statusCode(404).contentType(PROBLEM_JSON);
     }
@@ -335,10 +346,9 @@ class VehicleRegistrationControllerIT {
         return body;
     }
 
-    private static Map<String, Object> edit(VehicleCategory type, EnergyType energy, LicenceCategory licence,
-            int seats, Hub hub, String description) {
+    private static Map<String, Object> edit(EnergyType energy, LicenceCategory licence, int seats, Hub hub,
+            String description) {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("type", type.name());
         body.put("energyType", energy.name());
         body.put("licenceCategory", licence.name());
         body.put("seatCapacity", seats);

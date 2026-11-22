@@ -63,3 +63,6 @@ export function vehicleActions(vehicle: Vehicle): VehicleAction[] {
       return []
   }
 }
+
+/** In these states the vehicle keeps its hub, energy type and licence category (SCRUM-52, AC8). */
+export const LOCKED_STATES: VehicleState[] = ['RESERVED', 'IN_USE']

@@ -93,9 +93,9 @@ Feature: Register and edit vehicles
         Given I am logged in as an operator of "Company A"
         And "Company A" has a hub "Ilhavo Hub" with a maximum of 10 vehicles, open from "09:00" to "19:00"
         And "Company A" has a vehicle "BUS-01" in <state> state
-        When I change the vehicle "BUS-01" to type KART, energy ELECTRIC, licence B, with 2 seats, at the hub "Ilhavo Hub", described as "Two-seat kart"
+        When I change the vehicle "BUS-01" to energy ELECTRIC, licence B, with 2 seats, at the hub "Ilhavo Hub", described as "Electric city train"
         Then the changes are saved
-        And "BUS-01" appears in my company's list of vehicles as a KART, energy ELECTRIC, licence B, with 2 seats, at the hub "Ilhavo Hub", described as "Two-seat kart"
+        And "BUS-01" appears in my company's list of vehicles as a TOURIST_TRAIN, energy ELECTRIC, licence B, with 2 seats, at the hub "Ilhavo Hub", described as "Electric city train"
 
         Examples:
             | state       |
@@ -115,13 +115,19 @@ Feature: Register and edit vehicles
         Examples:
             | state    | field            |
             | RESERVED | hub              |
-            | RESERVED | type             |
             | RESERVED | energy type      |
             | RESERVED | licence category |
             | IN_USE   | hub              |
-            | IN_USE   | type             |
             | IN_USE   | energy type      |
             | IN_USE   | licence category |
+
+    # Not in the story's ACs; asked in the review of SCRUM-52: a vehicle's type is set when it is registered
+    Scenario: The type is not editable
+        Given I am logged in as an operator of "Company A"
+        And "Company A" has a vehicle "BUS-01" in AVAILABLE state
+        When I change the description of the vehicle "BUS-01" and also send the type KART
+        Then the changes are saved
+        And the vehicle "BUS-01" is still a TOURIST_TRAIN
 
     # Not in the story's ACs; agreed with the product owner: like its state (SCRUM-51), a retired vehicle is final
     Scenario: A retired vehicle cannot be edited

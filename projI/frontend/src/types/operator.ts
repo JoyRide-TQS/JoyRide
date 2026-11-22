@@ -46,11 +46,10 @@ export interface Vehicle {
 }
 
 /**
- * The new values of a vehicle to edit (backend: VehicleUpdateRequest). The code, the state and the telemetry are not
- * editable.
+ * The new values of a vehicle to edit (backend: VehicleUpdateRequest). The code, the type, the state and the telemetry
+ * are not editable.
  */
 export interface VehicleUpdateInput {
-  type: VehicleType
   energyType: EnergyType
   licenceCategory: LicenceCategory
   /** At least 1, and at least the capacity of every scheduled trip of the vehicle */
@@ -63,4 +62,15 @@ export interface VehicleUpdateInput {
 export interface VehicleInput extends VehicleUpdateInput {
   /** Unique on the platform, ignoring case */
   code: string
+  /** Set once: a vehicle never changes type */
+  type: VehicleType
+}
+
+/**
+ * A choice of a vehicle field, as returned by GET /api/v1/vehicle-types, /energy-types and /licence-categories
+ * (backend: VehicleOptionResponse): the value the vehicle API takes and the label to show.
+ */
+export interface VehicleOption {
+  value: string
+  label: string
 }
