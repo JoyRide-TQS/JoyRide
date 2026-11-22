@@ -30,8 +30,8 @@ import ua.tqs.joyride.repository.tourist.TouristRepository;
 import ua.tqs.joyride.support.KeycloakTokens;
 
 /**
- * Synthetic data of the booking API tests: tourists with their access token, and bookable trips. Tests that commit
- * their data (instead of rolling it back) call {@link #deleteCreated()} afterwards.
+ * Synthetic data of the booking and itinerary API tests: tourists with their access token, and bookable trips. Tests
+ * that commit their data (instead of rolling it back) call {@link #deleteCreated()} afterwards.
  */
 @TestComponent
 class BookingFixtures {
@@ -77,8 +77,13 @@ class BookingFixtures {
                 KeycloakTokens.ADULT_BIRTH_DATE, "TOURIST");
     }
 
-    /** A scheduled trip at {@link #PRICE} per seat, with its own company, hub and vehicle of this type. */
+    /** A scheduled one-hour trip at {@link #PRICE} per seat, with its own company, hub and vehicle of this type. */
     Trip trip(VehicleCategory vehicleType, Instant start, int capacity) {
+        return trip("Test Trip", vehicleType, start, capacity);
+    }
+
+    /** The same, with this title (e.g. to find it in a message). */
+    Trip trip(String title, VehicleCategory vehicleType, Instant start, int capacity) {
         Company company = companies.save(TestData.company());
         Hub hub = hubs.save(TestData.hub(company, null));
         Vehicle vehicle = TestData.vehicle(company, hub);
@@ -86,6 +91,7 @@ class BookingFixtures {
         vehicles.save(vehicle);
 
         Trip trip = TestData.trip(company, hub, vehicle);
+        trip.setTitle(title);
         trip.setScheduledStart(start);
         trip.setScheduledEnd(start.plusSeconds(3600));
         trip.setCapacity(capacity);
@@ -96,10 +102,18 @@ class BookingFixtures {
         return saved;
     }
 
-    /** Deletes what this fixture created, and the bookings of its trips (children before parents). */
+    /**
+     * Deletes what this fixture created, the bookings of its trips and the itineraries of its tourists (with their
+     * links to trips), children before parents.
+     */
     void deleteCreated() {
         for (Trip trip : createdTrips) {
             jdbc.update("delete from booking where trip_id = ?", trip.getId());
+        }
+        for (UUID userId : userIds) {
+            jdbc.update("delete from itinerary where user_id = ?", userId);
+        }
+        for (Trip trip : createdTrips) {
             trips.deleteById(trip.getId());
             vehicles.deleteById(trip.getVehicle().getId());
             hubs.deleteById(trip.getHub().getId());
