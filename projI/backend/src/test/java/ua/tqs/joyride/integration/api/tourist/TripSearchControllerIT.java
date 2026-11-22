@@ -251,6 +251,35 @@ class TripSearchControllerIT {
             .andExpect(jsonPath("$", hasSize(0)));
     }
 
+    // ----- One trip, for its booking page (SCRUM-59) -----
+
+    @Test
+    void showsOneTripWithWhatItsBookingPageNeeds() throws Exception {
+        Trip trip = trip(companyA, "Hub Ria", VehicleCategory.TUKTUK, "2026-12-01T12:00:00Z", 4);
+        trip.setTitle("Old town ride");
+        booking(trip, 3);
+
+        mvc.perform(asTourist(get(TRIPS + "/" + trip.getId())))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.title").value("Old town ride"))
+            .andExpect(jsonPath("$.companyName").value("Company A"))
+            .andExpect(jsonPath("$.departurePoint").value("Hub Ria"))
+            .andExpect(jsonPath("$.departureAddress").value("1 Test Street"))
+            .andExpect(jsonPath("$.startTime").value("2026-12-01T12:00:00Z"))
+            .andExpect(jsonPath("$.endTime").value("2026-12-01T13:00:00Z"))
+            .andExpect(jsonPath("$.price").value(15.00))
+            .andExpect(jsonPath("$.seatsLeft").value(1))
+            .andExpect(jsonPath("$.maxSeatsPerPerson").value(4))
+            .andExpect(jsonPath("$.bookable").value(true));
+    }
+
+    @Test
+    void unknownTripIsNotFound() throws Exception {
+        mvc.perform(asTourist(get(TRIPS + "/" + UUID.randomUUID())))
+            .andExpect(status().isNotFound())
+            .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON));
+    }
+
     // ----- Who can search -----
 
     @Test

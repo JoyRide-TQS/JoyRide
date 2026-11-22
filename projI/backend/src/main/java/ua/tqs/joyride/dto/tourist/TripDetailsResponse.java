@@ -1,0 +1,35 @@
+package ua.tqs.joyride.dto.tourist;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+import ua.tqs.joyride.entity.operator.VehicleCategory;
+
+/**
+ * One trip, for its booking page (SCRUM-59): what the search shows, plus what the tourist needs to book it.
+ *
+ * @param departurePoint    name of the hub the trip leaves from
+ * @param departureAddress  address of that hub
+ * @param price             price of one seat
+ * @param seatsLeft         seats not held by bookings; never negative
+ * @param full              no seats left
+ * @param maxSeatsPerPerson most seats one person may hold on this trip (BR33)
+ * @param bookable          the trip is scheduled, has not started and departs in 30 minutes or more (BR12)
+ */
+public record TripDetailsResponse(
+        UUID id,
+        String title,
+        String companyName,
+        VehicleCategory vehicleType,
+        String departurePoint,
+        String departureAddress,
+        Instant startTime,
+        Instant endTime,
+        long durationMinutes,
+        BigDecimal price,
+        int seatsLeft,
+        boolean full,
+        int maxSeatsPerPerson,
+        boolean bookable) {
+}

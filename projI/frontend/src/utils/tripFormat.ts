@@ -22,6 +22,13 @@ const dayFormat = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
 })
+const longDayFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: PLATFORM_TIME_ZONE,
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
 const timeFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone: PLATFORM_TIME_ZONE,
   hour: '2-digit',
@@ -34,6 +41,11 @@ const priceFormat = new Intl.NumberFormat('pt-PT', { style: 'currency', currency
 /** "Tue, 1 Dec" */
 export function formatDay(instant: string | Date): string {
   return dayFormat.format(new Date(instant))
+}
+
+/** "Tuesday 1 December 2026" */
+export function formatLongDay(instant: string | Date): string {
+  return longDayFormat.format(new Date(instant))
 }
 
 /** "10:00" */
@@ -57,4 +69,9 @@ export function formatDuration(minutes: number): string {
 /** "15,00 €" */
 export function formatPrice(euros: number): string {
   return priceFormat.format(euros)
+}
+
+/** "1 seat", "2 seats" */
+export function seatsLabel(seats: number): string {
+  return `${seats} ${seats === 1 ? 'seat' : 'seats'}`
 }

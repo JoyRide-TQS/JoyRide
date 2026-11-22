@@ -45,3 +45,24 @@ export interface TripFilterOptions {
   companies: CompanyOption[]
   vehicleTypes: VehicleType[]
 }
+
+/** One trip, for its booking page, as returned by GET /api/v1/trips/{id} (backend: TripDetailsResponse). */
+export interface TripDetails {
+  id: string
+  title: string
+  companyName: string
+  vehicleType: VehicleType
+  departurePoint: string
+  departureAddress: string | null
+  startTime: string
+  endTime: string
+  durationMinutes: number
+  /** Price of one seat */
+  price: number
+  seatsLeft: number
+  full: boolean
+  /** Most seats one person may book on this trip (BR33) */
+  maxSeatsPerPerson: number
+  /** Scheduled, not started and departing in 30 minutes or more (BR12) */
+  bookable: boolean
+}

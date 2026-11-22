@@ -1,9 +1,11 @@
-import type { TripFilterOptions, TripSearchFilters, TripSearchResult } from '../types/trip'
+import type { TripDetails, TripFilterOptions, TripSearchFilters, TripSearchResult } from '../types/trip'
 import { api } from './apiClient'
 
 /** Query keys of the trip search, for TanStack Query. */
 export const tripKeys = {
+  all: ['trips'] as const,
   search: (filters: TripSearchFilters) => ['trips', 'search', filters] as const,
+  detail: (id: string) => ['trips', 'detail', id] as const,
   filterOptions: ['trips', 'filter-options'] as const,
 }
 
@@ -17,6 +19,11 @@ export function searchTrips(filters: TripSearchFilters, signal?: AbortSignal): P
   }
   const query = params.toString()
   return api.get<TripSearchResult[]>(`/api/v1/trips${query ? `?${query}` : ''}`, signal)
+}
+
+/** GET /api/v1/trips/{id}: one trip, for its booking page (SCRUM-59), whatever its state (see bookable). */
+export function getTrip(id: string, signal?: AbortSignal): Promise<TripDetails> {
+  return api.get<TripDetails>(`/api/v1/trips/${encodeURIComponent(id)}`, signal)
 }
 
 /** GET /api/v1/trips/filter-options: every departure point, company and vehicle type, with or without trips. */

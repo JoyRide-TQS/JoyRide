@@ -21,3 +21,8 @@ export class ApiError extends Error {
     return this.status >= 400 && this.status < 500
   }
 }
+
+/** The backend's reason (detail, or title) for an ApiError; the fallback for any other error. */
+export function apiErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? (error.detail ?? error.title) : fallback
+}

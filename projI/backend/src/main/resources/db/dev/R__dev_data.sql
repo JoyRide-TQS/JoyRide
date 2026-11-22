@@ -87,15 +87,21 @@ ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, scheduled_start = EXCLUDE
 
 -- ---------------------------------------------------------------------------
 -- Bookings (no tourist: seats taken by "other people"): one trip full, others almost full.
+-- Only paid bookings have a code (it is created when the payment confirms the booking). An unpaid booking holds its
+-- seats for 15 minutes only (BR15), so the one that always holds seats is paid, and the unpaid one is old enough to
+-- have expired: it does not take seats. created_at is set again on every start, so the minutes are always counted from
+-- the start of the application.
 -- ---------------------------------------------------------------------------
 INSERT INTO booking (id, seats, price, status_id, trip_id, code, created_at)
-SELECT v.id::uuid, v.seats, v.price, s.id, v.trip::uuid, v.code, now()
+SELECT v.id::uuid, v.seats, v.price, s.id, v.trip::uuid, v.code, now() - v.minutes_ago * interval '1 minute'
 FROM (VALUES
-    ('d0000000-0000-4000-8000-00000000e001', 6, 180.00, 'CONFIRMED',       'd0000000-0000-4000-8000-000000002002', 'DEV-0001'), -- full
-    ('d0000000-0000-4000-8000-00000000e002', 2, 50.00,  'CONFIRMED',       'd0000000-0000-4000-8000-000000001004', 'DEV-0002'), -- 2 seats left
-    ('d0000000-0000-4000-8000-00000000e003', 1, 15.00,  'PENDING_PAYMENT', 'd0000000-0000-4000-8000-000000003002', 'DEV-0003'), -- full (1 seat)
-    ('d0000000-0000-4000-8000-00000000e004', 5, 75.00,  'CONFIRMED',       'd0000000-0000-4000-8000-000000001001', 'DEV-0004'),
-    ('d0000000-0000-4000-8000-00000000e005', 4, 72.00,  'CANCELLED',       'd0000000-0000-4000-8000-000000002001', 'DEV-0005')  -- does not take seats
-) AS v(id, seats, price, status, trip, code)
+    ('d0000000-0000-4000-8000-00000000e001', 6, 180.00, 'CONFIRMED',       'd0000000-0000-4000-8000-000000002002', 'DEV-0001', 0),  -- full
+    ('d0000000-0000-4000-8000-00000000e002', 2, 50.00,  'CONFIRMED',       'd0000000-0000-4000-8000-000000001004', 'DEV-0002', 0),  -- 2 seats left
+    ('d0000000-0000-4000-8000-00000000e003', 1, 15.00,  'CONFIRMED',       'd0000000-0000-4000-8000-000000003002', 'DEV-0003', 0),  -- full (1 seat)
+    ('d0000000-0000-4000-8000-00000000e004', 5, 75.00,  'CONFIRMED',       'd0000000-0000-4000-8000-000000001001', 'DEV-0004', 0),
+    ('d0000000-0000-4000-8000-00000000e005', 4, 72.00,  'CANCELLED',       'd0000000-0000-4000-8000-000000002001', 'DEV-0005', 0),  -- does not take seats
+    ('d0000000-0000-4000-8000-00000000e006', 3, 45.00,  'PENDING_PAYMENT', 'd0000000-0000-4000-8000-000000001001', NULL,       60)   -- unpaid for an hour: expired, does not take seats
+) AS v(id, seats, price, status, trip, code, minutes_ago)
 JOIN booking_status s ON s.status = v.status
-ON CONFLICT (id) DO UPDATE SET seats = EXCLUDED.seats, status_id = EXCLUDED.status_id, trip_id = EXCLUDED.trip_id;
+ON CONFLICT (id) DO UPDATE SET seats = EXCLUDED.seats, status_id = EXCLUDED.status_id, trip_id = EXCLUDED.trip_id,
+    code = EXCLUDED.code, created_at = EXCLUDED.created_at;

@@ -58,6 +58,13 @@ class DevDataIT {
                 .singleElement().extracting(TripSearchRow::bookedSeats).isEqualTo(2L);
     }
 
+    /** BR15: an unpaid booking holds its seats for 15 minutes only; the one in the data is an hour old. */
+    @Test
+    void anExpiredUnpaidBookingDoesNotTakeSeats() {
+        assertThat(searchFromNow()).filteredOn(row -> row.trip().getTitle().startsWith("Ria by boat"))
+                .singleElement().extracting(TripSearchRow::bookedSeats).isEqualTo(5L);
+    }
+
     @Test
     void hasTheSameDeparturePointInTwoCompanies() {
         List<TripSearchRow> fromCentro =

@@ -120,14 +120,27 @@ public class BookingService {
 
     // ----- Rules -----
 
-    /** BR12: the trip is scheduled, has not started and leaves at least 30 minutes from now. */
+    /** BR12: whether the trip can still be booked: scheduled, not started and leaving 30 minutes from now or later. */
+    public static boolean isBookable(Trip trip, Instant now) {
+        return isRunAsScheduled(trip) && isBeforeCutoff(trip, now);
+    }
+
+    /** BR12, with the reason when the trip cannot be booked. */
     private static void ensureBookable(Trip trip, Instant now) {
-        if (trip.getStatus().getStatus() != TripState.SCHEDULED || trip.getActualStart() != null) {
+        if (!isRunAsScheduled(trip)) {
             throw new BusinessRuleException("This trip can no longer be booked.");
         }
-        if (trip.getScheduledStart().isBefore(now.plus(TripSearchService.BOOKING_CUTOFF))) {
+        if (!isBeforeCutoff(trip, now)) {
             throw new BusinessRuleException("Bookings close 30 minutes before departure.");
         }
+    }
+
+    private static boolean isRunAsScheduled(Trip trip) {
+        return trip.getStatus().getStatus() == TripState.SCHEDULED && trip.getActualStart() == null;
+    }
+
+    private static boolean isBeforeCutoff(Trip trip, Instant now) {
+        return !trip.getScheduledStart().isBefore(now.plus(TripSearchService.BOOKING_CUTOFF));
     }
 
     /** BR33 (seats per person) and BR11 (seats left) for {@code added} more seats of this tourist. */

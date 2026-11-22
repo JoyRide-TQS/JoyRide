@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { TripCard } from '../../components/tourist/TripCard'
 import { TripSearchBar } from '../../components/tourist/TripSearchBar'
-import { ApiError } from '../../services/ApiError'
+import { ApiError, apiErrorMessage } from '../../services/ApiError'
 import { getTripFilterOptions, searchTrips, tripKeys } from '../../services/trips'
 import type { TripSearchFilters } from '../../types/trip'
 import { isoDay } from '../../utils/tripFormat'
@@ -117,8 +117,7 @@ function LoadingCards() {
  */
 function SearchError({ error, onRetry, onClear }: { error: Error; onRetry: () => void; onClear: () => void }) {
   const refusedFilter = error instanceof ApiError && error.status === 400
-  const message =
-    error instanceof ApiError ? (error.detail ?? error.title) : 'Something went wrong while searching for trips.'
+  const message = apiErrorMessage(error, 'Something went wrong while searching for trips.')
 
   return (
     <div role="alert" className="mt-5 border border-red-300 bg-red-50 px-6 py-5 text-red-800">
