@@ -76,18 +76,21 @@ services:
       timeout: 5s
       retries: 15
 
-  # One-shot: creates the first platform admin (JOYRIDE_ADMIN_EMAIL / JOYRIDE_ADMIN_PASSWORD) if it does not exist
+  # One-shot: creates the first platform admin (JOYRIDE_ADMIN_EMAIL / JOYRIDE_ADMIN_PASSWORD) and, optionally, a
+  # development operator (JOYRIDE_OPERATOR_EMAIL / JOYRIDE_OPERATOR_PASSWORD) if they do not exist
   keycloak-init:
     image: quay.io/keycloak/keycloak:26.4.0
-    entrypoint: ["/bin/bash", "/opt/keycloak/init/create-admin.sh"]
+    entrypoint: ["/bin/bash", "/opt/keycloak/init/create-users.sh"]
     environment:
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:-admin}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       JOYRIDE_ADMIN_EMAIL: ${JOYRIDE_ADMIN_EMAIL:-}
       JOYRIDE_ADMIN_PASSWORD: ${JOYRIDE_ADMIN_PASSWORD:-}
+      JOYRIDE_OPERATOR_EMAIL: ${JOYRIDE_OPERATOR_EMAIL:-}
+      JOYRIDE_OPERATOR_PASSWORD: ${JOYRIDE_OPERATOR_PASSWORD:-}
     volumes:
-      - ./keycloak/create-admin.sh:/opt/keycloak/init/create-admin.sh:ro
+      - ./keycloak/create-users.sh:/opt/keycloak/init/create-users.sh:ro
     depends_on:
       keycloak:
         condition: service_healthy
