@@ -53,7 +53,9 @@ ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, seat_capacity = EXCLUDED.se
 
 -- ---------------------------------------------------------------------------
 -- Trips, over the next two weeks. Besides the normal ones: one cancelled and one leaving in 20 minutes (both not
--- offered, BR12), and some full or almost full (see the bookings below).
+-- offered, BR12), and some full or almost full (see the bookings below). In 4 days, 4 trips from 3 companies follow
+-- each other with at least 15 minutes between them, to try building an itinerary (SCRUM-60, BR13): the market
+-- train 09:00, the tuk-tuk 11:00, the kart 14:00 (2 seats: a bigger group is refused) and the moliceiro 17:00.
 -- ---------------------------------------------------------------------------
 INSERT INTO trip (id, title, scheduled_start, scheduled_end, capacity, price, status_id, actual_start, actual_end,
     hub_id, vehicle_id, company_id)
@@ -77,6 +79,10 @@ FROM (VALUES
     ('d0000000-0000-4000-8000-000000003001', 'Kart circuit by the dunes',                   pg_temp.lisbon(2, '16:00'),                      30,  2,  20.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a005', 'd0000000-0000-4000-8000-00000000b006', 'd0000000-0000-4000-8000-00000000c003'),
     ('d0000000-0000-4000-8000-000000003002', 'Solo kart challenge',                         pg_temp.lisbon(6, '15:00'),                      20,  1,  15.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a005', 'd0000000-0000-4000-8000-00000000b007', 'd0000000-0000-4000-8000-00000000c003'),
     ('d0000000-0000-4000-8000-000000003003', 'Night kart race',                             pg_temp.lisbon(12, '21:00'),                     45,  2,  28.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a005', 'd0000000-0000-4000-8000-00000000b006', 'd0000000-0000-4000-8000-00000000c003'),
+    -- An itinerary day, in 4 days (see above); the tuk-tuk of Ria Tours at 11:00 is 1005
+    ('d0000000-0000-4000-8000-000000002006', 'Market breakfast train',                    pg_temp.lisbon(4, '09:00'),                      60,  30, 7.50,  'SCHEDULED', 'd0000000-0000-4000-8000-00000000a004', 'd0000000-0000-4000-8000-00000000b005', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-000000003005', 'Afternoon kart session',                    pg_temp.lisbon(4, '14:00'),                      30,  2,  20.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a005', 'd0000000-0000-4000-8000-00000000b006', 'd0000000-0000-4000-8000-00000000c003'),
+    ('d0000000-0000-4000-8000-000000001007', 'Moliceiro at golden hour',                  pg_temp.lisbon(4, '17:00'),                      60,  20, 19.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a001', 'd0000000-0000-4000-8000-00000000b001', 'd0000000-0000-4000-8000-00000000c001'),
     -- Leaves in 20 minutes: not offered any more (BR12)
     ('d0000000-0000-4000-8000-000000003004', 'Last-minute kart lap',                        now() + INTERVAL '20 minutes',                   20,  2,  12.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a005', 'd0000000-0000-4000-8000-00000000b006', 'd0000000-0000-4000-8000-00000000c003')
 ) AS v(id, title, start_at, minutes, capacity, price, status, hub, vehicle, company)
