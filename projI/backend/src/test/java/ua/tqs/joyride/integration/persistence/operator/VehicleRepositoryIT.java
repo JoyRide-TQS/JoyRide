@@ -18,7 +18,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.EnergyType;
 import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.LicenceCategory;
 import ua.tqs.joyride.entity.operator.MaintenanceTicket;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.ServiceOffering;
@@ -131,7 +133,8 @@ class VehicleRepositoryIT {
         Vehicle loaded = vehicles.findById(vehicle.getId()).orElseThrow();
 
         assertThat(loaded.getCode()).isEqualTo("VH-0001");
-        assertThat(loaded.getEnergyType()).isEqualTo("ELECTRIC");
+        assertThat(loaded.getEnergyType()).isEqualTo(EnergyType.ELECTRIC);
+        assertThat(loaded.getLicenceCategory()).isEqualTo(LicenceCategory.B);
         assertThat(loaded.getSeatCapacity()).isEqualTo(20);
         assertThat(loaded.getDescription()).isEqualTo("Synthetic vehicle for tests");
         assertThat(loaded.getLatitude()).isEqualByComparingTo("40.641200");
@@ -200,6 +203,34 @@ class VehicleRepositoryIT {
         assertThat(vehicles.findByCompanyIdOrderByCodeAsc(mine.getId()))
                 .extracting(Vehicle::getId)
                 .containsExactly(first.getId(), second.getId());
+    }
+
+    /** SCRUM-52 AC3: a vehicle code is unique on the platform, in any company, ignoring case. */
+    @ParameterizedTest
+    @CsvSource({"BUS-01, true", "bus-01, true", "Bus-01, true", "BUS-02, false"})
+    void findsWhetherACodeIsInUseInAnyCompanyIgnoringCase(String code, boolean inUse) {
+        Company theirs = em.persist(TestData.company());
+        em.persistAndFlush(vehicleWithCode(theirs, "BUS-01"));
+
+        assertThat(vehicles.existsByCodeIgnoreCase(code)).isEqualTo(inUse);
+    }
+
+    @Test
+    void savesEveryEnergyTypeAndLicenceCategory() { // SCRUM-52: both are stored by name
+        Company company = em.persist(TestData.company());
+        for (EnergyType energy : EnergyType.values()) {
+            for (LicenceCategory licence : LicenceCategory.values()) {
+                Vehicle vehicle = vehicleWithCode(company, energy + "-" + licence);
+                vehicle.setEnergyType(energy);
+                vehicle.setLicenceCategory(licence);
+                vehicles.saveAndFlush(vehicle);
+                em.clear();
+
+                Vehicle loaded = vehicles.findById(vehicle.getId()).orElseThrow();
+                assertThat(loaded.getEnergyType()).isEqualTo(energy);
+                assertThat(loaded.getLicenceCategory()).isEqualTo(licence);
+            }
+        }
     }
 
     @ParameterizedTest

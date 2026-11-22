@@ -5,6 +5,8 @@ import java.time.Instant;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -18,8 +20,13 @@ public class Vehicle extends BaseEntity {
 
     private String code;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "energy_type")
-    private String energyType;
+    private EnergyType energyType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "licence_category")
+    private LicenceCategory licenceCategory;
 
     @Column(name = "seat_capacity")
     private Integer seatCapacity;
@@ -66,12 +73,20 @@ public class Vehicle extends BaseEntity {
         this.code = code;
     }
 
-    public String getEnergyType() {
+    public EnergyType getEnergyType() {
         return energyType;
     }
 
-    public void setEnergyType(String energyType) {
+    public void setEnergyType(EnergyType energyType) {
         this.energyType = energyType;
+    }
+
+    public LicenceCategory getLicenceCategory() {
+        return licenceCategory;
+    }
+
+    public void setLicenceCategory(LicenceCategory licenceCategory) {
+        this.licenceCategory = licenceCategory;
     }
 
     public Integer getSeatCapacity() {

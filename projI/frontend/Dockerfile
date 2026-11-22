@@ -10,13 +10,17 @@ RUN npm ci --ignore-scripts
 COPY index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json ./
 COPY public ./public
 COPY src ./src
-RUN npm run build
+# The API is on the same origin, behind the reverse proxy (/api): "/" makes the app call /api/v1/... on the address it
+# was loaded from. Pass another URL with --build-arg VITE_API_URL=... to call an API elsewhere.
+ARG VITE_API_URL=/
+RUN VITE_API_URL="$VITE_API_URL" npm run build
 
 # --- Runtime stage ---
 FROM nginxinc/nginx-unprivileged:1.30-alpine
 # The API and Keycloak the app talks to, allowed by the Content Security Policy (nginx.conf.template). They must match
-# VITE_API_URL and VITE_KEYCLOAK_URL of the build; override them with environment variables when they differ.
-ENV JOYRIDE_API_URL=http://localhost:8080 \
+# VITE_API_URL and VITE_KEYCLOAK_URL of the build; override them with environment variables when they differ. The API
+# is on the app's own origin by default ('self' in the policy), so JOYRIDE_API_URL is empty.
+ENV JOYRIDE_API_URL= \
     JOYRIDE_KEYCLOAK_URL=http://localhost:8180
 # Templates in /etc/nginx/templates are filled in with the environment variables when the container starts
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template

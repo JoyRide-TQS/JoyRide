@@ -12,7 +12,9 @@ import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
+import ua.tqs.joyride.entity.operator.EnergyType;
 import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.LicenceCategory;
 import ua.tqs.joyride.entity.operator.ServiceOffering;
 import ua.tqs.joyride.entity.operator.Vehicle;
 
@@ -72,7 +74,8 @@ public final class TestData {
     public static Vehicle vehicle(Company company, Hub hub) {
         Vehicle vehicle = new Vehicle();
         vehicle.setCode("VH-0001");
-        vehicle.setEnergyType("ELECTRIC");
+        vehicle.setEnergyType(EnergyType.ELECTRIC);
+        vehicle.setLicenceCategory(LicenceCategory.B);
         vehicle.setSeatCapacity(20);
         vehicle.setDescription("Synthetic vehicle for tests");
         vehicle.setHub(hub);

@@ -14,6 +14,9 @@ export const ROLE_AREAS: Record<Role, { to: '/tourist' | '/operator' | '/admin';
  */
 export const AREA_PAGES: Record<Role, { to: LinkProps['to']; label: string }[]> = {
   TOURIST: [{ to: '/tourist', label: 'Search' }],
-  OPERATOR: [],
+  OPERATOR: [
+    { to: '/operator/hubs', label: 'Hubs' },
+    { to: '/operator/vehicles', label: 'Vehicles' },
+  ],
   ADMIN: [],
 }

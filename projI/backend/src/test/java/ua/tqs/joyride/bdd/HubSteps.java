@@ -50,6 +50,15 @@ public class HubSteps {
         hubIdsByName.put(name, hubs.save(hub).getId());
     }
 
+    /** The id of a hub created by a step of this scenario, by name; used by the vehicle steps (SCRUM-52). */
+    public UUID hubId(String name) {
+        UUID id = hubIdsByName.get(name);
+        if (id == null) {
+            throw new IllegalArgumentException("No hub named " + name + " in this scenario");
+        }
+        return id;
+    }
+
     @Given("the hub {string} stores {int} vehicles")
     public void theHubStoresVehicles(String name, int count) {
         Hub hub = hubs.findById(hubIdsByName.get(name)).orElseThrow();

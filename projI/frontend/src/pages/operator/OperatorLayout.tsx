@@ -1,6 +1,6 @@
 import { Outlet } from '@tanstack/react-router'
 
-/** Wraps every operator page (e.g. a operator sub-menu); the current operator page renders in the Outlet. */
+/** Wraps every operator page (hubs, vehicles; their links are in the navbar, see AREA_PAGES); the page renders in the Outlet. */
 export function OperatorLayout() {
   return (
     <div>
