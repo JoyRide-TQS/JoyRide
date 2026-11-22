@@ -8,7 +8,8 @@ import { ApiError } from './ApiError'
  *     queryFn: ({ signal }) => api.get<Vehicle[]>('/api/v1/vehicles', signal),
  *   })
  *
- * The backend URL comes from VITE_API_URL (see .env.example); it defaults to the local backend.
+ * The backend URL comes from VITE_API_URL (see .env.example); it defaults to the local backend. "/" means the app's own
+ * origin, as in the Docker image, where the reverse proxy sends /api to the backend.
  */
 const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080').replace(/\/+$/, '')
 
