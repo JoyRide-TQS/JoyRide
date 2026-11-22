@@ -13,7 +13,10 @@ export const ROLE_AREAS: Record<Role, { to: '/tourist' | '/operator' | '/admin';
  * page. Add a page here when its route is created.
  */
 export const AREA_PAGES: Record<Role, { to: LinkProps['to']; label: string }[]> = {
-  TOURIST: [{ to: '/tourist', label: 'Search' }],
+  TOURIST: [
+    { to: '/tourist', label: 'Search' },
+    { to: '/tourist/itinerary', label: 'Make your itinerary' },
+  ],
   OPERATOR: [],
   ADMIN: [],
 }

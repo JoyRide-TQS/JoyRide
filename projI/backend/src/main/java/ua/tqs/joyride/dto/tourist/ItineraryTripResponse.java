@@ -11,6 +11,7 @@ import ua.tqs.joyride.entity.operator.VehicleCategory;
  *
  * @param price        price per seat
  * @param availability whether it can still be booked (AC10)
+ * @param unavailableReason why it cannot be booked, for the tourist; null while it is available
  */
 public record ItineraryTripResponse(
         UUID tripId,
@@ -22,5 +23,6 @@ public record ItineraryTripResponse(
         Instant endTime,
         BigDecimal price,
         int seatsLeft,
-        TripAvailability availability) {
+        TripAvailability availability,
+        String unavailableReason) {
 }

@@ -359,6 +359,27 @@ class ItineraryServiceTest {
         }
 
         @Test
+        void anAvailableTripHasNoReason() {
+            draft(2, trip("Morning canal", TOMORROW_NINE));
+
+            assertThat(service.getDraft().trips()).singleElement().satisfies(trip -> {
+                assertThat(trip.availability()).isEqualTo(TripAvailability.AVAILABLE);
+                assertThat(trip.unavailableReason()).isNull();
+            });
+        }
+
+        /** BR12 is checked again when booking: the trip was bookable when added, but is closed by now. */
+        @Test
+        void bookingIsRefusedWhenATripClosedSinceItWasAdded() {
+            Trip soon = trip("Morning canal", NOW.plus(Duration.ofMinutes(29)));
+            Itinerary draft = draft(2, soon);
+
+            assertRefused(() -> service.book(), "30 minutes");
+            verify(bookings, never()).save(any());
+            assertThat(draft.getStatus()).isEqualTo(ItineraryState.DRAFT);
+        }
+
+        @Test
         void bookingIsRefusedUntilTheTripIsSubstitutedOrRemoved() {
             Trip canal = trip("Morning canal", TOMORROW_NINE);
             Itinerary draft = draft(2, canal);
@@ -371,8 +392,10 @@ class ItineraryServiceTest {
         private void assertAvailability(TripAvailability availability) {
             ItineraryResponse itinerary = service.getDraft();
 
-            assertThat(itinerary.trips()).singleElement()
-                    .extracting(ItineraryTripResponse::availability).isEqualTo(availability);
+            assertThat(itinerary.trips()).singleElement().satisfies(trip -> {
+                assertThat(trip.availability()).isEqualTo(availability);
+                assertThat(trip.unavailableReason()).isEqualTo(availability.reason()).isNotBlank();
+            });
             assertThat(itinerary.bookable()).isFalse();
         }
     }

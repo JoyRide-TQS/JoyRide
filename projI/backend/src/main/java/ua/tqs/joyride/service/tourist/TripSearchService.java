@@ -141,7 +141,7 @@ public class TripSearchService {
     }
 
     /** Seats not held by bookings; never negative. */
-    private static int seatsLeft(Trip trip, long seatsHeld) {
+    public static int seatsLeft(Trip trip, long seatsHeld) {
         return (int) Math.max(0, trip.getCapacity() - seatsHeld);
     }
 

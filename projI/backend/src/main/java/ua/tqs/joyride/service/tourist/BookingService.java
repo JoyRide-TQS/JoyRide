@@ -143,7 +143,7 @@ public class BookingService {
 
     /** Seats of the trip not held by bookings (BR11, BR15); never negative. */
     public int seatsLeft(Trip trip, Instant now) {
-        return Math.max(0, trip.getCapacity() - bookings.seatsHeldOnTrip(trip.getId(), unpaidSince(now)));
+        return TripSearchService.seatsLeft(trip, bookings.seatsHeldOnTrip(trip.getId(), unpaidSince(now)));
     }
 
     /** BR12: whether the trip can still be booked: scheduled, not started and leaving 30 minutes from now or later. */

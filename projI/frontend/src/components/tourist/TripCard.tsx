@@ -4,15 +4,20 @@ import { formatDay, formatDuration, formatPrice, formatTime, seatsLabel, vehicle
 import { ClockIcon, SeatIcon, VehicleTypeIcon } from './icons'
 import { TripImage } from './TripImage'
 
+/** The title's link (or button) covers the whole card (::after), so the card is clickable but read as one control. */
+const WHOLE_CARD =
+  'after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-brand-navy'
+
 /** From this many seats left (or fewer), the card warns that the trip is almost full. */
 const FEW_SEATS = 3
 
 /**
  * A trip of the search results (AC1): departure point, title, start, duration, vehicle, company, seats left and
  * price. Clicking it opens the trip's page to book it (SCRUM-59). A full trip is still shown, dimmed and marked as
- * full, but cannot be selected (AC3).
+ * full, but cannot be selected (AC3). While the tourist picks a trip for their itinerary (SCRUM-60), clicking it calls
+ * `onPick` instead.
  */
-export function TripCard({ trip }: { trip: TripSearchResult }) {
+export function TripCard({ trip, onPick }: { trip: TripSearchResult; onPick?: () => void }) {
   const fewSeats = !trip.full && trip.seatsLeft <= FEW_SEATS
 
   return (
@@ -36,14 +41,17 @@ export function TripCard({ trip }: { trip: TripSearchResult }) {
       <div className="flex flex-1 flex-col p-5">
         <p className="text-xs font-semibold tracking-widest text-gray-500 uppercase">{trip.departurePoint}</p>
         <h3 className="mt-1 text-lg leading-snug font-semibold text-brand-navy">
-          {trip.full ? (
-            trip.title
-          ) : (
-            // The link covers the whole card (::after), so the card is clickable but read as one link
+          {trip.full && trip.title}
+          {!trip.full && onPick && (
+            <button type="button" onClick={onPick} className={`text-left ${WHOLE_CARD}`}>
+              {trip.title}
+            </button>
+          )}
+          {!trip.full && !onPick && (
             <Link
               to="/tourist/trips/$tripId"
               params={{ tripId: trip.id }}
-              className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-brand-navy"
+              className={WHOLE_CARD}
             >
               {trip.title}
             </Link>

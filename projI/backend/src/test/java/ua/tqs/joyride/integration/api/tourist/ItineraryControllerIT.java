@@ -140,6 +140,7 @@ class ItineraryControllerIT {
             .andExpect(jsonPath("$.trips[0].vehicleType").value("MOLICEIRO"))
             .andExpect(jsonPath("$.trips[0].seatsLeft").value(10))
             .andExpect(jsonPath("$.trips[0].availability").value("AVAILABLE"))
+            .andExpect(jsonPath("$.trips[0].unavailableReason").doesNotExist())
             .andExpect(jsonPath("$.trips[1].title").value("Old town tuktuk"))
             .andExpect(jsonPath("$.totalPrice").value(60.00))
             .andExpect(jsonPath("$.bookable").value(true));

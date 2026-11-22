@@ -31,6 +31,21 @@ export function getTripFilterOptions(signal?: AbortSignal): Promise<TripFilterOp
   return api.get<TripFilterOptions>('/api/v1/trips/filter-options', signal)
 }
 
+/**
+ * The search page's URL: the filters, and whether the tourist is picking a trip for their itinerary (SCRUM-60):
+ * `adding` one, or one to put in place of the trip `replace` (AC10). These are not filters: never sent to the API.
+ */
+export interface TripSearchPageParams extends TripSearchFilters {
+  adding?: boolean
+  replace?: string
+}
+
+/** Reads the search page's URL: the filters (see parseTripSearch) and the itinerary picking mode, if any. */
+export function parseTripSearchPage(search: Record<string, unknown>): TripSearchPageParams {
+  const adding = search.adding === true || search.adding === 'true' ? true : undefined
+  return { ...parseTripSearch(search), adding, replace: text(search.replace) }
+}
+
 function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined
 }

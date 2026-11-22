@@ -8,12 +8,15 @@ const VEHICLE_LABELS: Record<string, string> = {
   TUKTUK: 'Tuk-tuk',
 }
 
+/** A code of the API as text: "TOURIST_TRAIN" becomes "Tourist train", "CANCELLED" becomes "Cancelled". */
+export function codeLabel(code: string): string {
+  const words = code.toLowerCase().replaceAll('_', ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 /** "Tuk-tuk", "Tourist train", "Moliceiro"; a type the web UI does not know yet, e.g. E_BIKE, becomes "E bike". */
 export function vehicleLabel(type: VehicleType): string {
-  const label = VEHICLE_LABELS[type]
-  if (label) return label
-  const words = type.toLowerCase().replaceAll('_', ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
+  return VEHICLE_LABELS[type] ?? codeLabel(type)
 }
 
 const dayFormat = new Intl.DateTimeFormat('en-GB', {

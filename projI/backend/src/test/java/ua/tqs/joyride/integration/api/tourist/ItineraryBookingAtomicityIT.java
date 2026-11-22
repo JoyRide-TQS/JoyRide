@@ -92,7 +92,8 @@ class ItineraryBookingAtomicityIT {
         mvc.perform(as(me, get(ItineraryControllerIT.DRAFT)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("DRAFT"))
-            .andExpect(jsonPath("$.trips[2].availability").value("FULL"));
+            .andExpect(jsonPath("$.trips[2].availability").value("FULL"))
+            .andExpect(jsonPath("$.trips[2].unavailableReason").value("Not enough seats left for your group."));
     }
 
     private void perform(Jwt user, MockHttpServletRequestBuilder request, String body, int expectedStatus)

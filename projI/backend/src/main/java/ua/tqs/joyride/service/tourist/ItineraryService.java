@@ -87,11 +87,12 @@ public class ItineraryService {
     /** AC7, AC9: the new group must fit every trip that can still be booked. */
     public ItineraryResponse changeSeats(int seats) {
         Itinerary draft = draft();
+        UUID touristId = touristId();
         Instant now = clock.instant();
         for (Trip trip : draft.getTrips()) {
             if (BookingService.isBookable(trip, now)) {
                 try {
-                    bookingService.ensureSeatsAvailable(trip, touristId(), seats, now);
+                    bookingService.ensureSeatsAvailable(trip, touristId, seats, now);
                 } catch (BusinessRuleException e) {
                     throw new BusinessRuleException(named(trip, e));
                 }
@@ -237,8 +238,9 @@ public class ItineraryService {
 
     private ItineraryTripResponse toResponse(Trip trip, Itinerary itinerary, Instant now) {
         int seatsLeft = bookingService.seatsLeft(trip, now);
+        TripAvailability availability = availability(trip, itinerary, seatsLeft, now);
         return new ItineraryTripResponse(trip.getId(), trip.getTitle(), trip.getCompany().getName(),
                 trip.getVehicle().getType().getType(), trip.getHub().getName(), trip.getScheduledStart(),
-                trip.getScheduledEnd(), trip.getPrice(), seatsLeft, availability(trip, itinerary, seatsLeft, now));
+                trip.getScheduledEnd(), trip.getPrice(), seatsLeft, availability, availability.reason());
     }
 }

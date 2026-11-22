@@ -6,6 +6,7 @@ import { BackToTrips } from '../../components/tourist/booking/BackToTrips'
 import { BookingConfirmation } from '../../components/tourist/booking/BookingConfirmation'
 import { BookingPanel } from '../../components/tourist/booking/BookingPanel'
 import { MobileBookingBar } from '../../components/tourist/booking/MobileBookingBar'
+import { AddToItinerary } from '../../components/tourist/itinerary/AddToItinerary'
 import { LoadingTrip, TripError } from '../../components/tourist/booking/TripPageStates'
 import { Toast } from '../../components/tourist/Toast'
 import { TripImage } from '../../components/tourist/TripImage'
@@ -21,7 +22,8 @@ const route = getRouteApi('/tourist/trips/$tripId')
  * A trip's own page (SCRUM-59), opened from the search: the trip's image and details on the left, and on the right the
  * panel to book seats on it, with the total following the number of seats. The trip's date is fixed (a trip is one
  * departure); "Other dates" searches the same departure point and vehicle type. Booking creates an unpaid booking that
- * holds the seats for 15 minutes (BR15); paying it, and changing it, belong to other stories.
+ * holds the seats for 15 minutes (BR15); paying it, and changing it, belong to other stories. Below the panel, the
+ * trip can be added to the tourist's itinerary (SCRUM-60).
  */
 export function TripBookingPage() {
   const { tripId } = route.useParams()
@@ -91,6 +93,7 @@ function TripView({ trip }: { trip: TripDetails }) {
               onBook={book}
             />
           )}
+          {trip.bookable && !booking.data && <AddToItinerary trip={trip} seats={chosenSeats} />}
         </aside>
       </div>
 
