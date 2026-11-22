@@ -60,21 +60,8 @@ public class BookingService {
         UUID touristId = touristId();
         Instant now = clock.instant();
         Trip trip = lockTrip(request.tripId());
-        ensureBookable(trip, now);
-        if (bookings.existsUnpaid(trip.getId(), touristId, unpaidSince(now))) {
-            throw new BusinessRuleException(
-                    "You already have an unpaid booking on this trip; add seats to it instead of booking again.");
-        }
-        ensureSeatsAvailable(trip, touristId, request.seats(), now);
-
-        Booking booking = new Booking();
-        booking.setTrip(trip);
-        booking.setTourist(tourists.getReferenceById(touristId));
-        booking.setSeats(request.seats());
-        booking.setPrice(priceOf(trip, request.seats()));
-        booking.setStatus(status(BookingState.PENDING_PAYMENT));
-        booking.setCreatedAt(now);
-        return toResponse(bookings.save(booking));
+        ensureCanBook(trip, touristId, request.seats(), now);
+        return toResponse(bookings.save(newBooking(trip, touristId, request.seats(), now)));
     }
 
     /** Adds seats to the tourist's unpaid booking: {@code seats} is the new total. The time to pay does not restart. */
@@ -118,7 +105,46 @@ public class BookingService {
         return bookings.expireUnpaidMadeBefore(unpaidSince(clock.instant()));
     }
 
-    // ----- Rules -----
+    // ----- Rules, also applied to each trip of an itinerary (ItineraryService) -----
+
+    /**
+     * The trip, locked until the end of the transaction, so seats are counted by one booking at a time (BR11).
+     * Not found when it does not exist.
+     */
+    public Trip lockTrip(UUID tripId) {
+        return trips.findByIdForUpdate(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Trip " + tripId + " not found."));
+    }
+
+    /**
+     * Whether the tourist can book these seats on the (locked) trip: BR12, one unpaid booking per trip, BR33 and
+     * BR11; the reason is in the exception otherwise.
+     */
+    public void ensureCanBook(Trip trip, UUID touristId, int seats, Instant now) {
+        ensureBookable(trip, now);
+        if (bookings.existsUnpaid(trip.getId(), touristId, unpaidSince(now))) {
+            throw new BusinessRuleException(
+                    "You already have an unpaid booking on this trip; add seats to it instead of booking again.");
+        }
+        ensureSeatsAvailable(trip, touristId, seats, now);
+    }
+
+    /** A new unpaid booking of these seats, not saved yet; its 15 minutes to pay start now (BR15). */
+    public Booking newBooking(Trip trip, UUID touristId, int seats, Instant now) {
+        Booking booking = new Booking();
+        booking.setTrip(trip);
+        booking.setTourist(tourists.getReferenceById(touristId));
+        booking.setSeats(seats);
+        booking.setPrice(priceOf(trip, seats));
+        booking.setStatus(status(BookingState.PENDING_PAYMENT));
+        booking.setCreatedAt(now);
+        return booking;
+    }
+
+    /** Seats of the trip not held by bookings (BR11, BR15); never negative. */
+    public int seatsLeft(Trip trip, Instant now) {
+        return Math.max(0, trip.getCapacity() - bookings.seatsHeldOnTrip(trip.getId(), unpaidSince(now)));
+    }
 
     /** BR12: whether the trip can still be booked: scheduled, not started and leaving 30 minutes from now or later. */
     public static boolean isBookable(Trip trip, Instant now) {
@@ -126,7 +152,7 @@ public class BookingService {
     }
 
     /** BR12, with the reason when the trip cannot be booked. */
-    private static void ensureBookable(Trip trip, Instant now) {
+    public static void ensureBookable(Trip trip, Instant now) {
         if (!isRunAsScheduled(trip)) {
             throw new BusinessRuleException("This trip can no longer be booked.");
         }
@@ -135,7 +161,8 @@ public class BookingService {
         }
     }
 
-    private static boolean isRunAsScheduled(Trip trip) {
+    /** Scheduled and not started: not cancelled, in progress or completed. */
+    public static boolean isRunAsScheduled(Trip trip) {
         return trip.getStatus().getStatus() == TripState.SCHEDULED && trip.getActualStart() == null;
     }
 
@@ -144,7 +171,7 @@ public class BookingService {
     }
 
     /** BR33 (seats per person) and BR11 (seats left) for {@code added} more seats of this tourist. */
-    private void ensureSeatsAvailable(Trip trip, UUID touristId, int added, Instant now) {
+    public void ensureSeatsAvailable(Trip trip, UUID touristId, int added, Instant now) {
         VehicleCategory vehicleType = trip.getVehicle().getType().getType();
         int limit = vehicleType.maxSeatsPerPerson();
         int mine = bookings.seatsHeldOnTripByTourist(trip.getId(), touristId, unpaidSince(now));
@@ -153,7 +180,7 @@ public class BookingService {
                     limit, vehicleType));
         }
 
-        int left = Math.max(0, trip.getCapacity() - bookings.seatsHeldOnTrip(trip.getId(), unpaidSince(now)));
+        int left = seatsLeft(trip, now);
         if (left == 0) {
             throw new BusinessRuleException("No seats left on this trip.");
         }
@@ -167,11 +194,6 @@ public class BookingService {
 
     private UUID touristId() {
         return currentUser.currentUser().userId();
-    }
-
-    private Trip lockTrip(UUID tripId) {
-        return trips.findByIdForUpdate(tripId)
-                .orElseThrow(() -> new ResourceNotFoundException("Trip " + tripId + " not found."));
     }
 
     private Booking findOwnBooking(UUID bookingId, UUID touristId) {
