@@ -21,14 +21,46 @@ export type HubInput = Omit<Hub, 'id'>
 /** The states of the vehicle lifecycle (backend: VehicleState). */
 export type VehicleState = 'AVAILABLE' | 'RESERVED' | 'IN_USE' | 'UNDER_MAINTENANCE' | 'INACTIVE' | 'RETIRED'
 
+/** What powers a vehicle (backend: EnergyType). */
+export type EnergyType = 'ELECTRIC' | 'DIESEL' | 'PETROL' | 'HYBRID'
+
+/** The driving licence a vehicle requires: the Portuguese licence classes, plus a boat licence (backend: LicenceCategory). */
+export type LicenceCategory = 'AM' | 'A1' | 'A2' | 'A' | 'B' | 'C' | 'D' | 'BOAT'
+
 /** A vehicle of the operator's fleet, as returned by GET /api/v1/vehicles (backend: VehicleResponse). */
 export interface Vehicle {
   id: string
   code: string
   type: VehicleType | null
+  /** Null only for vehicles stored before SCRUM-52 */
+  energyType: EnergyType | null
+  /** Null only for vehicles stored before SCRUM-52 */
+  licenceCategory: LicenceCategory | null
+  seatCapacity: number | null
+  description: string | null
   hubId: string | null
   state: VehicleState
   /** Battery or tank level in percent, from the telemetry; null until the vehicle reports one */
   energyLevel: number | null
   repairable: boolean
+}
+
+/**
+ * The new values of a vehicle to edit (backend: VehicleUpdateRequest). The code, the state and the telemetry are not
+ * editable.
+ */
+export interface VehicleUpdateInput {
+  type: VehicleType
+  energyType: EnergyType
+  licenceCategory: LicenceCategory
+  /** At least 1, and at least the capacity of every scheduled trip of the vehicle */
+  seatCapacity: number
+  hubId: string
+  description: string | null
+}
+
+/** A vehicle to register (backend: VehicleRequest). The company is the operator's own; the vehicle starts INACTIVE. */
+export interface VehicleInput extends VehicleUpdateInput {
+  /** Unique on the platform, ignoring case */
+  code: string
 }
