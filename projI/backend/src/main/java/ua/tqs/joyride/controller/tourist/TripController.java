@@ -18,6 +18,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Size;
 
 import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse;
 import ua.tqs.joyride.dto.tourist.TripSearchFilters;
@@ -37,6 +38,9 @@ import ua.tqs.joyride.service.tourist.TripSearchService;
         content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
 public class TripController {
 
+    /** A departure point is a hub name, at most as long as the database column (hub.name, VARCHAR(255)). */
+    private static final int MAX_DEPARTURE_POINT_LENGTH = 255;
+
     private final TripSearchService tripSearchService;
 
     public TripController(TripSearchService tripSearchService) {
@@ -50,7 +54,7 @@ public class TripController {
                     + "started trips, and trips less than 30 minutes from departure, are not offered (BR12). Full "
                     + "trips are listed with full = true. No match is an empty list, not an error.")
     @ApiResponse(responseCode = "200", description = "The matching trips (possibly none)")
-    @ApiResponse(responseCode = "400", description = "A malformed filter; the detail names it",
+    @ApiResponse(responseCode = "400", description = "A malformed or too long filter; the detail names it",
             content = @Content(mediaType = "application/problem+json",
                     schema = @Schema(implementation = ProblemDetail.class)))
     public List<TripSearchResponse> searchTrips(
@@ -61,7 +65,7 @@ public class TripController {
             @Parameter(description = "Type of the trip's vehicle")
             @RequestParam(required = false) VehicleCategory vehicleType,
             @Parameter(description = "Name of the hub the trip leaves from, ignoring case", example = "Hub Centro")
-            @RequestParam(required = false) String departurePoint) {
+            @RequestParam(required = false) @Size(max = MAX_DEPARTURE_POINT_LENGTH) String departurePoint) {
         return tripSearchService.search(new TripSearchFilters(date, companyId, vehicleType, departurePoint));
     }
 

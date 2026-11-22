@@ -1,0 +1,41 @@
+# nginx configuration for the production image (see Dockerfile). It is a template: when the container starts, nginx
+# replaces ${JOYRIDE_API_URL} and ${JOYRIDE_KEYCLOAK_URL} (environment variables, defaults in the Dockerfile) and
+# writes the result to /etc/nginx/conf.d/default.conf. nginx's own variables ($uri, ...) have no braces and stay.
+
+# Cache rules per path, sent by the server-level add_header below (an empty value sends no header). They are not in
+# the location blocks: an add_header there would replace every server-level one, including the security headers.
+map $uri $joyride_cache_control {
+    default        "";
+    # index.html must never be cached, so a new deploy is picked up at once
+    /index.html    "no-cache";
+    # Built assets have a content hash in their name, so they can be cached for a year
+    ~^/assets/     "public, max-age=31536000, immutable";
+}
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Content Security Policy: the browser runs only the app's own scripts (no inline scripts, no eval), so even if
+    # some text were ever rendered as HTML by mistake, an injected script would not run (defence against XSS).
+    # - styles and fonts: the app's own, plus Google Fonts (Poppins, see index.html)
+    # - connect-src: the JoyRide API and Keycloak (tokens), which can be on other origins
+    # - frame-src: Keycloak only (keycloak-js may use an iframe to check the session)
+    # - frame-ancestors 'none': no other site can show the app in a frame (clickjacking)
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' ${JOYRIDE_API_URL} ${JOYRIDE_KEYCLOAK_URL}; frame-src ${JOYRIDE_KEYCLOAK_URL}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    # The browser must not guess a file's type (e.g. run a text file as a script)
+    add_header X-Content-Type-Options "nosniff" always;
+    # Other sites only see the origin of the page a link came from, never its path or query (the search filters)
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Cache-Control $joyride_cache_control;
+
+    # Single-page app: unknown paths (e.g. /bookings/42) return index.html and TanStack Router handles them
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+}

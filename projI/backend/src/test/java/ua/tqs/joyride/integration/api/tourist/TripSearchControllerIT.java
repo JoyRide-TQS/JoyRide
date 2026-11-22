@@ -235,6 +235,22 @@ class TripSearchControllerIT {
             .andExpect(jsonPath("$.detail", allOf(containsString(filter), containsString(value))));
     }
 
+    /** A departure point is a hub name, at most 255 characters (the database column): a longer one is refused. */
+    @Test
+    void refusesADeparturePointLongerThanAHubName() throws Exception {
+        mvc.perform(asTourist(get(TRIPS).param("departurePoint", "x".repeat(256))))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
+            .andExpect(jsonPath("$.detail", allOf(containsString("departurePoint"), containsString("255"))));
+    }
+
+    @Test
+    void acceptsADeparturePointAsLongAsAHubName() throws Exception {
+        mvc.perform(asTourist(get(TRIPS).param("departurePoint", "x".repeat(255))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(0)));
+    }
+
     // ----- Who can search -----
 
     @Test

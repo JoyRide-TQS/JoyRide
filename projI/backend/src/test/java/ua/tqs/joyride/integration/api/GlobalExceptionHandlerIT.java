@@ -23,11 +23,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import ua.tqs.joyride.config.SecurityConfig;
 import ua.tqs.joyride.exception.AuthenticationRequiredException;
@@ -142,6 +144,22 @@ class GlobalExceptionHandlerIT {
             .andExpect(status().isOk());
     }
 
+    /** A constraint on a query parameter (e.g. a maximum length) is a 400 that names the parameter. */
+    @Test
+    void invalidQueryParameterNamesTheParameter() throws Exception {
+        mvc.perform(get(BASE + "/validated-param").param("name", "abcd"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Invalid request"))
+            .andExpect(jsonPath("$.detail").value("name: size must be between 0 and 3"))
+            .andExpect(jsonPath("$.errors.name").value("size must be between 0 and 3"));
+    }
+
+    @Test
+    void validQueryParameterIsAccepted() throws Exception {
+        mvc.perform(get(BASE + "/validated-param").param("name", "abc")).andExpect(status().isOk());
+    }
+
     @Test
     void malformedJsonIsABadRequest() throws Exception {
         mvc.perform(post(BASE + "/validated").with(csrf())
@@ -209,6 +227,11 @@ class GlobalExceptionHandlerIT {
         @PostMapping("/validated")
         void validated(@Valid @RequestBody TestRequest request) {
             // only the validation of the body is under test
+        }
+
+        @GetMapping("/validated-param")
+        void validatedParam(@RequestParam @Size(max = 3) String name) {
+            // only the validation of the parameter is under test
         }
     }
 }

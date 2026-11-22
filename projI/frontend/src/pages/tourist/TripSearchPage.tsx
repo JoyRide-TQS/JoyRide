@@ -145,9 +145,6 @@ function NoTripsFound({ onClear }: { onClear: () => void }) {
         <span className="h-8 w-2 -skew-x-[20deg] bg-brand-navy" />
       </span>
       <p className="mt-4 text-lg font-semibold text-brand-navy">No trips found</p>
-      <p className="mt-1 max-w-sm text-sm text-gray-600">
-        Try another day, vehicle or company, or clear the filters to see every upcoming trip.
-      </p>
       <button
         type="button"
         onClick={onClear}
