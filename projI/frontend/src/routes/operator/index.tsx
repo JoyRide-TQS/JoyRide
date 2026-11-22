@@ -1,6 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { OperatorHomePage } from '../../pages/operator/OperatorHomePage'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
+/** The operator's area opens on its first page, the hubs. */
 export const Route = createFileRoute('/operator/')({
-  component: OperatorHomePage,
+  beforeLoad: () => {
+    throw redirect({ to: '/operator/hubs', replace: true })
+  },
 })

@@ -35,21 +35,22 @@ ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, address = EXCLUDED.address,
 -- ---------------------------------------------------------------------------
 -- Vehicles (status and type come from the lookup tables, whose ids differ between databases)
 -- ---------------------------------------------------------------------------
-INSERT INTO vehicle (id, code, energy_type, seat_capacity, description, hub_id, type_id, status_id, company_id)
-SELECT v.id::uuid, v.code, v.energy, v.seats, v.description, v.hub::uuid, t.id, s.id, v.company::uuid
+INSERT INTO vehicle (id, code, energy_type, licence_category, seat_capacity, description, hub_id, type_id, status_id,
+    company_id)
+SELECT v.id::uuid, v.code, v.energy, v.licence, v.seats, v.description, v.hub::uuid, t.id, s.id, v.company::uuid
 FROM (VALUES
-    ('d0000000-0000-4000-8000-00000000b001', 'RT-MOL-01', 'ELECTRIC', 20, 'Moliceiro "Ria"',     'd0000000-0000-4000-8000-00000000a001', 'MOLICEIRO',     'd0000000-0000-4000-8000-00000000c001'),
-    ('d0000000-0000-4000-8000-00000000b002', 'RT-MOL-02', 'ELECTRIC', 16, 'Moliceiro "Salinas"', 'd0000000-0000-4000-8000-00000000a001', 'MOLICEIRO',     'd0000000-0000-4000-8000-00000000c001'),
-    ('d0000000-0000-4000-8000-00000000b003', 'RT-TUK-01', 'ELECTRIC', 4,  'Yellow tuk-tuk',      'd0000000-0000-4000-8000-00000000a002', 'TUKTUK',        'd0000000-0000-4000-8000-00000000c001'),
-    ('d0000000-0000-4000-8000-00000000b004', 'CN-TUK-01', 'ELECTRIC', 6,  'Striped tuk-tuk',     'd0000000-0000-4000-8000-00000000a003', 'TUKTUK',        'd0000000-0000-4000-8000-00000000c002'),
-    ('d0000000-0000-4000-8000-00000000b005', 'CN-TRN-01', 'DIESEL',   30, 'City train',          'd0000000-0000-4000-8000-00000000a004', 'TOURIST_TRAIN', 'd0000000-0000-4000-8000-00000000c002'),
-    ('d0000000-0000-4000-8000-00000000b006', 'DK-KRT-01', 'PETROL',   2,  'Two-seat kart',       'd0000000-0000-4000-8000-00000000a005', 'KART',          'd0000000-0000-4000-8000-00000000c003'),
-    ('d0000000-0000-4000-8000-00000000b007', 'DK-KRT-02', 'ELECTRIC', 1,  'Single-seat kart',    'd0000000-0000-4000-8000-00000000a005', 'KART',          'd0000000-0000-4000-8000-00000000c003')
-) AS v(id, code, energy, seats, description, hub, type, company)
+    ('d0000000-0000-4000-8000-00000000b001', 'RT-MOL-01', 'ELECTRIC', 'BOAT', 20, 'Moliceiro "Ria"',     'd0000000-0000-4000-8000-00000000a001', 'MOLICEIRO',     'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-00000000b002', 'RT-MOL-02', 'ELECTRIC', 'BOAT', 16, 'Moliceiro "Salinas"', 'd0000000-0000-4000-8000-00000000a001', 'MOLICEIRO',     'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-00000000b003', 'RT-TUK-01', 'ELECTRIC', 'B',    4,  'Yellow tuk-tuk',      'd0000000-0000-4000-8000-00000000a002', 'TUKTUK',        'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-00000000b004', 'CN-TUK-01', 'ELECTRIC', 'B',    6,  'Striped tuk-tuk',     'd0000000-0000-4000-8000-00000000a003', 'TUKTUK',        'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-00000000b005', 'CN-TRN-01', 'DIESEL',   'D',    30, 'City train',          'd0000000-0000-4000-8000-00000000a004', 'TOURIST_TRAIN', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-00000000b006', 'DK-KRT-01', 'PETROL',   'B',    2,  'Two-seat kart',       'd0000000-0000-4000-8000-00000000a005', 'KART',          'd0000000-0000-4000-8000-00000000c003'),
+    ('d0000000-0000-4000-8000-00000000b007', 'DK-KRT-02', 'ELECTRIC', 'B',    1,  'Single-seat kart',    'd0000000-0000-4000-8000-00000000a005', 'KART',          'd0000000-0000-4000-8000-00000000c003')
+) AS v(id, code, energy, licence, seats, description, hub, type, company)
 JOIN type t ON t.type = v.type
 JOIN vehicle_status s ON s.status = 'AVAILABLE'
-ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, seat_capacity = EXCLUDED.seat_capacity,
-    description = EXCLUDED.description, hub_id = EXCLUDED.hub_id, type_id = EXCLUDED.type_id;
+ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, energy_type = EXCLUDED.energy_type,
+    licence_category = EXCLUDED.licence_category, seat_capacity = EXCLUDED.seat_capacity, description = EXCLUDED.description, hub_id = EXCLUDED.hub_id, type_id = EXCLUDED.type_id;
 
 -- ---------------------------------------------------------------------------
 -- Trips, over the next two weeks. Besides the normal ones: one cancelled and one leaving in 20 minutes (both not

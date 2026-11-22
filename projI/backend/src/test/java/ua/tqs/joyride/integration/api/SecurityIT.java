@@ -192,13 +192,18 @@ class SecurityIT {
             .andExpect(status().isOk());
     }
 
-    /** A change without a bearer token (e.g. a forged form relying on cookies) is refused. */
+    /**
+     * A change without a bearer token (e.g. a forged form relying on cookies) is refused by the CSRF check, and
+     * answered like any other request without a token: nobody is logged in (SCRUM-52, AC12).
+     */
     @Test
     void changeWithoutBearerTokenIsRefused() throws Exception {
         mvc.perform(post("/api/v1/test-admin-area"))
-            .andExpect(status().isForbidden())
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")))
             .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-            .andExpect(jsonPath("$.title").value("Access denied"));
+            .andExpect(jsonPath("$.title").value("Not authenticated"))
+            .andExpect(jsonPath("$.detail").value("Log in to do this."));
     }
 
     @Test
