@@ -3,13 +3,12 @@ package ua.tqs.joyride.entity.tourist;
 import java.math.BigDecimal;
 import java.time.Instant;
 
-import org.hibernate.annotations.CreationTimestamp;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 import ua.tqs.joyride.entity.BaseEntity;
@@ -38,7 +37,10 @@ public class Booking extends BaseEntity {
 
     private String code;
 
-    @CreationTimestamp
+    /**
+     * When the booking was made; the 15 minutes to pay it start here (BR15). Set by the service from the platform
+     * clock, so the rule can be tested at its exact boundary.
+     */
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -95,6 +97,18 @@ public class Booking extends BaseEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    /** Bookings saved without a creation time (e.g. test data) get the current time, as the column requires one. */
+    @PrePersist
+    void defaultCreatedAt() {
+        if (createdAt == null) {
+            createdAt = Instant.now();
+        }
     }
 
     public Instant getCheckedInAt() {

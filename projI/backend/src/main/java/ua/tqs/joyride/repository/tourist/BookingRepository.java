@@ -1,12 +1,61 @@
 package ua.tqs.joyride.repository.tourist;
 
+import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import ua.tqs.joyride.entity.tourist.Booking;
 
+/**
+ * Bookings. A booking holds its seats while it is paid ({@code CONFIRMED}) or unpaid ({@code PENDING_PAYMENT}) and
+ * made at or after {@code unpaidSince}, i.e. still within its 15 minutes to pay (BR15), even before the scheduled job
+ * marks it {@code EXPIRED}.
+ */
 @Repository
 public interface BookingRepository extends JpaRepository<Booking, UUID> {
+
+    String HOLDS_SEATS = """
+            (b.status.status = ua.tqs.joyride.entity.tourist.BookingState.CONFIRMED
+                or (b.status.status = ua.tqs.joyride.entity.tourist.BookingState.PENDING_PAYMENT
+                    and b.createdAt >= :unpaidSince))
+            """;
+
+    /** Seats held on the trip by every tourist (BR11). */
+    @Query("select cast(coalesce(sum(b.seats), 0) as Integer) from Booking b where b.trip.id = :tripId and "
+            + HOLDS_SEATS)
+    int seatsHeldOnTrip(@Param("tripId") UUID tripId, @Param("unpaidSince") Instant unpaidSince);
+
+    /** Seats held on the trip by this tourist (BR33). */
+    @Query("select cast(coalesce(sum(b.seats), 0) as Integer) from Booking b where b.trip.id = :tripId "
+            + "and b.tourist.userId = :touristId and " + HOLDS_SEATS)
+    int seatsHeldOnTripByTourist(@Param("tripId") UUID tripId, @Param("touristId") UUID touristId,
+            @Param("unpaidSince") Instant unpaidSince);
+
+    /** Whether the tourist has an unpaid booking on the trip that is still within its time to pay. */
+    @Query("""
+            select count(b) > 0 from Booking b
+            where b.trip.id = :tripId and b.tourist.userId = :touristId
+                and b.status.status = ua.tqs.joyride.entity.tourist.BookingState.PENDING_PAYMENT
+                and b.createdAt >= :unpaidSince
+            """)
+    boolean existsUnpaid(@Param("tripId") UUID tripId, @Param("touristId") UUID touristId,
+            @Param("unpaidSince") Instant unpaidSince);
+
+    /** The tourist's own booking; another tourist's booking is not found, so its existence is not revealed. */
+    Optional<Booking> findByIdAndTouristUserId(UUID id, UUID touristUserId);
+
+    /** BR15: marks EXPIRED every unpaid booking made before this instant. Returns how many expired. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(nativeQuery = true, value = """
+            update booking set status_id = (select id from booking_status where status = 'EXPIRED')
+            where status_id = (select id from booking_status where status = 'PENDING_PAYMENT')
+                and created_at < :madeBefore
+            """)
+    int expireUnpaidMadeBefore(@Param("madeBefore") Instant madeBefore);
 }
