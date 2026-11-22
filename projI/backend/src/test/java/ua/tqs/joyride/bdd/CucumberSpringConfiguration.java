@@ -1,5 +1,6 @@
 package ua.tqs.joyride.bdd;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -8,6 +9,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -18,6 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 import io.cucumber.spring.CucumberContextConfiguration;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
+import ua.tqs.joyride.config.ClockConfig;
+import ua.tqs.joyride.support.MutableClock;
 
 /**
  * Spring context shared by all scenarios: the real application on a random port (for REST Assured; MockMvc
@@ -30,6 +34,9 @@ import ua.tqs.joyride.TestcontainersConfiguration;
 @Import({TestcontainersConfiguration.class, CucumberSpringConfiguration.KeycloakStub.class,
     CucumberSpringConfiguration.AdminArea.class})
 public class CucumberSpringConfiguration {
+
+    /** "Now" in every scenario, unless the scenario says otherwise; tests never depend on the real date. */
+    public static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
 
     /** Access tokens "issued by Keycloak" during the scenarios, by token value. */
     public static class IssuedTokens {
@@ -61,6 +68,13 @@ public class CucumberSpringConfiguration {
         @Bean
         JwtDecoder jwtDecoder(IssuedTokens issuedTokens) {
             return issuedTokens::decode;
+        }
+
+        /** The application's "now": fixed at {@link #NOW}; scenarios can move it ("Given it is ..."). */
+        @Bean
+        @Primary
+        MutableClock testClock() {
+            return new MutableClock(NOW, ClockConfig.PLATFORM_ZONE);
         }
     }
 

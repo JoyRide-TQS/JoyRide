@@ -1,6 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { TouristHomePage } from '../../pages/tourist/TouristHomePage'
+import { TripSearchPage } from '../../pages/tourist/TripSearchPage'
+import { parseTripSearch } from '../../services/trips'
 
+/** The tourist's home is the trip search (SCRUM-58); its filters live in the URL, so a search can be reloaded. */
 export const Route = createFileRoute('/tourist/')({
-  component: TouristHomePage,
+  validateSearch: parseTripSearch,
+  component: TripSearchPage,
 })

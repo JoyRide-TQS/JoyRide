@@ -22,7 +22,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
     │   ├── pom.xml
     │   └── src/
     │       ├── main/java/          # application code
-    │       ├── main/resources/     # application.properties; application.yml and Flyway migrations (planned)
+    │       ├── main/resources/     # application.properties, application-dev.properties; db/migration (Flyway), db/dev (development data)
     │       ├── e2e/java/           # end-to-end tests (*E2EIT.java, Playwright, `e2e` profile) (planned)
     │       └── test/
     │           ├── java/           # unit (*Test.java) and integration (*IT.java) tests; bdd/ holds the Cucumber runner (CucumberIT) and steps
@@ -58,7 +58,9 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Run `./mvnw spring-boot:run` inside `projI/backend/` to start the API; Swagger UI is at `http://localhost:8080/swagger-ui.html` *(planned: needs springdoc)*.
 - Integration tests use Testcontainers, so Docker must be running before you run them.
 - Pin container image versions (for example the PostgreSQL image used by Testcontainers); never use `latest`, so builds are reproducible.
-- Configuration goes in `application.yml` profiles (`dev`, `test`, `prod`) *(planned: today there is only `application.properties`)*; never hardcode URLs, ports or credentials. Pass environment-specific values, such as the SonarQube URL, as properties or environment variables.
+- Configuration goes in `application.properties`, with one file per Spring profile (today `application-dev.properties`); never hardcode URLs, ports or credentials. Pass environment-specific values, such as the SonarQube URL, as properties or environment variables.
+- The web UI's production image (`projI/frontend/Dockerfile`) serves it with nginx from `nginx.conf.template`, which sends a Content Security Policy (only the app's own scripts, no inline scripts or `eval`) and other security headers. Never add inline scripts, `eval` or `dangerouslySetInnerHTML`; render user data as text (`{value}`). The policy allows the API and Keycloak from `JOYRIDE_API_URL` and `JOYRIDE_KEYCLOAK_URL` (defaults in the Dockerfile); keep them equal to `VITE_API_URL` and `VITE_KEYCLOAK_URL`. `npm run dev` sends no policy.
+- Development data: the `dev` profile also runs `db/dev/R__dev_data.sql` (synthetic companies, hubs, vehicles, trips and bookings, with fixed ids). Enable it locally with `SPRING_PROFILES_ACTIVE=dev` in `projI/.env` (Docker Compose) or `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`; never in CI or production. It is re-applied on every start (its `${flyway:timestamp}` placeholder changes its checksum) and keeps trip times relative to today, so keep it idempotent (`ON CONFLICT (id) DO UPDATE`). Never put development data in `db/migration`, which runs everywhere. `DevDataIT` checks that it loads.
 - Services get the logged-in user (id and company) only through the `CurrentUserProvider` port (`security` package); never read JWT claims in services or controllers. `KeycloakCurrentUserProvider` implements it from the access token; tests that do not exercise the token chain can import `TestCurrentUserConfiguration`, which replaces it with `TestCurrentUserProvider` and accepts its fixed bearer token.
 - The platform reads telemetry only through the telemetry port/adapter. Never call the simulator directly from business logic; it must be replaceable by another simulator without changing the domain code.
 

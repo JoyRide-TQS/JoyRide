@@ -1,0 +1,309 @@
+package ua.tqs.joyride.unit.tourist;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import ua.tqs.joyride.config.ClockConfig;
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse;
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.CompanyOption;
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.DeparturePointOption;
+import ua.tqs.joyride.dto.tourist.TripSearchFilters;
+import ua.tqs.joyride.dto.tourist.TripSearchResponse;
+import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.Vehicle;
+import ua.tqs.joyride.entity.operator.VehicleCategory;
+import ua.tqs.joyride.entity.operator.VehicleType;
+import ua.tqs.joyride.repository.CompanyRow;
+import ua.tqs.joyride.repository.DeparturePointRow;
+import ua.tqs.joyride.repository.TripRepository;
+import ua.tqs.joyride.repository.TripSearchRow;
+import ua.tqs.joyride.repository.operator.CompanyRepository;
+import ua.tqs.joyride.repository.operator.HubRepository;
+import ua.tqs.joyride.service.tourist.TripSearchService;
+
+
+@ExtendWith(MockitoExtension.class)
+class TripSearchServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
+    private static final Instant CUTOFF = Instant.parse("2026-12-01T09:30:00Z");
+
+    @Mock
+    private TripRepository trips;
+
+    @Mock
+    private HubRepository hubs;
+
+    @Mock
+    private CompanyRepository companies;
+
+    private TripSearchService service;
+
+    @BeforeEach
+    void setUp() {
+        Clock clock = Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE);
+        service = new TripSearchService(trips, hubs, companies, clock);
+    }
+
+    @Nested
+    class WhichTripsItAsksFor {
+
+        @Test
+        void withoutFiltersAsksForEveryTripFromThirtyMinutesFromNow() {
+            service.search(TripSearchFilters.none());
+
+            verify(trips).searchAvailable(CUTOFF, null, null, null, null);
+        }
+
+        @Test
+        void theCutoffIsExactlyThirtyMinutesAfterNow() {
+            assertThat(TripSearchService.BOOKING_CUTOFF).hasMinutes(30);
+            assertThat(CUTOFF).isEqualTo(NOW.plus(30, ChronoUnit.MINUTES));
+        }
+
+        /** A day in Lisbon goes from midnight to the next midnight, Portuguese time, whatever its length in UTC. */
+        @ParameterizedTest(name = "{0} goes from {1} to {2}")
+        @CsvSource({
+            // winter (UTC+0)
+            "2026-12-05, 2026-12-05T00:00:00Z, 2026-12-06T00:00:00Z",
+            // summer (UTC+1)
+            "2027-07-10, 2027-07-09T23:00:00Z, 2027-07-10T23:00:00Z",
+            // clocks go forward: a 23-hour day
+            "2027-03-28, 2027-03-28T00:00:00Z, 2027-03-28T23:00:00Z",
+            // clocks go back: a 25-hour day
+            "2027-10-31, 2027-10-30T23:00:00Z, 2027-11-01T00:00:00Z"
+        })
+        void aDateFilterAsksForTheWholeDayInPortugueseTime(LocalDate date, Instant startOfDay, Instant endOfDay) {
+            service.search(new TripSearchFilters(date, null, null, null));
+
+            verify(trips).searchAvailable(startOfDay, endOfDay, null, null, null);
+        }
+
+        @Test
+        void todayStartsAtTheCutoffNotAtMidnight() {
+            service.search(new TripSearchFilters(LocalDate.of(2026, 12, 1), null, null, null));
+
+            verify(trips).searchAvailable(CUTOFF, Instant.parse("2026-12-02T00:00:00Z"), null, null, null);
+        }
+
+        @Test
+        void aPastDateFindsNothingWithoutSearching() {
+            List<TripSearchResponse> found = service.search(new TripSearchFilters(LocalDate.of(2026, 11, 30), null,
+                    null, null));
+
+            assertThat(found).isEmpty();
+            verifyNoInteractions(trips);
+        }
+
+        @Test
+        void passesTheOtherFiltersOn() {
+            UUID companyId = UUID.randomUUID();
+
+            service.search(new TripSearchFilters(null, companyId, VehicleCategory.TUKTUK, "Hub Centro"));
+
+            verify(trips).searchAvailable(CUTOFF, null, companyId, VehicleCategory.TUKTUK, "Hub Centro");
+        }
+
+        @Test
+        void ignoresSpacesAroundTheDeparturePoint() {
+            service.search(new TripSearchFilters(null, null, null, "  Hub Centro  "));
+
+            verify(trips).searchAvailable(CUTOFF, null, null, null, "Hub Centro");
+        }
+
+        @Test
+        void aBlankDeparturePointIsNoFilter() {
+            service.search(new TripSearchFilters(null, null, null, "   "));
+
+            verify(trips).searchAvailable(CUTOFF, null, null, null, null);
+        }
+    }
+
+    @Nested
+    class WhatItReturns {
+
+        @Test
+        void eachResultShowsTheTripDetails() {
+            Trip trip = trip("Ria by boat", "Company A", "Hub Ria", VehicleCategory.MOLICEIRO,
+                    Instant.parse("2026-12-01T10:00:00Z"), Instant.parse("2026-12-01T11:30:00Z"), 20);
+            found(new TripSearchRow(trip, 5));
+
+            List<TripSearchResponse> results = service.search(TripSearchFilters.none());
+
+            assertThat(results).singleElement().satisfies(result -> {
+                assertThat(result.id()).isEqualTo(trip.getId());
+                assertThat(result.title()).isEqualTo("Ria by boat");
+                assertThat(result.companyName()).isEqualTo("Company A");
+                assertThat(result.vehicleType()).isEqualTo(VehicleCategory.MOLICEIRO);
+                assertThat(result.departurePoint()).isEqualTo("Hub Ria");
+                assertThat(result.startTime()).isEqualTo(Instant.parse("2026-12-01T10:00:00Z"));
+                assertThat(result.durationMinutes()).isEqualTo(90);
+                assertThat(result.price()).isEqualByComparingTo("15.00");
+                assertThat(result.seatsLeft()).isEqualTo(15);
+                assertThat(result.full()).isFalse();
+            });
+        }
+
+        /** Seats left are the capacity minus the booked seats, never below 0; a trip with none left is full (AC3). */
+        @ParameterizedTest(name = "capacity {0}, {1} booked: {2} left, full {3}")
+        @CsvSource({
+            "20,  0, 20, false",
+            "20, 19,  1, false",
+            "20, 20,  0, true",
+            "20, 23,  0, true"
+        })
+        void countsTheSeatsLeft(int capacity, long booked, int seatsLeft, boolean full) {
+            found(new TripSearchRow(anyTripWithCapacity(capacity), booked));
+
+            TripSearchResponse result = service.search(TripSearchFilters.none()).get(0);
+
+            assertThat(result.seatsLeft()).isEqualTo(seatsLeft);
+            assertThat(result.full()).isEqualTo(full);
+        }
+
+        @Test
+        void keepsTheOrderOfTheRepository() {
+            Trip first = anyTripWithCapacity(10);
+            Trip second = anyTripWithCapacity(10);
+            found(new TripSearchRow(first, 0), new TripSearchRow(second, 0));
+
+            List<TripSearchResponse> results = service.search(TripSearchFilters.none());
+
+            assertThat(results).extracting(TripSearchResponse::id).containsExactly(first.getId(), second.getId());
+        }
+
+        /** AC2: no trips is a normal answer, not an error. */
+        @Test
+        void noTripsFoundIsAnEmptyList() {
+            found();
+
+            assertThat(service.search(TripSearchFilters.none())).isEmpty();
+        }
+    }
+
+    /**
+     * The choices of the filters: every departure point, company and vehicle type on the platform, even without trips
+     * at the moment (choosing one then finds no trips, AC2).
+     */
+    @Nested
+    class FilterOptions {
+
+        @Test
+        void listsTheDeparturePointsAndCompaniesOfActiveCompanies() {
+            service.filterOptions();
+
+            verify(hubs).findDeparturePointsOfActiveCompanies();
+            verify(companies).findActiveCompanies();
+        }
+
+        /** The search matches hubs by name, ignoring case, so hubs with the same name are one choice. */
+        @Test
+        void hubsWithTheSameNameAreOneDeparturePointWithAllTheirAddresses() {
+            when(hubs.findDeparturePointsOfActiveCompanies()).thenReturn(List.of(
+                    new DeparturePointRow("Hub Centro", "Praça do Peixe, Aveiro"),
+                    new DeparturePointRow("hub centro", "Rua João Mendonça, Aveiro"),
+                    new DeparturePointRow("Hub Ria", "Canal Central, Aveiro")));
+
+            TripFilterOptionsResponse options = service.filterOptions();
+
+            assertThat(options.departurePoints()).containsExactly(
+                    new DeparturePointOption("Hub Centro", List.of("Praça do Peixe, Aveiro", "Rua João Mendonça, Aveiro")),
+                    new DeparturePointOption("Hub Ria", List.of("Canal Central, Aveiro")));
+        }
+
+        @Test
+        void leavesOutMissingAndRepeatedAddresses() {
+            when(hubs.findDeparturePointsOfActiveCompanies()).thenReturn(List.of(
+                    new DeparturePointRow("Hub Ria", null),
+                    new DeparturePointRow("Hub Ria", "   "),
+                    new DeparturePointRow("Hub Ria", "Canal Central, Aveiro"),
+                    new DeparturePointRow("HUB RIA", "Canal Central, Aveiro")));
+
+            assertThat(service.filterOptions().departurePoints())
+                    .containsExactly(new DeparturePointOption("Hub Ria", List.of("Canal Central, Aveiro")));
+        }
+
+        @Test
+        void listsTheCompaniesInTheRepositorysOrder() {
+            UUID first = UUID.randomUUID();
+            UUID second = UUID.randomUUID();
+            when(companies.findActiveCompanies()).thenReturn(List.of(
+                    new CompanyRow(first, "Company A"), new CompanyRow(second, "Company B")));
+
+            assertThat(service.filterOptions().companies()).containsExactly(
+                    new CompanyOption(first, "Company A"), new CompanyOption(second, "Company B"));
+        }
+
+        /** Every vehicle type of the platform, in the order of VehicleCategory: a new type appears without UI changes. */
+        @Test
+        void listsEveryVehicleType() {
+            assertThat(service.filterOptions().vehicleTypes()).containsExactly(VehicleCategory.values());
+        }
+
+        @Test
+        void withoutHubsOrCompaniesTheirListsAreEmpty() {
+            TripFilterOptionsResponse options = service.filterOptions();
+
+            assertThat(options.departurePoints()).isEmpty();
+            assertThat(options.companies()).isEmpty();
+        }
+    }
+
+    // ----- Helpers -----
+
+    private void found(TripSearchRow... rows) {
+        when(trips.searchAvailable(any(), any(), any(), any(), any())).thenReturn(List.of(rows));
+    }
+
+    private static Trip anyTripWithCapacity(int capacity) {
+        return trip("Synthetic trip", "Company A", "Hub Ria", VehicleCategory.TUKTUK,
+                Instant.parse("2026-12-02T10:00:00Z"), Instant.parse("2026-12-02T11:00:00Z"), capacity);
+    }
+
+    private static Trip trip(String title, String companyName, String hubName, VehicleCategory category,
+            Instant start, Instant end, int capacity) {
+        Company company = new Company();
+        company.setName(companyName);
+        Hub hub = new Hub();
+        hub.setName(hubName);
+        VehicleType type = new VehicleType();
+        type.setType(category);
+        Vehicle vehicle = new Vehicle();
+        vehicle.setType(type);
+
+        Trip trip = new Trip();
+        ReflectionTestUtils.setField(trip, "id", UUID.randomUUID());
+        trip.setTitle(title);
+        trip.setCompany(company);
+        trip.setHub(hub);
+        trip.setVehicle(vehicle);
+        trip.setScheduledStart(start);
+        trip.setScheduledEnd(end);
+        trip.setPrice(new BigDecimal("15.00"));
+        trip.setCapacity(capacity);
+        return trip;
+    }
+}

@@ -1,0 +1,133 @@
+/** Small line icons of the trip search (24×24, drawn with the current text colour). */
+type IconProps = { className?: string }
+
+const base = {
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.8,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+}
+
+export function PinIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z" />
+      <circle cx="12" cy="9.5" r="2.5" />
+    </svg>
+  )
+}
+
+export function CalendarIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <rect x="3.5" y="5" width="17" height="15" rx="1" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </svg>
+  )
+}
+
+export function VehicleIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M4 16V9.5L6.5 6h11L20 9.5V16H4Z" />
+      <path d="M4 11h16" />
+      <circle cx="7.5" cy="17.5" r="1.8" />
+      <circle cx="16.5" cy="17.5" r="1.8" />
+    </svg>
+  )
+}
+
+/** Moliceiro: a long boat with a raised bow and a small sail, on the water. */
+export function BoatIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M2.5 13.5h17.5c.4-1.8 1.3-3.2 2.5-4-.2 4.6-2.6 8.5-6 8.5h-9c-2.4 0-4.2-1.7-5-4.5Z" />
+      <path d="M10 13.5V5l5 6.5h-5" />
+      <path d="M2 21c1.5 0 1.5-1 3-1s1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1" />
+    </svg>
+  )
+}
+
+/** Tourist train: the front of a train on its rails. */
+export function TrainIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <rect x="5" y="3" width="14" height="13" rx="3" />
+      <path d="M5 9.5h14M12 3v6.5" />
+      <path d="M8.5 13h.01M15.5 13h.01" />
+      <path d="M8 16l-2.5 4.5M16 16l2.5 4.5M6.8 18.5h10.4" />
+    </svg>
+  )
+}
+
+/** Kart: a low kart seen from the side, with its driver. */
+export function KartIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <circle cx="5.5" cy="17.5" r="2.5" />
+      <circle cx="18.5" cy="17.5" r="2.5" />
+      <path d="M2.5 15h19l-1.5-3H14" />
+      <path d="M6 15v-4.5c0-1 .5-1.5 1.5-1.5h2.5l3.5 3.5" />
+      <path d="M15 12l2-3.5" />
+      <circle cx="9.5" cy="5.5" r="2.2" />
+    </svg>
+  )
+}
+
+const VEHICLE_ICONS: Record<string, (props: IconProps) => React.JSX.Element> = {
+  MOLICEIRO: BoatIcon,
+  KART: KartIcon,
+  TOURIST_TRAIN: TrainIcon,
+}
+
+/** The icon of a vehicle type; the tuk-tuk and types without their own icon yet use the general vehicle icon. */
+export function VehicleTypeIcon({ type, className }: IconProps & { type: string }) {
+  const Icon = VEHICLE_ICONS[type] ?? VehicleIcon
+  return <Icon className={className} />
+}
+
+export function CompanyIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M4 20V6l7-3v17M11 9h9v11M4 20h17" />
+      <path d="M7 8v.01M7 11v.01M7 14v.01M14.5 12v.01M17 12v.01M14.5 15v.01M17 15v.01" />
+    </svg>
+  )
+}
+
+export function ClockIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </svg>
+  )
+}
+
+export function SeatIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <circle cx="9" cy="8" r="3" />
+      <path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5.5M17.5 14.5A5.5 5.5 0 0 1 20.5 19" />
+    </svg>
+  )
+}
+
+export function ChevronIcon({ className = 'h-5 w-5', direction }: IconProps & { direction: 'left' | 'right' }) {
+  return (
+    <svg {...base} className={className}>
+      <path d={direction === 'left' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} />
+    </svg>
+  )
+}
+
+export function CloseIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  )
+}

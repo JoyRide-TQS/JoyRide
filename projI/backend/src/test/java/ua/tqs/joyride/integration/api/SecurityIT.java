@@ -75,7 +75,28 @@ class SecurityIT {
     void requestWithoutTokenIsUnauthorized() throws Exception {
         mvc.perform(get(ME))
             .andExpect(status().isUnauthorized())
-            .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")));
+            .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer")))
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Not authenticated"))
+            .andExpect(jsonPath("$.detail").value("Log in to do this."));
+    }
+
+    /** Without a token, an unknown path is refused before routing, so it does not reveal which endpoints exist. */
+    @Test
+    void unknownEndpointWithoutTokenIsUnauthorizedWithAMessage() throws Exception {
+        mvc.perform(get("/api/v1/no-such-endpoint"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.detail").value("Log in to do this."));
+    }
+
+    @Test
+    void unknownEndpointWithTokenIsNotFoundWithAMessage() throws Exception {
+        mvc.perform(as(UUID.randomUUID().toString(), "TOURIST", get("/api/v1/no-such-endpoint")))
+            .andExpect(status().isNotFound())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Endpoint not found"))
+            .andExpect(jsonPath("$.detail").value("There is no endpoint at this address."));
     }
 
     @Test
@@ -83,7 +104,10 @@ class SecurityIT {
         when(jwtDecoder.decode(anyString())).thenThrow(new BadJwtException("expired"));
 
         mvc.perform(get(ME).header(HttpHeaders.AUTHORIZATION, "Bearer expired-token"))
-            .andExpect(status().isUnauthorized());
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, startsWith("Bearer error=\"invalid_token\"")))
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Not authenticated"));
     }
 
     @Test
@@ -172,7 +196,9 @@ class SecurityIT {
     @Test
     void changeWithoutBearerTokenIsRefused() throws Exception {
         mvc.perform(post("/api/v1/test-admin-area"))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isForbidden())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Access denied"));
     }
 
     @Test

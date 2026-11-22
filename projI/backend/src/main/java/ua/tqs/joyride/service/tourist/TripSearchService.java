@@ -1,0 +1,126 @@
+package ua.tqs.joyride.service.tourist;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import ua.tqs.joyride.config.ClockConfig;
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse;
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.CompanyOption;
+import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.DeparturePointOption;
+import ua.tqs.joyride.dto.tourist.TripSearchFilters;
+import ua.tqs.joyride.dto.tourist.TripSearchResponse;
+import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.operator.VehicleCategory;
+import ua.tqs.joyride.repository.DeparturePointRow;
+import ua.tqs.joyride.repository.TripRepository;
+import ua.tqs.joyride.repository.TripSearchRow;
+import ua.tqs.joyride.repository.operator.CompanyRepository;
+import ua.tqs.joyride.repository.operator.HubRepository;
+
+/**
+ * Search of available trips for tourists (SCRUM-58). Only trips that can still be booked are offered: scheduled,
+ * not started and at least {@link #BOOKING_CUTOFF} from departure (BR12). Full trips are listed, marked as full.
+ */
+@Service
+public class TripSearchService {
+
+    /** BR12: trips less than 30 minutes from departure are not offered. */
+    public static final Duration BOOKING_CUTOFF = Duration.ofMinutes(30);
+
+    private final TripRepository trips;
+    private final HubRepository hubs;
+    private final CompanyRepository companies;
+    private final Clock clock;
+
+    public TripSearchService(TripRepository trips, HubRepository hubs, CompanyRepository companies, Clock clock) {
+        this.trips = trips;
+        this.hubs = hubs;
+        this.companies = companies;
+        this.clock = clock;
+    }
+
+    /**
+     * The choices of the filters: every departure point, company and vehicle type on the platform, with or without
+     * trips at the moment (choosing one without trips finds none, AC2); deactivated companies and their hubs are left
+     * out. Hubs with the same name (ignoring case) are one departure point, because the search matches them by name.
+     */
+    @Transactional(readOnly = true)
+    public TripFilterOptionsResponse filterOptions() {
+        List<DeparturePointOption> departurePoints = departurePoints(hubs.findDeparturePointsOfActiveCompanies());
+        List<CompanyOption> companyOptions = companies.findActiveCompanies().stream()
+                .map(company -> new CompanyOption(company.id(), company.name()))
+                .toList();
+        return new TripFilterOptionsResponse(departurePoints, companyOptions, List.of(VehicleCategory.values()));
+    }
+
+    /** One departure point per name (the first spelling found), with its addresses, without blanks or repetitions. */
+    private static List<DeparturePointOption> departurePoints(List<DeparturePointRow> hubs) {
+        Map<String, String> nameByKey = new LinkedHashMap<>();
+        Map<String, Set<String>> addressesByKey = new LinkedHashMap<>();
+        for (DeparturePointRow hub : hubs) {
+            String key = hub.name().toLowerCase(Locale.ROOT);
+            nameByKey.putIfAbsent(key, hub.name());
+            Set<String> addresses = addressesByKey.computeIfAbsent(key, ignored -> new LinkedHashSet<>());
+            if (hub.address() != null && !hub.address().isBlank()) {
+                addresses.add(hub.address());
+            }
+        }
+        return nameByKey.entrySet().stream()
+                .map(entry -> new DeparturePointOption(entry.getValue(), List.copyOf(addressesByKey.get(entry.getKey()))))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<TripSearchResponse> search(TripSearchFilters filters) {
+        Instant cutoff = clock.instant().plus(BOOKING_CUTOFF);
+        Instant notBefore = cutoff;
+        Instant before = null;
+
+        LocalDate date = filters.date();
+        if (date != null) {
+            Instant startOfDay = date.atStartOfDay(ClockConfig.PLATFORM_ZONE).toInstant();
+            before = date.plusDays(1).atStartOfDay(ClockConfig.PLATFORM_ZONE).toInstant();
+            if (!before.isAfter(cutoff)) {
+                return List.of();
+            }
+            notBefore = startOfDay.isAfter(cutoff) ? startOfDay : cutoff;
+        }
+
+        return trips.searchAvailable(notBefore, before, filters.companyId(), filters.vehicleType(),
+                        departurePoint(filters.departurePoint()))
+                .stream()
+                .map(TripSearchService::toResponse)
+                .toList();
+    }
+
+    private static String departurePoint(String name) {
+        return name == null || name.isBlank() ? null : name.strip();
+    }
+
+    private static TripSearchResponse toResponse(TripSearchRow row) {
+        Trip trip = row.trip();
+        int seatsLeft = (int) Math.max(0, trip.getCapacity() - row.bookedSeats());
+        return new TripSearchResponse(
+                trip.getId(),
+                trip.getTitle(),
+                trip.getCompany().getName(),
+                trip.getVehicle().getType().getType(),
+                trip.getHub().getName(),
+                trip.getScheduledStart(),
+                Duration.between(trip.getScheduledStart(), trip.getScheduledEnd()).toMinutes(),
+                trip.getPrice(),
+                seatsLeft,
+                seatsLeft == 0);
+    }
+}

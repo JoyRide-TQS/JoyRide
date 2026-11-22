@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 
 import ua.tqs.joyride.entity.Trip;
 
+/** Trips; the tourists' search (SCRUM-58) is in {@link TripSearchQueries}. */
 @Repository
-public interface TripRepository extends JpaRepository<Trip, UUID> {
+public interface TripRepository extends JpaRepository<Trip, UUID>, TripSearchQueries {
 }

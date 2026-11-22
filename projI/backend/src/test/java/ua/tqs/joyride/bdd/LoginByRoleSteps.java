@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -18,7 +19,6 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 
-import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.support.KeycloakTokens;
 
 /** Steps of login_by_role.feature (SCRUM-47). A new instance is created for each scenario. */
@@ -26,13 +26,16 @@ public class LoginByRoleSteps {
 
     private final MockMvc mvc;
     private final CucumberSpringConfiguration.IssuedTokens issuedTokens;
+    /** The same fixed clock the application uses, so "today" here is "today" for the age check (BR1). */
+    private final Clock clock;
 
     private String accessToken;
     private ResultActions response;
 
-    public LoginByRoleSteps(MockMvc mvc, CucumberSpringConfiguration.IssuedTokens issuedTokens) {
+    public LoginByRoleSteps(MockMvc mvc, CucumberSpringConfiguration.IssuedTokens issuedTokens, Clock clock) {
         this.mvc = mvc;
         this.issuedTokens = issuedTokens;
+        this.clock = clock;
     }
 
     @Given("a person signed up in Keycloak with the email {string}")
@@ -98,8 +101,8 @@ public class LoginByRoleSteps {
         response.andExpect(status().isForbidden());
     }
 
-    private static LocalDate today() {
-        return LocalDate.now(ClockConfig.PLATFORM_ZONE);
+    private LocalDate today() {
+        return LocalDate.now(clock);
     }
 
     private String issueToken(String email, LocalDate birthDate, String role) {

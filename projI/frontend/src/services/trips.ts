@@ -1,0 +1,43 @@
+import type { TripFilterOptions, TripSearchFilters, TripSearchResult } from '../types/trip'
+import { api } from './apiClient'
+
+/** Query keys of the trip search, for TanStack Query. */
+export const tripKeys = {
+  search: (filters: TripSearchFilters) => ['trips', 'search', filters] as const,
+  filterOptions: ['trips', 'filter-options'] as const,
+}
+
+/** GET /api/v1/trips: the trips that can still be booked matching the filters, soonest first (SCRUM-58). */
+export function searchTrips(filters: TripSearchFilters, signal?: AbortSignal): Promise<TripSearchResult[]> {
+  const params = new URLSearchParams()
+  for (const [name, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== '') {
+      params.set(name, value)
+    }
+  }
+  const query = params.toString()
+  return api.get<TripSearchResult[]>(`/api/v1/trips${query ? `?${query}` : ''}`, signal)
+}
+
+/** GET /api/v1/trips/filter-options: every departure point, company and vehicle type, with or without trips. */
+export function getTripFilterOptions(signal?: AbortSignal): Promise<TripFilterOptions> {
+  return api.get<TripFilterOptions>('/api/v1/trips/filter-options', signal)
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined
+}
+
+/**
+ * Reads the filters from the page's URL (e.g. /tourist?date=2026-12-02&vehicleType=TUKTUK); unknown parameters and
+ * empty values are dropped. The values are not checked here: the API answers a malformed one (e.g. a company id
+ * that is not a UUID, or an unknown vehicle type) with a 400 and a message, shown on the page (AC4).
+ */
+export function parseTripSearch(search: Record<string, unknown>): TripSearchFilters {
+  return {
+    date: text(search.date),
+    companyId: text(search.companyId),
+    vehicleType: text(search.vehicleType),
+    departurePoint: text(search.departurePoint),
+  }
+}

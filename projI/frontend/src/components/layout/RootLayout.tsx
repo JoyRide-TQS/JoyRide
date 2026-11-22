@@ -3,12 +3,13 @@ import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import logo from '../../assets/JoyRide-logo.svg'
 import { useAuth } from '../../hooks/useAuth'
 import { Footer } from './Footer'
-import { ROLE_AREAS } from '../../utils/roleAreas'
+import type { Role } from '../../contexts/AuthContext'
+import { AREA_PAGES, ROLE_AREAS } from '../../utils/roleAreas'
 
-const outlinedButton = 'rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-50'
-// Log in and Sign up: rectangular, with the top-left and bottom-right corners cut on hover (clip-corners, in index.css)
+// Navbar buttons: rectangular, with the top-left and bottom-right corners cut on hover (clip-corners, in index.css)
 const authButton = 'clip-corners px-3 py-1.5 text-sm font-medium'
-const signUpButton = `${authButton} border border-gray-300 hover:bg-gray-50`
+// Sign up and Log out: outlined, like the secondary buttons of the landing page
+const outlinedButton = `${authButton} border border-gray-300 hover:bg-gray-50`
 const logInButton = `${authButton} bg-brand-navy text-white hover:bg-brand-navy/85`
 
 /**
@@ -33,16 +34,22 @@ export function RootLayout() {
 function Header() {
   const { user, authenticated, login, register, logout } = useAuth()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
+  const roles = user?.roles ?? []
   // The link to an area is not needed inside that area; it stays on the other pages (home, contact, legal)
-  const areaLinks = (user?.roles ?? []).filter((role) => !pathname.startsWith(ROLE_AREAS[role].to))
+  const areaLinks = roles.filter((role) => !pathname.startsWith(ROLE_AREAS[role].to))
+  // Inside an area, the navbar lists that area's pages instead
+  const currentArea = roles.find((role) => pathname.startsWith(ROLE_AREAS[role].to))
 
   return (
-    <header className="flex items-center justify-between border-b border-gray-200 px-6 pt-4 pb-3">
-      <Link to="/">
+    // Three columns: logo on the left, the area's pages in the middle of the window, the account on the right.
+    // The two outer columns share the remaining width equally, so the middle one stays centred whatever their size.
+    <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-6 border-b border-gray-200 px-6 pt-4 pb-3">
+      <Link to="/" className="justify-self-start">
         <img src={logo} alt="JoyRide" className="h-10 w-auto" />
       </Link>
+      <div>{currentArea && <AreaNav role={currentArea} />}</div>
       {authenticated ? (
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 justify-self-end">
           {areaLinks.map((role) => (
             <Link
               key={role}
@@ -59,8 +66,8 @@ function Header() {
         </div>
       ) : (
         // Both open Keycloak's own pages; Keycloak then returns to the home page, which opens the user's area.
-        <div className="flex items-center gap-3">
-          <button type="button" className={signUpButton} onClick={() => register('/')}>
+        <div className="flex items-center gap-3 justify-self-end">
+          <button type="button" className={outlinedButton} onClick={() => register('/')}>
             Sign up
           </button>
           <button type="button" className={logInButton} onClick={() => login('/')}>
@@ -69,6 +76,31 @@ function Header() {
         </div>
       )}
     </header>
+  )
+}
+
+/** The pages of the area the user is in (AREA_PAGES); the current one is in bold navy. */
+function AreaNav({ role }: { role: Role }) {
+  const pages = AREA_PAGES[role]
+  if (pages.length === 0) {
+    return null
+  }
+  return (
+    <nav aria-label={ROLE_AREAS[role].label}>
+      <ul className="flex items-center gap-6">
+        {pages.map((page) => (
+          <li key={page.label}>
+            <Link
+              to={page.to}
+              activeOptions={{ exact: true }}
+              className="block py-2 text-sm font-medium text-gray-700 hover:text-brand-orange data-[status=active]:font-semibold data-[status=active]:text-brand-navy"
+            >
+              {page.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   )
 }
 
