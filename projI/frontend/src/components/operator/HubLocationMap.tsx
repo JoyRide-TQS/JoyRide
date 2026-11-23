@@ -26,6 +26,8 @@ const markerIconOptions = L.icon({
 interface HubLocationMapProps {
   latitude: number | null
   longitude: number | null
+  /** Changing it centres the map on the coordinates, e.g. once they were found from the typed address */
+  focus?: number
   /** Called when the operator clicks the map or drags the marker */
   onPick: (latitude: number, longitude: number) => void
 }
@@ -40,7 +42,7 @@ function validPosition(latitude: number | null, longitude: number | null): L.Lat
  * A map (OpenStreetMap tiles) to place a hub: a click on the map or dragging the marker sets the latitude and
  * longitude, and typing them in the form moves the marker.
  */
-export function HubLocationMap({ latitude, longitude, onPick }: HubLocationMapProps) {
+export function HubLocationMap({ latitude, longitude, focus, onPick }: HubLocationMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const markerRef = useRef<L.Marker | null>(null)
@@ -113,6 +115,18 @@ export function HubLocationMap({ latitude, longitude, onPick }: HubLocationMapPr
     }
     if (!map.getBounds().contains([lat, lng])) map.panTo([lat, lng])
   }, [lat, lng])
+
+  // Centre on the coordinates when asked; only the focus starts it, not each change of the coordinates
+  const latest = useRef(position)
+  useEffect(() => {
+    latest.current = position
+  })
+  useEffect(() => {
+    const map = mapRef.current
+    const target = latest.current
+    if (!map || focus === undefined || focus === 0 || !target) return
+    map.setView(target, Math.max(map.getZoom(), PLACED_ZOOM))
+  }, [focus])
 
   return (
     <div>

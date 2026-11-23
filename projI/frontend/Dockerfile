@@ -19,9 +19,11 @@ RUN VITE_API_URL="$VITE_API_URL" npm run build
 FROM nginxinc/nginx-unprivileged:1.30-alpine
 # The API and Keycloak the app talks to, allowed by the Content Security Policy (nginx.conf.template). They must match
 # VITE_API_URL and VITE_KEYCLOAK_URL of the build; override them with environment variables when they differ. The API
-# is on the app's own origin by default ('self' in the policy), so JOYRIDE_API_URL is empty.
+# is on the app's own origin by default ('self' in the policy), so JOYRIDE_API_URL is empty. JOYRIDE_GEOCODING_URL is
+# the geocoder the hub form asks for a place's address (VITE_GEOCODING_URL).
 ENV JOYRIDE_API_URL= \
-    JOYRIDE_KEYCLOAK_URL=http://localhost:8180
+    JOYRIDE_KEYCLOAK_URL=http://localhost:8180 \
+    JOYRIDE_GEOCODING_URL=https://nominatim.openstreetmap.org
 # Templates in /etc/nginx/templates are filled in with the environment variables when the container starts
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
