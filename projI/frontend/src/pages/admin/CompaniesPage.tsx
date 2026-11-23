@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CompanyForm } from '../../components/admin/CompanyForm'
+import { inputClass } from '../../components/admin/FormField'
 import { Initial } from '../../components/admin/Initial'
 import { StatusBadge } from '../../components/admin/StatusBadge'
 import { dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
@@ -17,6 +18,16 @@ type Open =
   | { kind: 'edit'; company: Company }
   | { kind: 'status'; company: Company }
 
+/** The companies whose name, email or NIF contains the search text, ignoring case and accents. */
+function matching(companies: Company[], search: string): Company[] {
+  const normalize = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+  const text = normalize(search.trim())
+  if (!text) return companies
+  return companies.filter((company) =>
+    [company.name, company.email, company.nif].some((value) => normalize(value).includes(text)),
+  )
+}
+
 /**
  * The companies of the platform (SCRUM-48): the admin registers a company with its first operator, edits it, and
  * deactivates it, which also stops its operators from logging in.
@@ -25,6 +36,7 @@ export function CompaniesPage() {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState<Open>({ kind: 'none' })
   const [notice, setNotice] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
+  const [search, setSearch] = useState('')
 
   const companies = useQuery({ queryKey: adminKeys.companies, queryFn: ({ signal }) => listCompanies(signal) })
 
@@ -49,6 +61,9 @@ export function CompaniesPage() {
 
   const close = () => setOpen({ kind: 'none' })
 
+  // Every company is already loaded, so the search filters them here, as the admin types
+  const shown = matching(companies.data ?? [], search)
+
   return (
     <div className="mx-auto max-w-[100rem] px-6 py-10 lg:px-16">
       <PageHeader eyebrow="Admin" title="Companies">
@@ -60,6 +75,21 @@ export function CompaniesPage() {
         The companies that offer trips on JoyRide. Each one is registered with its first operator, who then manages its
         hubs, vehicles, trips and services.
       </p>
+
+      <div role="search" className="mt-6 max-w-xl">
+        <label htmlFor="company-search" className="sr-only">
+          Search companies
+        </label>
+        <input
+          id="company-search"
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          maxLength={255}
+          placeholder="Name, email or NIF"
+          className={`${inputClass} mt-0 border-gray-300`}
+        />
+      </div>
 
       {notice && (
         <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>
@@ -75,7 +105,10 @@ export function CompaniesPage() {
         {companies.data && companies.data.length === 0 && (
           <EmptyState title="No companies yet" text="Register the first company and its operator." />
         )}
-        {companies.data && companies.data.length > 0 && (
+        {companies.data && companies.data.length > 0 && shown.length === 0 && (
+          <EmptyState title="No companies found" text={`Nothing matches “${search.trim()}”.`} />
+        )}
+        {shown.length > 0 && (
           <div className={tableCard}>
             <table className="w-full min-w-[48rem] text-left text-sm">
               <thead className={tableHead}>
@@ -89,7 +122,7 @@ export function CompaniesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {companies.data.map((company) => (
+                {shown.map((company) => (
                   <tr key={company.id} className={`${tableRow} ${company.active ? '' : 'text-gray-500'}`}>
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">

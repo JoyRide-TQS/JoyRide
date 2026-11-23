@@ -366,7 +366,7 @@ class KeycloakIT {
     private static String companyJson(String name, String operatorEmail, String temporaryPassword) {
         return """
             {"name": "%s", "email": "company@example.test", "nif": "%s",
-             "operator": {"email": "%s", "firstName": "Test", "lastName": "Operator", "temporaryPassword": "%s"}}
+            "operator": {"email": "%s", "firstName": "Test", "lastName": "Operator", "temporaryPassword": "%s"}}
             """.formatted(name, TestData.randomNif(), operatorEmail, temporaryPassword);
     }
 
