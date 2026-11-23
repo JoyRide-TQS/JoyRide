@@ -1,0 +1,523 @@
+package ua.tqs.joyride.integration.api.operator;
+
+import static io.restassured.RestAssured.given;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import io.restassured.RestAssured;
+import io.restassured.builder.RequestSpecBuilder;
+import io.restassured.http.ContentType;
+import io.restassured.response.Response;
+
+import ua.tqs.joyride.TestcontainersConfiguration;
+import ua.tqs.joyride.config.ClockConfig;
+import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.TripState;
+import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.Driver;
+import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.LicenceCategory;
+import ua.tqs.joyride.entity.operator.MaintenancePriority;
+import ua.tqs.joyride.entity.operator.MaintenanceTicket;
+import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
+import ua.tqs.joyride.entity.operator.Vehicle;
+import ua.tqs.joyride.entity.operator.VehicleCategory;
+import ua.tqs.joyride.entity.operator.VehicleState;
+import ua.tqs.joyride.integration.persistence.TestData;
+import ua.tqs.joyride.repository.TripRepository;
+import ua.tqs.joyride.repository.TripStatusRepository;
+import ua.tqs.joyride.repository.operator.CompanyRepository;
+import ua.tqs.joyride.repository.operator.DriverRepository;
+import ua.tqs.joyride.repository.operator.HubRepository;
+import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
+import ua.tqs.joyride.repository.operator.MaintenanceTicketStatusRepository;
+import ua.tqs.joyride.repository.operator.VehicleRepository;
+import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
+import ua.tqs.joyride.repository.operator.VehicleTypeRepository;
+import ua.tqs.joyride.support.TestCurrentUserConfiguration;
+import ua.tqs.joyride.support.TestCurrentUserProvider;
+
+/**
+ * REST API of opening a maintenance ticket with an SLA deadline (SCRUM-66): {@code POST /api/v1/maintenance-tickets}
+ * and {@code GET /api/v1/maintenance-tickets}, with real vehicles, trips and tickets in PostgreSQL. "Now" is
+ * 2026-12-01 10:00 UTC (10:00 in Lisbon).
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import({TestcontainersConfiguration.class, TestCurrentUserConfiguration.class,
+    MaintenanceTicketControllerIT.FixedClock.class})
+@SuppressWarnings("java:S1192") // the same texts in several requests read better inline
+class MaintenanceTicketControllerIT {
+
+    private static final String TICKETS = "/api/v1/maintenance-tickets";
+    private static final String PROBLEM_JSON = "application/problem+json";
+    private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FixedClock {
+
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE);
+        }
+    }
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private TestCurrentUserProvider currentUser;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private CompanyRepository companies;
+
+    @Autowired
+    private HubRepository hubs;
+
+    @Autowired
+    private VehicleRepository vehicles;
+
+    @Autowired
+    private VehicleStatusRepository vehicleStatuses;
+
+    @Autowired
+    private VehicleTypeRepository vehicleTypes;
+
+    @Autowired
+    private DriverRepository drivers;
+
+    @Autowired
+    private TripRepository trips;
+
+    @Autowired
+    private TripStatusRepository tripStatuses;
+
+    @Autowired
+    private MaintenanceTicketRepository tickets;
+
+    @Autowired
+    private MaintenanceTicketStatusRepository ticketStatuses;
+
+    private Company companyA;
+    private Company companyB;
+    private Hub hubA;
+    private Vehicle bus;
+
+    @BeforeEach
+    void setUp() {
+        RestAssured.port = port;
+        RestAssured.requestSpecification = new RequestSpecBuilder()
+            .addHeader("Authorization", "Bearer " + TestCurrentUserProvider.BEARER_TOKEN).build();
+        companyA = companies.save(TestData.company());
+        companyB = companies.save(TestData.company());
+        hubA = hubs.save(TestData.hub(companyA, null));
+        bus = vehicle(companyA, hubA, "BUS-01", VehicleState.AVAILABLE);
+        currentUser.logInAsOperatorOf(companyA.getId());
+    }
+
+    @AfterEach
+    void tearDown() {
+        RestAssured.reset();
+        currentUser.logOut();
+        // Children before parents, for the foreign keys; a driver's licence categories go with the driver
+        for (String table : List.of("maintenance_ticket", "trip", "vehicle", "driver", "hub", "company")) {
+            jdbc.update("delete from " + table);
+        }
+    }
+
+    // ----- AC1: open a ticket for an available vehicle -----
+
+    @Test
+    void opensATicketAndPutsTheVehicleUnderMaintenance() { // AC1, BR5
+        open(bus, "Flat tyre", "Front left tyre is flat", "HIGH").then().statusCode(201)
+            .body("id", notNullValue())
+            .body("vehicleId", equalTo(bus.getId().toString()))
+            .body("vehicleCode", equalTo("BUS-01"))
+            .body("title", equalTo("Flat tyre"))
+            .body("description", equalTo("Front left tyre is flat"))
+            .body("priority", equalTo("HIGH"))
+            .body("state", equalTo("OPEN"))
+            .body("openedAt", equalTo("2026-12-01T10:00:00Z"))
+            .body("slaDeadline", equalTo("2026-12-01T14:00:00Z"))
+            .body("overdue", equalTo(false));
+
+        MaintenanceTicket saved = onlyTicket();
+        assertThat(saved.getVehicle().getId()).isEqualTo(bus.getId());
+        assertThat(saved.getCompany().getId()).isEqualTo(companyA.getId());
+        assertThat(stateOf(saved)).isEqualTo(MaintenanceTicketState.OPEN);
+        assertThat(saved.getPriority()).isEqualTo(MaintenancePriority.HIGH);
+        assertThat(saved.getOpenedAt()).isEqualTo(NOW);
+        assertThat(saved.getSlaDeadline()).isEqualTo(Instant.parse("2026-12-01T14:00:00Z"));
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+    }
+
+    @Test
+    void theTicketAppearsInTheCompanysListOfOpenTickets() { // AC1
+        String id = open(bus, "Flat tyre", null, "HIGH").then().statusCode(201).extract().path("id");
+
+        given().when().get(TICKETS).then().statusCode(200)
+            .body("id", contains(id))
+            .body("state", contains("OPEN"))
+            .body("vehicleCode", contains("BUS-01"));
+    }
+
+    @Test
+    void theVehicleAppearsUnderMaintenanceInTheFleet() { // AC1
+        open(bus, "Flat tyre", null, "HIGH").then().statusCode(201);
+
+        given().when().get("/api/v1/vehicles/" + bus.getId()).then().statusCode(200)
+            .body("state", equalTo("UNDER_MAINTENANCE"));
+    }
+
+    // ----- AC2: the SLA deadline depends on the priority (BR29) -----
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({
+        "HIGH,   2026-12-01T14:00:00Z", // 14:00 the same day
+        "MEDIUM, 2026-12-02T10:00:00Z", // 10:00 the next day
+        "LOW,    2026-12-04T10:00:00Z", // 10:00 three days later
+    })
+    void theSlaDeadlineDependsOnThePriority(String priority, String deadline) { // AC2, BR29
+        open(bus, "Flat tyre", null, priority).then().statusCode(201)
+            .body("priority", equalTo(priority))
+            .body("slaDeadline", equalTo(deadline));
+
+        assertThat(onlyTicket().getSlaDeadline()).isEqualTo(Instant.parse(deadline));
+    }
+
+    // ----- AC3: a reserved vehicle; its scheduled trips lose it and keep their driver (agreed with the PO) -----
+
+    @Test
+    void opensATicketForAReservedVehicleWhichLeavesItsScheduledTrips() { // AC3
+        Driver ana = driver(companyA);
+        Trip sunset = trip("Ria at sunset", Instant.parse("2026-12-02T16:00:00Z"),
+                Instant.parse("2026-12-02T17:30:00Z"), TripState.SCHEDULED, bus, ana);
+        Trip earlier = trip("Morning canal", Instant.parse("2026-11-30T10:00:00Z"),
+                Instant.parse("2026-11-30T11:00:00Z"), TripState.COMPLETED, bus, ana);
+        setState(bus, VehicleState.RESERVED);
+
+        open(bus, "Engine noise", null, "MEDIUM").then().statusCode(201).body("state", equalTo("OPEN"));
+
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+        Trip left = trips.findById(sunset.getId()).orElseThrow();
+        assertThat(left.getVehicle()).isNull();
+        assertThat(left.getDriver().getId()).isEqualTo(ana.getId());
+        assertThat(trips.findById(earlier.getId()).orElseThrow().getVehicle().getId()).isEqualTo(bus.getId());
+        given().when().get("/api/v1/company/trips/" + sunset.getId()).then().statusCode(200)
+            .body("vehicleId", nullValue())
+            .body("visibleToTourists", equalTo(false));
+    }
+
+    // ----- AC4: a vehicle under maintenance can't be assigned to a trip (BR7) -----
+
+    @Test
+    void aVehicleUnderMaintenanceCannotBeAssignedToATrip() { // AC4, BR7
+        Trip sunset = trip("Ria at sunset", Instant.parse("2026-12-02T16:00:00Z"),
+                Instant.parse("2026-12-02T17:30:00Z"), TripState.SCHEDULED, null, null);
+        open(bus, "Flat tyre", null, "HIGH").then().statusCode(201);
+
+        given().contentType(ContentType.JSON).body(Map.of("vehicleId", bus.getId().toString()))
+            .when().put("/api/v1/company/trips/" + sunset.getId() + "/assignment")
+            .then().statusCode(422).contentType(PROBLEM_JSON)
+            .body("detail", containsString("The vehicle is not available"));
+        given().when().get("/api/v1/company/trips/" + sunset.getId() + "/assignable-vehicles").then().statusCode(200)
+            .body("$", empty());
+
+        assertThat(trips.findById(sunset.getId()).orElseThrow().getVehicle()).isNull();
+    }
+
+    // ----- AC5: another ticket for a vehicle already under maintenance -----
+
+    @Test
+    void opensAnotherTicketForAVehicleAlreadyUnderMaintenance() { // AC5
+        open(bus, "Flat tyre", null, "HIGH").then().statusCode(201);
+
+        open(bus, "Broken mirror", null, "LOW").then().statusCode(201).body("state", equalTo("OPEN"));
+
+        assertThat(tickets.findAll()).hasSize(2)
+            .allSatisfy(ticket -> assertThat(stateOf(ticket)).isEqualTo(MaintenanceTicketState.OPEN));
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+    }
+
+    // ----- AC6: a vehicle in a state that doesn't allow a ticket -----
+
+    @ParameterizedTest
+    @EnumSource(value = VehicleState.class, names = {"IN_USE", "INACTIVE", "RETIRED"})
+    void refusesAVehicleInAStateThatDoesNotAllowATicket(VehicleState state) { // AC6, BR5
+        setState(bus, state);
+
+        open(bus, "Flat tyre", null, "HIGH").then().statusCode(422).contentType(PROBLEM_JSON)
+            .body("detail", equalTo("Only an available, reserved or under-maintenance vehicle can get a "
+                    + "maintenance ticket; this vehicle is " + state + "."));
+
+        assertThat(tickets.count()).isZero();
+        assertThat(stateOf(bus)).isEqualTo(state);
+    }
+
+    // ----- AC7: a vehicle of another company (BR3) -----
+
+    @Test
+    void refusesAVehicleOfAnotherCompany() { // AC7, BR3
+        Hub hubB = hubs.save(TestData.hub(companyB, null));
+        Vehicle theirs = vehicle(companyB, hubB, "PRT-01", VehicleState.AVAILABLE);
+
+        open(theirs, "Flat tyre", null, "HIGH").then().statusCode(403).contentType(PROBLEM_JSON);
+
+        assertThat(tickets.count()).isZero();
+        assertThat(stateOf(theirs)).isEqualTo(VehicleState.AVAILABLE);
+    }
+
+    @Test
+    void aVehicleThatDoesNotExistIsNotFound() {
+        Map<String, Object> body = Map.of("vehicleId", UUID.randomUUID().toString(), "title", "Flat tyre",
+                "priority", "HIGH");
+
+        post(body).then().statusCode(404).contentType(PROBLEM_JSON);
+
+        assertThat(tickets.count()).isZero();
+    }
+
+    // ----- AC8: missing required fields -----
+
+    @Test
+    void refusesATicketWithoutATitle() { // AC8
+        Map<String, Object> body = new HashMap<>(Map.of("vehicleId", bus.getId().toString(), "priority", "HIGH"));
+
+        post(body).then().statusCode(400).contentType(PROBLEM_JSON).body("errors", hasKey("title"));
+
+        assertNothingChanged();
+    }
+
+    @Test
+    void refusesABlankTitle() { // AC8
+        open(bus, "   ", null, "HIGH").then().statusCode(400).body("errors", hasKey("title"));
+
+        assertNothingChanged();
+    }
+
+    @Test
+    void refusesATicketWithoutAPriority() { // AC8
+        Map<String, Object> body = new HashMap<>(Map.of("vehicleId", bus.getId().toString(), "title", "Flat tyre"));
+
+        post(body).then().statusCode(400).contentType(PROBLEM_JSON).body("errors", hasKey("priority"));
+
+        assertNothingChanged();
+    }
+
+    @Test
+    void refusesAPriorityThePlatformDoesNotHave() { // AC8: only HIGH, MEDIUM and LOW (agreed with the PO)
+        open(bus, "Flat tyre", null, "CRITICAL").then().statusCode(400).contentType(PROBLEM_JSON)
+            .body("errors", hasKey("priority"));
+
+        assertNothingChanged();
+    }
+
+    @Test
+    void refusesATicketWithoutAVehicle() {
+        post(Map.of("title", "Flat tyre", "priority", "HIGH")).then().statusCode(400)
+            .body("errors", hasKey("vehicleId"));
+
+        assertThat(tickets.count()).isZero();
+    }
+
+    @Test
+    void acceptsADescriptionOf2000CharactersAndRefusesALongerOne() { // agreed with the PO
+        open(bus, "Long report", "x".repeat(2001), "LOW").then().statusCode(400)
+            .body("errors", hasKey("description"));
+        assertNothingChanged();
+
+        open(bus, "Long report", "x".repeat(2000), "LOW").then().statusCode(201);
+        assertThat(onlyTicket().getDescription()).hasSize(2000);
+    }
+
+    @Test
+    void refusesATitleLongerThan255Characters() {
+        open(bus, "x".repeat(256), null, "LOW").then().statusCode(400).body("errors", hasKey("title"));
+
+        assertNothingChanged();
+    }
+
+    // ----- The company's list of tickets -----
+
+    @Test
+    void listsOnlyTheOpenTicketsOfTheOperatorsCompanyByDeadline() { // AC1, BR3
+        Vehicle tram = vehicle(companyA, hubA, "TRM-01", VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket low = ticket(tram, MaintenanceTicketState.OPEN, Instant.parse("2026-12-03T09:00:00Z"));
+        MaintenanceTicket assigned = ticket(tram, MaintenanceTicketState.ASSIGNED,
+                Instant.parse("2026-12-01T12:00:00Z"));
+        MaintenanceTicket inProgress = ticket(tram, MaintenanceTicketState.IN_PROGRESS,
+                Instant.parse("2026-12-02T09:00:00Z"));
+        ticket(tram, MaintenanceTicketState.CLOSED, Instant.parse("2026-12-01T11:00:00Z"));
+        ticket(tram, MaintenanceTicketState.CANCELLED, Instant.parse("2026-12-01T11:00:00Z"));
+        Hub hubB = hubs.save(TestData.hub(companyB, null));
+        ticket(vehicle(companyB, hubB, "PRT-01", VehicleState.UNDER_MAINTENANCE), MaintenanceTicketState.OPEN,
+                Instant.parse("2026-12-01T11:00:00Z"));
+
+        given().when().get(TICKETS).then().statusCode(200)
+            .body("id", contains(assigned.getId().toString(), inProgress.getId().toString(), low.getId().toString()))
+            .body("state", contains("ASSIGNED", "IN_PROGRESS", "OPEN"));
+    }
+
+    @Test
+    void filtersTheListByState() { // agreed with the PO
+        Vehicle tram = vehicle(companyA, hubA, "TRM-01", VehicleState.UNDER_MAINTENANCE);
+        ticket(tram, MaintenanceTicketState.OPEN, Instant.parse("2026-12-01T12:00:00Z"));
+        MaintenanceTicket assigned = ticket(tram, MaintenanceTicketState.ASSIGNED,
+                Instant.parse("2026-12-01T13:00:00Z"));
+
+        given().queryParam("state", "ASSIGNED").when().get(TICKETS).then().statusCode(200)
+            .body("id", contains(assigned.getId().toString()));
+    }
+
+    @Test
+    void refusesAFilterWithAStateThePlatformDoesNotHave() {
+        given().queryParam("state", "LOST").when().get(TICKETS).then().statusCode(400);
+    }
+
+    @Test
+    void flagsTheTicketsPastTheirDeadline() { // agreed with the PO; on time exactly at the deadline (BR30)
+        Vehicle tram = vehicle(companyA, hubA, "TRM-01", VehicleState.UNDER_MAINTENANCE);
+        ticket(tram, MaintenanceTicketState.OPEN, NOW.minusSeconds(1));
+        ticket(tram, MaintenanceTicketState.OPEN, NOW);
+        ticket(tram, MaintenanceTicketState.OPEN, NOW.plusSeconds(3600));
+
+        given().when().get(TICKETS).then().statusCode(200)
+            .body("overdue", contains(true, false, false));
+    }
+
+    // ----- Only operators -----
+
+    @Test
+    void onlyOperatorsOpenAndListTickets() {
+        currentUser.logInAsTourist(UUID.randomUUID());
+
+        open(bus, "Flat tyre", null, "HIGH").then().statusCode(403);
+        given().when().get(TICKETS).then().statusCode(403);
+
+        assertNothingChanged();
+    }
+
+    @Test
+    void refusesARequestWithoutALoggedInUser() {
+        currentUser.logOut();
+
+        open(bus, "Flat tyre", null, "HIGH").then().statusCode(401).contentType(PROBLEM_JSON);
+        given().when().get(TICKETS).then().statusCode(401);
+
+        assertNothingChanged();
+    }
+
+    private static Response open(Vehicle vehicle, String title, String description, String priority) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("vehicleId", vehicle.getId().toString());
+        body.put("title", title);
+        body.put("description", description);
+        body.put("priority", priority);
+        return post(body);
+    }
+
+    private static Response post(Map<String, Object> body) {
+        return given().contentType(ContentType.JSON).body(body).when().post(TICKETS);
+    }
+
+    private void assertNothingChanged() {
+        assertThat(tickets.count()).isZero();
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.AVAILABLE);
+    }
+
+    private MaintenanceTicket onlyTicket() {
+        List<MaintenanceTicket> all = tickets.findAll();
+        assertThat(all).hasSize(1);
+        return all.getFirst();
+    }
+
+    private MaintenanceTicket ticket(Vehicle vehicle, MaintenanceTicketState state, Instant deadline) {
+        MaintenanceTicket ticket = new MaintenanceTicket();
+        ticket.setVehicle(vehicle);
+        ticket.setCompany(vehicle.getCompany());
+        ticket.setTitle("Synthetic problem");
+        ticket.setPriority(MaintenancePriority.HIGH);
+        ticket.setOpenedAt(deadline.minusSeconds(4 * 3600L));
+        ticket.setSlaDeadline(deadline);
+        ticket.setStatus(ticketStatuses.findByStatus(state).orElseThrow());
+        return tickets.save(ticket);
+    }
+
+    private Trip trip(String title, Instant start, Instant end, TripState state, Vehicle vehicle, Driver driver) {
+        Trip created = TestData.trip(companyA, hubA, vehicle);
+        created.setTitle(title);
+        created.setRoute("{\"stops\": [{\"name\": \"Canal Central\", \"lat\": 40.6411, \"lon\": -8.6536}, "
+                + "{\"name\": \"Costa Nova\", \"lat\": 40.6119, \"lon\": -8.7517}]}");
+        created.setScheduledStart(start);
+        created.setScheduledEnd(end);
+        created.setDriver(driver);
+        created.setStatus(tripStatuses.findByStatus(state).orElseThrow());
+        return trips.save(created);
+    }
+
+    private Vehicle vehicle(Company company, Hub hub, String code, VehicleState state) {
+        Vehicle vehicle = TestData.vehicle(company, hub);
+        vehicle.setCode(code);
+        vehicle.setType(vehicleTypes.findByType(VehicleCategory.MOLICEIRO).orElseThrow());
+        vehicle.setStatus(vehicleStatuses.findByStatus(state).orElseThrow());
+        vehicle.setEnergyLevel(new BigDecimal("80"));
+        vehicle.setLicenceCategory(LicenceCategory.D);
+        return vehicles.save(vehicle);
+    }
+
+    private Driver driver(Company company) {
+        Driver driver = TestData.driverWithUniqueLicence(company);
+        driver.setFname("Ana");
+        driver.setLname("Sample");
+        driver.setLicenceCategories(EnumSet.of(LicenceCategory.D));
+        return drivers.save(driver);
+    }
+
+    private void setState(Vehicle vehicle, VehicleState state) {
+        vehicle.setStatus(vehicleStatuses.findByStatus(state).orElseThrow());
+        vehicles.save(vehicle);
+    }
+
+    private VehicleState stateOf(Vehicle vehicle) {
+        Vehicle saved = vehicles.findById(vehicle.getId()).orElseThrow();
+        return vehicleStatuses.findById(saved.getStatus().getId()).orElseThrow().getStatus();
+    }
+
+    private MaintenanceTicketState stateOf(MaintenanceTicket ticket) {
+        MaintenanceTicket saved = tickets.findById(ticket.getId()).orElseThrow();
+        return ticketStatuses.findById(saved.getStatus().getId()).orElseThrow().getStatus();
+    }
+}

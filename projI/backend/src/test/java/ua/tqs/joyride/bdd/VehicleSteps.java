@@ -47,10 +47,21 @@ public class VehicleSteps {
         this.ticketStatuses = ticketStatuses;
     }
 
-    /** The story says MAINTENANCE; the API and the database call it UNDER_MAINTENANCE. */
-    @ParameterType("INACTIVE|AVAILABLE|RESERVED|IN_USE|MAINTENANCE|RETIRED")
+    /**
+     * The story says MAINTENANCE; the API and the database call it UNDER_MAINTENANCE, as SCRUM-66's scenarios do.
+     */
+    @ParameterType("INACTIVE|AVAILABLE|RESERVED|IN_USE|UNDER_MAINTENANCE|MAINTENANCE|RETIRED")
     public VehicleState state(String name) {
         return "MAINTENANCE".equals(name) ? VehicleState.UNDER_MAINTENANCE : VehicleState.valueOf(name);
+    }
+
+    /**
+     * The vehicle the steps of this class check (e.g. "the vehicle stays ..."), when another feature's steps created
+     * it, as in maintenance_ticket.feature (SCRUM-66).
+     */
+    public void track(Vehicle created) {
+        vehicle = created;
+        initialState = currentState();
     }
 
     @Given("my company has a vehicle in {state} state")

@@ -34,31 +34,20 @@ Feature: Activate, deactivate and change a vehicle's state
             | IN_USE      |
             | MAINTENANCE |
 
-    # AC4
-    Scenario Outline: Put a vehicle into maintenance
+    # AC4, AC5 changed by SCRUM-66 (agreed with the PO): only opening a maintenance ticket puts a vehicle into
+    # maintenance, so an operator can't set it by hand
+    Scenario Outline: Cannot put a vehicle into maintenance by hand
         Given I am logged in as an operator
         And my company has a vehicle in <state> state
-        When I change its state to MAINTENANCE
-        Then its state changes to MAINTENANCE
-        And the new state appears on my fleet dashboard
+        When I try to change its state to MAINTENANCE
+        Then the change is refused with a message saying "Only opening a maintenance ticket puts a vehicle into maintenance."
+        And the vehicle keeps its current state
 
         Examples:
             | state     |
             | AVAILABLE |
             | RESERVED  |
-
-    # AC5
-    Scenario Outline: Cannot put an in-use or inactive vehicle into maintenance
-        Given I am logged in as an operator
-        And my company has a vehicle in <state> state
-        When I try to change its state to MAINTENANCE
-        Then the change is refused with a message explaining why
-        And the vehicle keeps its current state
-
-        Examples:
-            | state    |
-            | IN_USE   |
-            | INACTIVE |
+            | INACTIVE  |
 
     # AC6
     Scenario: Return a vehicle from maintenance

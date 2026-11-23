@@ -213,6 +213,17 @@ class VehicleControllerIT {
     }
 
     @Test
+    void refusesToPutAVehicleIntoMaintenanceByHand() { // AC4, AC5 changed by SCRUM-66: only a ticket does it
+        Vehicle vehicle = vehicle(companyA, "VH-0001", VehicleState.AVAILABLE);
+
+        changeState(vehicle, "UNDER_MAINTENANCE")
+            .then().statusCode(422).contentType(PROBLEM_JSON)
+                .body("detail", equalTo("Only opening a maintenance ticket puts a vehicle into maintenance."));
+
+        assertThat(stateOf(vehicle)).isEqualTo(VehicleState.AVAILABLE);
+    }
+
+    @Test
     void refusesToChangeAVehicleOfAnotherCompany() { // AC12
         Vehicle theirs = vehicle(companyB, "VH-0001", VehicleState.AVAILABLE);
 

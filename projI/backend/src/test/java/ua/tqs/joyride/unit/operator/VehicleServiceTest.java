@@ -57,7 +57,8 @@ import ua.tqs.joyride.service.operator.VehicleService;
 
 /**
  * State changes an operator makes by hand (SCRUM-51), following the vehicle lifecycle (BR5), and BR3
- * (own company only). Bookings, trips, rentals and tickets make the other transitions in their own stories.
+ * (own company only). Bookings, trips, rentals and tickets make the other transitions in their own stories; since
+ * SCRUM-66 only opening a maintenance ticket puts a vehicle into maintenance (agreed with the PO).
  */
 @ExtendWith(MockitoExtension.class)
 class VehicleServiceTest {
@@ -69,6 +70,8 @@ class VehicleServiceTest {
     static final String OPEN_TICKET_MESSAGE =
             "The vehicle still has an open maintenance ticket, so it stays in maintenance.";
     static final String REPAIRABLE_MESSAGE = "The vehicle is repairable, so it can't be retired from maintenance.";
+    static final String MAINTENANCE_BY_TICKET_MESSAGE =
+            "Only opening a maintenance ticket puts a vehicle into maintenance.";
 
     private static final UUID USER_ID = UUID.randomUUID();
 
@@ -108,16 +111,15 @@ class VehicleServiceTest {
     }
 
     /**
-     * SCRUM-56: a vehicle taken out of service (deactivated, sent to maintenance or retired) no longer runs its
-     * scheduled trips; they keep their driver and wait for another vehicle. It is RESERVED only while it has trips.
+     * SCRUM-56: a vehicle taken out of service (deactivated or retired) no longer runs its scheduled trips; they keep
+     * their driver and wait for another vehicle. It is RESERVED only while it has trips. A vehicle sent to maintenance
+     * by a ticket leaves them too (SCRUM-66, MaintenanceTicketServiceTest).
      */
     @Nested
     class OutOfServiceVehiclesLeaveTheirTrips {
 
         @ParameterizedTest(name = "{0} -> {1}")
         @CsvSource({
-            "RESERVED,          UNDER_MAINTENANCE",
-            "AVAILABLE,         UNDER_MAINTENANCE",
             "AVAILABLE,         INACTIVE",
             "INACTIVE,          RETIRED",
         })
@@ -189,8 +191,6 @@ class VehicleServiceTest {
         @CsvSource({
             "INACTIVE,          AVAILABLE",          // AC1: activate
             "AVAILABLE,         INACTIVE",           // AC2: deactivate
-            "AVAILABLE,         UNDER_MAINTENANCE",  // AC4
-            "RESERVED,          UNDER_MAINTENANCE",  // AC4
             "INACTIVE,          RETIRED",            // AC8: retire
         })
         void changesTheState(VehicleState from, VehicleState to) {
@@ -278,15 +278,6 @@ class VehicleServiceTest {
         }
 
         @Test
-        void anInactiveVehicleCannotGoIntoMaintenance() { // AC5
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.INACTIVE);
-
-            assertRefused(vehicle, VehicleState.UNDER_MAINTENANCE,
-                    "Only an available or reserved vehicle can go into maintenance; this vehicle is INACTIVE.");
-        }
-
-        @Test
         void aReservedVehicleCannotBeMadeAvailableByHand() {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
@@ -306,12 +297,41 @@ class VehicleServiceTest {
         }
 
         @ParameterizedTest
-        @EnumSource(value = VehicleState.class, names = {"AVAILABLE", "INACTIVE", "UNDER_MAINTENANCE"})
+        @EnumSource(value = VehicleState.class, names = {"AVAILABLE", "INACTIVE"})
         void refusesTheStateTheVehicleAlreadyHas(VehicleState state) {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, state);
 
             assertRefused(vehicle, state, "The vehicle is already " + state + ".");
+        }
+    }
+
+    /**
+     * AC4, AC5 changed by SCRUM-66 (agreed with the PO): only opening a maintenance ticket puts a vehicle into
+     * maintenance, so an operator can't set UNDER_MAINTENANCE by hand from any state; checked after the retired and
+     * in-use rules.
+     */
+    @Nested
+    class MaintenanceOnlyByTicket {
+
+        @ParameterizedTest
+        @EnumSource(value = VehicleState.class, names = {"AVAILABLE", "RESERVED", "INACTIVE", "UNDER_MAINTENANCE"})
+        void cannotBeSetByHand(VehicleState from) {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, from);
+
+            assertRefused(vehicle, VehicleState.UNDER_MAINTENANCE, MAINTENANCE_BY_TICKET_MESSAGE);
+        }
+
+        @Test
+        void aRefusedChangeLeavesTheTripsAlone() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
+
+            assertThatThrownBy(() -> service.changeState(vehicle.getId(), VehicleState.UNDER_MAINTENANCE))
+                    .isInstanceOf(BusinessRuleException.class);
+
+            verify(trips, never()).findByVehicleIdAndStatusStatus(any(), any());
         }
     }
 
