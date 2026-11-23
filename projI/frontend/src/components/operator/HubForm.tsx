@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../services/ApiError'
 import { createHub, hubKeys, updateHub } from '../../services/hubs'
 import type { Hub, HubInput } from '../../types/operator'
+import { HubLocationMap } from './HubLocationMap'
 import { errorMessage, primaryButton, secondaryButton } from './ui'
 
 type Field = keyof HubInput
@@ -81,6 +82,10 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
     setValues((current) => ({ ...current, [field]: value }))
   }
 
+  function pickLocation(latitude: number, longitude: number) {
+    setValues((current) => ({ ...current, latitude: latitude.toFixed(6), longitude: longitude.toFixed(6) }))
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     save.mutate(toInput(values))
@@ -116,6 +121,12 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
         <input {...fieldProps('address')} required maxLength={255} placeholder="Canal Central, Aveiro" />
         <FieldError field="address" message={fieldErrors.address} />
       </div>
+
+      <HubLocationMap
+        latitude={coordinate(values.latitude)}
+        longitude={coordinate(values.longitude)}
+        onPick={pickLocation}
+      />
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
@@ -194,6 +205,13 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
       </div>
     </form>
   )
+}
+
+/** A typed coordinate as a number, or null while it is empty or not a number yet. */
+function coordinate(value: string): number | null {
+  if (value.trim() === '') return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
 }
 
 function FieldError({ field, message }: { field: Field; message?: string }) {

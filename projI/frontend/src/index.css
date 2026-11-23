@@ -106,3 +106,14 @@
     transform: translateX(100%);
   }
 }
+
+/* The error pages' illustration: the pin, barrier or sign floats gently (only with motion-safe) */
+@keyframes error-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
