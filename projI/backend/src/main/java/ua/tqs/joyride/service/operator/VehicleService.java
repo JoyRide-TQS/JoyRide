@@ -44,22 +44,21 @@ public class VehicleService {
     private static final Map<VehicleState, Set<VehicleState>> MANUAL_TRANSITIONS = Map.of(
             AVAILABLE, Set.of(INACTIVE, UNDER_MAINTENANCE),
             INACTIVE, Set.of(AVAILABLE),
-            UNDER_MAINTENANCE, Set.of(AVAILABLE, RESERVED),
             RETIRED, Set.of(INACTIVE, UNDER_MAINTENANCE));
 
     /** Why a vehicle can't get each state from any other state; {@code %s} is its current state. */
     private static final Map<VehicleState, String> REFUSALS = Map.of(
             AVAILABLE, "Only an inactive vehicle or one in maintenance can be made available; this vehicle is %s.",
             INACTIVE, "Only an available vehicle can be deactivated; this vehicle is %s.",
-            UNDER_MAINTENANCE, "Only an available or reserved vehicle can go into maintenance; this vehicle is %s.",
             RETIRED, "Only an inactive vehicle, or one in maintenance that is not repairable, can be retired; "
                     + "this vehicle is %s.");
 
     /**
-     * The states that take a vehicle out of service: its scheduled trips lose it (SCRUM-56), so it is RESERVED only
-     * while it has trips, and the operator assigns those trips another vehicle.
+     * The states an operator sets by hand that take a vehicle out of service: its scheduled trips lose it (SCRUM-56),
+     * so it is RESERVED only while it has trips, and the operator assigns those trips another vehicle. A maintenance
+     * ticket does the same (SCRUM-66, MaintenanceTicketService).
      */
-    private static final Set<VehicleState> OUT_OF_SERVICE = Set.of(INACTIVE, UNDER_MAINTENANCE, RETIRED);
+    private static final Set<VehicleState> OUT_OF_SERVICE = Set.of(INACTIVE, RETIRED);
 
     /** A maintenance ticket is open until it is closed or cancelled. */
     private static final Set<MaintenanceTicketState> OPEN_TICKET_STATES = Set.of(
@@ -123,6 +122,10 @@ public class VehicleService {
         }
         if (target == RESERVED || target == IN_USE) {
             throw new BusinessRuleException("Only bookings, trips and rentals set the RESERVED and IN_USE states.");
+        }
+        if (target == UNDER_MAINTENANCE) {
+            // SCRUM-66: a vehicle goes into maintenance only with a ticket (MaintenanceTicketService)
+            throw new BusinessRuleException("Only opening a maintenance ticket puts a vehicle into maintenance.");
         }
         if (current == target) {
             throw new BusinessRuleException("The vehicle is already " + current + ".");

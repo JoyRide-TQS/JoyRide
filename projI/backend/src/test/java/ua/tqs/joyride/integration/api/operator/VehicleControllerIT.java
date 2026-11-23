@@ -23,6 +23,7 @@ import io.restassured.response.Response;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.MaintenancePriority;
 import ua.tqs.joyride.entity.operator.MaintenanceTicket;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.Vehicle;
@@ -293,6 +294,9 @@ class VehicleControllerIT {
         ticket.setVehicle(vehicle);
         ticket.setCompany(vehicle.getCompany());
         ticket.setTitle("Synthetic problem");
+        ticket.setPriority(MaintenancePriority.HIGH); // SCRUM-66: every ticket has a priority and an SLA deadline
+        ticket.setOpenedAt(TestData.NOW);
+        ticket.setSlaDeadline(TestData.NOW.plusSeconds(4 * 3600L));
         ticket.setStatus(ticketStatuses.findByStatus(state).orElseThrow());
         tickets.save(ticket);
     }
