@@ -1,6 +1,7 @@
 package ua.tqs.joyride.repository.tourist;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -49,6 +50,9 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     /** The tourist's own booking; another tourist's booking is not found, so its existence is not revealed. */
     Optional<Booking> findByIdAndTouristUserId(UUID id, UUID touristUserId);
+
+    /** The bookings made by booking the tourist's itinerary (BR14), paid together (BR25). */
+    List<Booking> findByItineraryIdAndTouristUserId(UUID itineraryId, UUID touristUserId);
 
     /** BR15: marks EXPIRED every unpaid booking made before this instant. Returns how many expired. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
