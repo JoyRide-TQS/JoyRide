@@ -4,9 +4,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.UUID;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
-
 import com.stripe.StripeClient;
 import com.stripe.exception.StripeException;
 import com.stripe.model.PaymentIntent;
@@ -23,10 +20,8 @@ import ua.tqs.joyride.service.payment.PaymentGatewayPort;
  * PaymentIntents, in euros, carrying our payment's id in {@code metadata.paymentId} so the webhook can tell which
  * payment Stripe reports on. Every request sends an idempotency key, so a retry never charges or refunds twice.
  * <p>
- * Only test-mode keys are accepted: JoyRide never moves real money.
+ * Only test-mode keys are accepted: JoyRide never moves real money. Created by {@code PaymentConfig}.
  */
-@Component
-@ConditionalOnProperty(name = "joyride.payments.gateway", havingValue = "stripe")
 public class StripePaymentAdapter implements PaymentGatewayPort {
 
     /** Metadata key of the PaymentIntent with our payment's id; read back by the webhook. */

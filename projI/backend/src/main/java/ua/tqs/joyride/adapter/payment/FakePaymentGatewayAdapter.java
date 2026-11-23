@@ -5,8 +5,6 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 import ua.tqs.joyride.service.payment.PaymentGatewayPort;
 
@@ -14,10 +12,9 @@ import ua.tqs.joyride.service.payment.PaymentGatewayPort;
  * Stands in for Stripe in local runs, tests and E2E ({@code joyride.payments.gateway=fake}): no request leaves the
  * backend and no money moves. A charge is known by an id made from the payment's, so asking again for the same
  * payment gives the same charge, as Stripe does with the idempotency key. The result of a payment arrives, as with
- * Stripe, through the webhook (tests send it themselves, signed with the webhook secret).
+ * Stripe, through the webhook (tests send it themselves, signed with the webhook secret). Created by
+ * {@code PaymentConfig}.
  */
-@Component
-@ConditionalOnProperty(name = "joyride.payments.gateway", havingValue = "fake")
 public class FakePaymentGatewayAdapter implements PaymentGatewayPort {
 
     private static final Logger LOG = LoggerFactory.getLogger(FakePaymentGatewayAdapter.class);
