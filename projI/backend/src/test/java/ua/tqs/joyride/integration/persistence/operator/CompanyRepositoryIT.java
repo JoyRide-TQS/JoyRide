@@ -14,6 +14,7 @@ import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
+import ua.tqs.joyride.entity.operator.LicenceCategory;
 import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.integration.persistence.TestData;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
@@ -79,7 +80,7 @@ class CompanyRepositoryIT {
         Driver loaded = drivers.findById(driver.getId()).orElseThrow();
 
         assertThat(loaded.getLicenceNumber()).isEqualTo("TEST-000001");
-        assertThat(loaded.getLicenceCategory()).isEqualTo("B");
+        assertThat(loaded.getLicenceCategories()).containsExactly(LicenceCategory.B);
         assertThat(loaded.getLicenceExpiry()).isEqualTo(LocalDate.of(2030, 12, 31));
         assertThat(loaded.getFname()).isEqualTo("Test");
         assertThat(loaded.getLname()).isEqualTo("Driver");

@@ -10,7 +10,7 @@ Feature: Register drivers
     # AC1
     Scenario: Register a driver
         Given I am logged in as an operator of "Company A"
-        When I register a driver "Ana" "Sample" with licence number "AV-123456", licence category D and licence expiry date 2030-12-31
+        When I register a driver "Ana" "Sample" with licence number "AV-123456", licence categories "B, D" and licence expiry date 2030-12-31
         Then the driver is created and linked to "Company A"
         And "Ana Sample" appears in my company's list of drivers
 
@@ -22,12 +22,12 @@ Feature: Register drivers
         And I see an error saying the field "<field>" is required
 
         Examples:
-            | field           |
-            | firstName       |
-            | lastName        |
-            | licenceNumber   |
-            | licenceCategory |
-            | licenceExpiry   |
+            | field             |
+            | firstName         |
+            | lastName          |
+            | licenceNumber     |
+            | licenceCategories |
+            | licenceExpiry     |
 
     # AC3
     Scenario: Invalid licence category
