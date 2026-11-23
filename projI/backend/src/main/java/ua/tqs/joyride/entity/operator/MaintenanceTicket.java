@@ -38,6 +38,15 @@ public class MaintenanceTicket extends BaseEntity {
     @Column(name = "sla_deadline")
     private Instant slaDeadline;
 
+    @Column(name = "closed_at")
+    private Instant closedAt;
+
+    @Column(name = "sla_met")
+    private Boolean slaMet;
+
+    @Enumerated(EnumType.STRING)
+    private MaintenanceOutcome outcome;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "status_id")
     private MaintenanceTicketStatus status;
@@ -104,5 +113,30 @@ public class MaintenanceTicket extends BaseEntity {
 
     public void setSlaDeadline(Instant slaDeadline) {
         this.slaDeadline = slaDeadline;
+    }
+
+    public Instant getClosedAt() {
+        return closedAt;
+    }
+
+    public void setClosedAt(Instant closedAt) {
+        this.closedAt = closedAt;
+    }
+
+    /** Whether the ticket was closed by its SLA deadline (BR30); null until it is closed. */
+    public Boolean getSlaMet() {
+        return slaMet;
+    }
+
+    public void setSlaMet(Boolean slaMet) {
+        this.slaMet = slaMet;
+    }
+
+    public MaintenanceOutcome getOutcome() {
+        return outcome;
+    }
+
+    public void setOutcome(MaintenanceOutcome outcome) {
+        this.outcome = outcome;
     }
 }

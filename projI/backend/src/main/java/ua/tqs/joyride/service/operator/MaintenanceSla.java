@@ -22,4 +22,9 @@ public final class MaintenanceSla {
     public static boolean isOverdue(Instant deadline, Instant now) {
         return now.isAfter(deadline);
     }
+
+    /** BR30: a ticket meets its SLA when it is closed by its deadline, exactly at it included. */
+    public static boolean isMet(Instant deadline, Instant closedAt) {
+        return !isOverdue(deadline, closedAt);
+    }
 }

@@ -12,8 +12,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.dto.operator.MaintenanceTicketRequest;
 import ua.tqs.joyride.dto.operator.MaintenanceTicketResponse;
+import ua.tqs.joyride.dto.operator.MaintenanceTicketStateRequest;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
+import ua.tqs.joyride.entity.operator.MaintenanceOutcome;
 import ua.tqs.joyride.entity.operator.MaintenanceTicket;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.Vehicle;
@@ -30,10 +32,11 @@ import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 
 /**
- * Maintenance tickets of the operator's company (SCRUM-66). Opening one is the only way a vehicle goes into
- * maintenance: the ticket is OPEN with an SLA deadline that follows its priority (BR29), and the vehicle becomes
+ * Maintenance tickets of the operator's company. Opening one is the only way a vehicle goes into maintenance
+ * (SCRUM-66): the ticket is OPEN with an SLA deadline that follows its priority (BR29), and the vehicle becomes
  * UNDER_MAINTENANCE (BR5) and leaves its scheduled trips, which keep their driver (as in SCRUM-56) until the operator
- * assigns them another vehicle.
+ * assigns them another vehicle. The ticket then follows its lifecycle ({@link MaintenanceTicketLifecycle}, SCRUM-67);
+ * closing or cancelling the vehicle's last open ticket is the only way out of maintenance (BR30).
  */
 @Service
 @Transactional
@@ -95,6 +98,45 @@ public class MaintenanceTicketService {
         return MaintenanceTicketResponse.from(tickets.save(ticket), now);
     }
 
+    /**
+     * Moves the ticket through its lifecycle (SCRUM-67). Closing records the time and whether the SLA was met (BR30):
+     * a repaired vehicle becomes AVAILABLE once it has no other open ticket, and one that can't be repaired is retired,
+     * with its other open tickets closed too (agreed with the PO). Cancelling frees the vehicle like closing it as
+     * repaired. The ticket, then its vehicle, stay locked until the end of the transaction.
+     */
+    public MaintenanceTicketResponse changeState(UUID id, MaintenanceTicketStateRequest request) {
+        UUID companyId = operatorCompanyId();
+        MaintenanceTicket ticket = tickets.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Maintenance ticket " + id + " not found."));
+        if (!ticket.getCompany().getId().equals(companyId)) {
+            throw new ForbiddenException("The maintenance ticket belongs to another company.");
+        }
+        MaintenanceTicketState target = request.state();
+        MaintenanceTicketLifecycle.ensureCanChange(ticket.getStatus().getStatus(), target);
+        if (target == MaintenanceTicketState.CLOSED && request.outcome() == null) {
+            throw new BusinessRuleException("Say whether the vehicle was repaired to close the ticket.");
+        }
+
+        Instant now = clock.instant();
+        Vehicle vehicle = vehicles.findByIdForUpdate(ticket.getVehicle().getId()).orElseThrow();
+        switch (target) {
+            case CLOSED -> {
+                close(ticket, request.outcome(), now);
+                if (request.outcome() == MaintenanceOutcome.NOT_REPAIRABLE) {
+                    retire(vehicle, ticket, now);
+                } else {
+                    releaseIfNoOtherOpenTicket(vehicle, ticket);
+                }
+            }
+            case CANCELLED -> {
+                ticket.setStatus(ticketStatuses.findByStatus(MaintenanceTicketState.CANCELLED).orElseThrow());
+                releaseIfNoOtherOpenTicket(vehicle, ticket);
+            }
+            default -> ticket.setStatus(ticketStatuses.findByStatus(target).orElseThrow());
+        }
+        return MaintenanceTicketResponse.from(ticket, now);
+    }
+
     /** The company's tickets in these states, the most urgent first; the open ones when no state is given. */
     @Transactional(readOnly = true)
     public List<MaintenanceTicketResponse> list(Set<MaintenanceTicketState> states) {
@@ -103,6 +145,36 @@ public class MaintenanceTicketService {
         Instant now = clock.instant();
         return tickets.findByCompanyIdAndStatusStatusInOrderBySlaDeadlineAsc(companyId, wanted).stream()
                 .map(ticket -> MaintenanceTicketResponse.from(ticket, now))
+                .toList();
+    }
+
+    private void close(MaintenanceTicket ticket, MaintenanceOutcome outcome, Instant now) {
+        ticket.setStatus(ticketStatuses.findByStatus(MaintenanceTicketState.CLOSED).orElseThrow());
+        ticket.setClosedAt(now);
+        ticket.setSlaMet(MaintenanceSla.isMet(ticket.getSlaDeadline(), now));
+        ticket.setOutcome(outcome);
+    }
+
+    /** BR30: the vehicle leaves maintenance, AVAILABLE, only when it has no other open ticket. */
+    private void releaseIfNoOtherOpenTicket(Vehicle vehicle, MaintenanceTicket ticket) {
+        if (vehicle.getStatus().getStatus() == VehicleState.UNDER_MAINTENANCE
+                && otherOpenTickets(vehicle, ticket).isEmpty()) {
+            vehicle.setStatus(vehicleStatuses.findByStatus(VehicleState.AVAILABLE).orElseThrow());
+        }
+    }
+
+    /** AC5: a vehicle that can't be repaired is retired for good; its other open tickets are closed too. */
+    private void retire(Vehicle vehicle, MaintenanceTicket ticket, Instant now) {
+        for (MaintenanceTicket other : otherOpenTickets(vehicle, ticket)) {
+            close(other, MaintenanceOutcome.NOT_REPAIRABLE, now);
+        }
+        vehicle.setRepairable(false);
+        vehicle.setStatus(vehicleStatuses.findByStatus(VehicleState.RETIRED).orElseThrow());
+    }
+
+    private List<MaintenanceTicket> otherOpenTickets(Vehicle vehicle, MaintenanceTicket ticket) {
+        return tickets.findByVehicleIdAndStatusStatusIn(vehicle.getId(), OPEN_STATES).stream()
+                .filter(other -> !other.getId().equals(ticket.getId()))
                 .toList();
     }
 
