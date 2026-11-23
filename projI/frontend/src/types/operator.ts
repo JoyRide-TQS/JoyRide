@@ -171,6 +171,9 @@ export type MaintenancePriority = 'HIGH' | 'MEDIUM' | 'LOW'
 
 export type MaintenanceTicketState = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'CLOSED' | 'CANCELLED'
 
+/** How a ticket was closed (SCRUM-67): the vehicle was repaired, or it can't be and is retired. */
+export type MaintenanceOutcome = 'REPAIRED' | 'NOT_REPAIRABLE'
+
 /** A maintenance ticket of the operator's company (SCRUM-66), as GET /api/v1/maintenance-tickets returns it. */
 export interface MaintenanceTicket {
   id: string
@@ -183,8 +186,15 @@ export interface MaintenanceTicket {
   /** ISO instants */
   openedAt: string
   slaDeadline: string
-  /** The deadline has passed; exactly at it is still on time (BR30) */
+  /** An open ticket past its deadline; exactly at it is still on time (BR30). Never true once closed or cancelled */
   overdue: boolean
+  /** ISO instant; null while open, and for a cancelled ticket (SCRUM-67) */
+  closedAt: string | null
+  /** Closed by the deadline (BR30); null until closed */
+  slaMet: boolean | null
+  outcome: MaintenanceOutcome | null
+  /** The vehicle's state now, e.g. AVAILABLE once its last open ticket is closed */
+  vehicleState: VehicleState
 }
 
 /** The body of POST /api/v1/maintenance-tickets. */

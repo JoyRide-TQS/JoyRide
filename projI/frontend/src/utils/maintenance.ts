@@ -1,4 +1,4 @@
-import type { MaintenancePriority, MaintenanceTicketState, VehicleState } from '../types/operator'
+import type { MaintenanceOutcome, MaintenancePriority, MaintenanceTicketState, VehicleState } from '../types/operator'
 import { formatDay, formatTime } from './tripFormat'
 
 /** The priorities in the order the form offers them, with their SLA (BR29, as in the backend's MaintenanceSla). */
@@ -37,4 +37,14 @@ export const TICKET_VEHICLE_STATES: VehicleState[] = ['AVAILABLE', 'RESERVED', '
 /** "Tue, 1 Dec, 14:00", in Lisbon time. */
 export function formatDeadline(instant: string): string {
   return `${formatDay(instant)}, ${formatTime(instant)}`
+}
+
+export const OUTCOME_LABELS: Record<MaintenanceOutcome, string> = {
+  REPAIRED: 'Repaired',
+  NOT_REPAIRABLE: 'Not repairable',
+}
+
+/** A ticket is open until it is closed or cancelled (SCRUM-67). */
+export function isOpenTicket(state: MaintenanceTicketState): boolean {
+  return state !== 'CLOSED' && state !== 'CANCELLED'
 }

@@ -1,4 +1,9 @@
-import type { MaintenanceTicket, MaintenanceTicketInput, MaintenanceTicketState } from '../types/operator'
+import type {
+  MaintenanceOutcome,
+  MaintenanceTicket,
+  MaintenanceTicketInput,
+  MaintenanceTicketState,
+} from '../types/operator'
 import { api } from './apiClient'
 
 /** Query keys of the company's maintenance tickets, for TanStack Query. */
@@ -23,4 +28,17 @@ export function listMaintenanceTickets(state?: MaintenanceTicketState, signal?: 
  */
 export function openMaintenanceTicket(ticket: MaintenanceTicketInput): Promise<MaintenanceTicket> {
   return api.post<MaintenanceTicket>('/api/v1/maintenance-tickets', ticket)
+}
+
+/**
+ * PUT /api/v1/maintenance-tickets/{id}/state: moves a ticket through its lifecycle (SCRUM-67): ASSIGNED, back to OPEN,
+ * IN_PROGRESS, CLOSED (with an outcome) or CANCELLED. The backend answers a change the lifecycle does not allow with a
+ * 422 and the reason. Closing or cancelling the vehicle's last open ticket takes it out of maintenance.
+ */
+export function changeMaintenanceTicketState(
+  id: string,
+  state: MaintenanceTicketState,
+  outcome?: MaintenanceOutcome,
+): Promise<MaintenanceTicket> {
+  return api.put<MaintenanceTicket>(`/api/v1/maintenance-tickets/${encodeURIComponent(id)}/state`, { state, outcome })
 }
