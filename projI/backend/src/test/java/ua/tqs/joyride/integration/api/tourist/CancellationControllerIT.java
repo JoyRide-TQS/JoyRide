@@ -5,9 +5,6 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -45,10 +42,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
-import ua.tqs.joyride.adapter.payment.FakePaymentGatewayAdapter;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
-import ua.tqs.joyride.exception.PaymentGatewayException;
 import ua.tqs.joyride.service.payment.PaymentGatewayPort;
 import ua.tqs.joyride.service.payment.PaymentService;
 import ua.tqs.joyride.support.KeycloakTokens;
@@ -80,7 +75,7 @@ class CancellationControllerIT {
     @MockitoBean
     private JwtDecoder jwtDecoder;
 
-    /** The fake gateway, watched (and made to fail in one test). */
+    /** The fake gateway, watched: nothing is sent to it before a cancellation is committed. */
     @MockitoSpyBean
     private PaymentGatewayPort gateway;
 
@@ -126,7 +121,11 @@ class CancellationControllerIT {
         verify(gateway, never()).refund(any(), any(), any());
     }
 
-    /** AC1 (BR16): three days ahead, all of it goes back to the payment's charge, once (idempotency key). */
+    /**
+     * AC1 (BR16): three days ahead, all of it goes back. The refund is recorded with the cancellation (PENDING) and the
+     * payment is given back whole; this test's transaction is rolled back, never committed, so the refund is never
+     * sent here (it is sent after the commit: CancellationTransactionsIT).
+     */
     @Test
     void refundsMyPaidBookingInFull() throws Exception {
         String bookingId = book(me, inThreeDays, 2);
@@ -139,11 +138,12 @@ class CancellationControllerIT {
                 .andExpect(jsonPath("$.bookings[0].refundAmount").value(30.00))
                 .andExpect(jsonPath("$.totalRefund").value(30.00));
 
-        verify(gateway).refund(eq(FakePaymentGatewayAdapter.chargeIdOf(UUID.fromString(paymentId))),
-                argThat(amount -> amount.compareTo(new BigDecimal("30.00")) == 0), eq("cancel-" + bookingId));
         assertThat(stateOf(bookingId)).isEqualTo("CANCELLED");
         assertThat(refunded(bookingId)).isEqualByComparingTo("30.00");
+        assertThat(jdbc.queryForObject("select status from refund where booking_id = ?", String.class,
+                UUID.fromString(bookingId))).isEqualTo("PENDING");
         assertThat(paymentStatus(paymentId)).isEqualTo("REFUNDED");
+        verify(gateway, never()).refund(any(), any(), any());
     }
 
     /** AC1 (BR16): ten hours ahead, half; the payment is not refunded whole, so it stays SUCCEEDED. */
@@ -183,22 +183,6 @@ class CancellationControllerIT {
 
         cancel(me, BOOKINGS + "/" + theirs).andExpect(status().isNotFound());
         assertThat(stateOf(theirs)).isEqualTo("PENDING_PAYMENT");
-    }
-
-    /** Stripe cannot be reached: 502, and nothing changes (the booking stays paid, no refund is recorded). */
-    @Test
-    void whenTheGatewayFailsNothingIsCancelled() throws Exception {
-        String bookingId = book(me, inThreeDays, 2);
-        payAndConfirm(BOOKINGS + "/" + bookingId);
-        doThrow(new PaymentGatewayException("Stripe is down", null)).when(gateway).refund(any(), any(), any());
-
-        cancel(me, BOOKINGS + "/" + bookingId)
-                .andExpect(status().isBadGateway())
-                .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON));
-
-        em.clear();
-        assertThat(stateOf(bookingId)).isEqualTo("CONFIRMED");
-        assertThat(refunded(bookingId)).isZero();
     }
 
     // ----- Itineraries -----

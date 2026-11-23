@@ -37,9 +37,6 @@ import ua.tqs.joyride.service.tourist.CancellationService;
         + "trip already started); the detail says why",
         content = @Content(mediaType = CancellationController.PROBLEM_JSON,
                 schema = @Schema(implementation = ProblemDetail.class)))
-@ApiResponse(responseCode = "502", description = "The payment provider did not answer; nothing was cancelled",
-        content = @Content(mediaType = CancellationController.PROBLEM_JSON,
-                schema = @Schema(implementation = ProblemDetail.class)))
 public class CancellationController {
 
     static final String PROBLEM_JSON = "application/problem+json";
@@ -55,7 +52,9 @@ public class CancellationController {
             description = "Cancels a booking of a single trip, or one trip of an itinerary (its other trips are "
                     + "kept). Unpaid (PENDING_PAYMENT): no refund, and its seats are released. Paid (CONFIRMED): "
                     + "refunded to the card by the time left before the trip (BR16): 100% from 24h, 50% from 2h, "
-                    + "nothing after, rounded down to the cent, never more than was paid (BR27).")
+                    + "nothing after (in full when the operator rescheduled the trip), rounded down to the cent, "
+                    + "never more than was paid (BR27). The refund is sent to the card once the cancellation is "
+                    + "saved, and sent again later if the payment provider is unreachable.")
     @ApiResponse(responseCode = "404", description = "No such booking among the tourist's own",
             content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public CancellationResponse cancelBooking(@PathVariable UUID id) {

@@ -55,6 +55,31 @@ class RefundPolicyTest {
         }
     }
 
+    /** SCRUM-55 AC4: the operator rescheduled the trip, so everything goes back, whatever the time left. */
+    @Nested
+    class RescheduledTrip {
+
+        @ParameterizedTest(name = "{0} before the trip: 100%")
+        @CsvSource({"PT23H59M", "PT2H", "PT1H59M", "PT1S"})
+        void isRefundedInFullWhateverTheTimeLeft(Duration beforeTheTrip) {
+            assertThat(RefundPolicy.percentFor(NOW.plus(beforeTheTrip), NOW, true)).isEqualTo(100);
+        }
+
+        @Test
+        void thatAlreadyStartedStillCannotBeCancelled() {
+            Instant departure = NOW;
+
+            assertThatThrownBy(() -> RefundPolicy.percentFor(departure, NOW, true))
+                    .isInstanceOf(BusinessRuleException.class);
+        }
+
+        /** Not rescheduled: the usual BR16 rule. */
+        @Test
+        void notRescheduledFollowsTheUsualRule() {
+            assertThat(RefundPolicy.percentFor(NOW.plus(Duration.ofHours(1)), NOW, false)).isZero();
+        }
+    }
+
     @Nested
     class Amount {
 

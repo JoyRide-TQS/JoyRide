@@ -170,6 +170,25 @@ class PaymentRepositoryIT {
         assertThat(payments.findByIdForUpdate(UUID.randomUUID())).isEmpty();
     }
 
+    /**
+     * SCRUM-61: the payment allocated to the booking, with one of these methods, to refund it (locked while its
+     * refunds are added up); none when the booking was paid otherwise or not at all.
+     */
+    @Test
+    void findsThePaymentOfABookingToLockByItsMethod() {
+        Set<PaymentMethodType> online = Set.of(PaymentMethodType.CARD, PaymentMethodType.MB_WAY);
+        Booking byCard = paidBooking(PaymentMethodType.CARD);
+        Booking inCash = paidBooking(PaymentMethodType.CASH);
+        Booking unpaid = paidBooking(null);
+        em.flush();
+        em.clear();
+
+        assertThat(payments.lockPaymentOfBooking(byCard.getId(), online))
+                .map(payment -> payment.getMethod().getMethod()).hasValue(PaymentMethodType.CARD);
+        assertThat(payments.lockPaymentOfBooking(inCash.getId(), online)).isEmpty();
+        assertThat(payments.lockPaymentOfBooking(unpaid.getId(), online)).isEmpty();
+    }
+
     // ----- Helpers -----
 
     private Tourist tourist() {

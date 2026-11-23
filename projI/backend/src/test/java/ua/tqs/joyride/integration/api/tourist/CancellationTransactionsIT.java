@@ -2,13 +2,18 @@ package ua.tqs.joyride.integration.api.tourist;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,15 +47,26 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.User;
+import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
+import ua.tqs.joyride.exception.PaymentGatewayException;
+import ua.tqs.joyride.integration.persistence.TestData;
+import ua.tqs.joyride.repository.UserRepository;
+import ua.tqs.joyride.repository.operator.OperatorRepository;
 import ua.tqs.joyride.service.payment.PaymentGatewayPort;
 import ua.tqs.joyride.service.payment.PaymentService;
+import ua.tqs.joyride.service.payment.RefundSender;
+import ua.tqs.joyride.support.KeycloakTokens;
 
 /**
  * Cancellations (SCRUM-61) whose transactions really commit (no rollback, unlike CancellationControllerIT), so what is
- * checked is what stays in the database when requests run at the same time: a booking is cancelled, and refunded,
- * once; and a booking cancelled while Stripe reports its payment is never left CONFIRMED, and its money goes back
- * exactly once, whichever arrives first. The data is deleted afterwards.
+ * checked is what stays in the database when requests run at the same time, and what reaches the payment provider
+ * once a cancellation is committed. A booking is cancelled, and refunded, once, whoever cancels it (the tourist, twice,
+ * or the tourist and the trip's operator); a booking cancelled while Stripe reports its payment is never left
+ * CONFIRMED, and its money goes back exactly once, whichever arrives first; an itinerary whose last two trips are
+ * cancelled at once is CANCELLED. A refund is sent after the commit, and one Stripe did not take is sent again with
+ * the same amount and key. The data is deleted afterwards.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -76,8 +92,18 @@ class CancellationTransactionsIT {
     private BookingFixtures fixtures;
 
     @Autowired
+    private RefundSender refunds;
+
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private OperatorRepository operators;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
+    private final List<UUID> operatorUserIds = new ArrayList<>();
     private Jwt me;
     private Trip trip;
 
@@ -94,7 +120,86 @@ class CancellationTransactionsIT {
         jdbc.update("delete from refund");
         jdbc.update("delete from payment_alloc");
         jdbc.update("delete from payment");
+        jdbc.update("delete from notification");
+        operators.deleteAllById(operatorUserIds);
+        users.deleteAllById(operatorUserIds);
         fixtures.deleteCreated();
+    }
+
+    /** The refund reaches Stripe once the cancellation is committed: the amount and key recorded, then SUCCEEDED. */
+    @Test
+    void theRefundIsSentToStripeOnceTheCancellationIsCommitted() throws Exception {
+        String bookingId = paidBooking();
+
+        mvc.perform(cancellation(bookingId)).andExpect(status().isOk());
+
+        verify(gateway).refund(any(), argThat(amount -> amount.compareTo(new BigDecimal("30.00")) == 0),
+                eq("cancel-" + bookingId));
+        assertThat(refundStatus(bookingId)).isEqualTo("SUCCEEDED");
+    }
+
+    /**
+     * Stripe does not take the refund: the cancellation still stands (the tourist's seats are released) and the refund
+     * stays PENDING; sent again later, it goes with the same amount and idempotency key, so Stripe refunds it once.
+     */
+    @Test
+    void aRefundStripeDidNotTakeIsSentAgainWithTheSameAmountAndKey() throws Exception {
+        String bookingId = paidBooking();
+        doThrow(new PaymentGatewayException("Stripe is down", null)).doCallRealMethod()
+                .when(gateway).refund(any(), any(), any());
+
+        mvc.perform(cancellation(bookingId)).andExpect(status().isOk());
+        assertThat(stateOf(bookingId)).isEqualTo("CANCELLED");
+        assertThat(refundStatus(bookingId)).isEqualTo("PENDING");
+
+        refunds.sendPendingRecordedBefore(BookingControllerIT.NOW.plusSeconds(1));
+
+        verify(gateway, times(2)).refund(any(), argThat(amount -> amount.compareTo(new BigDecimal("30.00")) == 0),
+                eq("cancel-" + bookingId));
+        assertThat(refundStatus(bookingId)).isEqualTo("SUCCEEDED");
+    }
+
+    /**
+     * The tourist cancels their paid booking while the operator cancels the trip. Whoever comes second finds the
+     * booking already CANCELLED (the tourist is refused; the operator leaves it alone): one refund, sent once (BR27).
+     */
+    @RepeatedTest(5)
+    void theTouristAndTheOperatorCancellingAtOnceRefundOnce() throws Exception {
+        String bookingId = paidBooking();
+        Jwt operator = operatorOf(trip);
+
+        List<Integer> statuses = atTheSameTime(2, List.<Callable<Integer>>of(
+                () -> mvc.perform(cancellation(bookingId)).andReturn().getResponse().getStatus(),
+                () -> mvc.perform(as(operator, put("/api/v1/company/trips/" + trip.getId() + "/state")
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"state\": \"CANCELLED\"}")))
+                        .andReturn().getResponse().getStatus()));
+
+        assertThat(statuses.get(1)).as("operator").isEqualTo(200);
+        assertThat(statuses.get(0)).as("tourist").isIn(200, 422);
+        assertThat(stateOf(bookingId)).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("select count(*) from refund where booking_id = ?", Integer.class,
+                UUID.fromString(bookingId))).isEqualTo(1);
+        verify(gateway, times(1)).refund(any(), any(), any());
+    }
+
+    /**
+     * The last two trips of an itinerary cancelled at once: each sees the other's cancellation, so the itinerary is
+     * CANCELLED (not left BOOKED with nothing in it).
+     */
+    @RepeatedTest(5)
+    void cancellingTheLastTwoTripsOfAnItineraryAtOnceCancelsIt() throws Exception {
+        Trip later = fixtures.trip(VehicleCategory.MOLICEIRO, trip.getScheduledStart().plus(Duration.ofHours(2)), 10);
+        String itineraryId = bookItinerary(trip, later);
+        List<String> itsBookings = jdbc.queryForList("select id from booking where itinerary_id = ?", UUID.class,
+                UUID.fromString(itineraryId)).stream().map(UUID::toString).toList();
+
+        List<Integer> statuses = atTheSameTime(2, List.<Callable<Integer>>of(
+                () -> mvc.perform(cancellation(itsBookings.get(0))).andReturn().getResponse().getStatus(),
+                () -> mvc.perform(cancellation(itsBookings.get(1))).andReturn().getResponse().getStatus()));
+
+        assertThat(statuses).containsOnly(200);
+        assertThat(jdbc.queryForObject("select status from itinerary where id = ?", String.class,
+                UUID.fromString(itineraryId))).isEqualTo("CANCELLED");
     }
 
     /** One cancellation wins; the others find the booking CANCELLED. One refund, asked of Stripe once. */
@@ -140,6 +245,48 @@ class CancellationTransactionsIT {
     }
 
     // ----- Helpers -----
+
+    /** A booking of two seats (30.00), paid: the payment is started, then Stripe reports it succeeded. */
+    private String paidBooking() throws Exception {
+        String bookingId = book();
+        payments.paymentConfirmed(UUID.fromString(startPayment(bookingId)));
+        return bookingId;
+    }
+
+    /** An operator of the trip's company, with the access token Keycloak would issue them. */
+    private Jwt operatorOf(Trip ofTheirCompany) {
+        User user = users.save(TestData.user());
+        Operator operator = new Operator();
+        operator.setUser(user);
+        operator.setCompany(ofTheirCompany.getCompany());
+        operators.save(operator);
+        operatorUserIds.add(user.getId());
+        Jwt token = KeycloakTokens.accessToken(user.getExternalId(), user.getExternalId() + "@example.test",
+                KeycloakTokens.ADULT_BIRTH_DATE, "OPERATOR");
+        when(jwtDecoder.decode(token.getTokenValue())).thenReturn(token);
+        return token;
+    }
+
+    /** Builds and books my itinerary of one person with these trips (SCRUM-60); not paid. */
+    private String bookItinerary(Trip... trips) throws Exception {
+        mvc.perform(as(me, post("/api/v1/itineraries").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"seats\": 1}")))
+                .andExpect(status().isCreated());
+        for (Trip added : trips) {
+            mvc.perform(as(me, post("/api/v1/itineraries/draft/trips").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tripId\": \"" + added.getId() + "\"}")))
+                    .andExpect(status().isOk());
+        }
+        String body = mvc.perform(as(me, post("/api/v1/itineraries/draft/bookings")))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.id");
+    }
+
+    private String refundStatus(String bookingId) {
+        return jdbc.queryForObject("select status from refund where booking_id = ?", String.class,
+                UUID.fromString(bookingId));
+    }
 
     private String book() throws Exception {
         String body = mvc.perform(as(me, post("/api/v1/bookings").contentType(MediaType.APPLICATION_JSON)

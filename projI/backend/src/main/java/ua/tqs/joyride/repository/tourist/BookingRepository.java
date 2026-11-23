@@ -87,6 +87,28 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Query("select b from Booking b where b.id = :id and b.tourist.userId = :touristId")
     Optional<Booking> lockByIdAndTourist(@Param("id") UUID id, @Param("touristId") UUID touristId);
 
+    /**
+     * The itinerary the tourist's booking was booked with; empty for a single trip (or a booking that is not theirs).
+     * Read without loading the booking, so the bookings can then be locked and read afresh.
+     */
+    @Query("select b.itinerary.id from Booking b where b.id = :id and b.tourist.userId = :touristId")
+    Optional<UUID> itineraryOf(@Param("id") UUID id, @Param("touristId") UUID touristId);
+
+    /**
+     * The bookings of a trip in these states, locked like {@link #lockByIdAndTourist} and in id order: an operator
+     * cancelling the trip and its tourists cancelling their bookings happen one after the other (SCRUM-55, SCRUM-61).
+     * The state is checked in a subquery, so only the bookings are locked.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select b from Booking b
+            where b.trip.id = :tripId
+                and b.status.id in (select s.id from BookingStatus s where s.status in :states)
+            order by b.id
+            """)
+    List<Booking> lockByTripIdAndStatusIn(@Param("tripId") UUID tripId,
+            @Param("states") Collection<BookingState> states);
+
     /** The bookings of the tourist's itinerary, locked like {@link #lockByIdAndTourist}, in id order (no deadlock). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

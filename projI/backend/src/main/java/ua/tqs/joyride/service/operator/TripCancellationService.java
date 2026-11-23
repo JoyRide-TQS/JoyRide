@@ -71,12 +71,14 @@ public class TripCancellationService {
         return TripAccess.toResponse(trip);
     }
 
-    /** AC7, AC8: each booking is refunded if it was paid online, cancelled, and its tourist told. */
+    /**
+     * AC7, AC8: each booking is refunded if it was paid online, cancelled, and its tourist told. The bookings are
+     * locked, so a tourist cancelling theirs at the same moment is refused or refunded, never both (BR27, SCRUM-61).
+     */
     private void cancelTheBookings(Trip trip) {
         BookingStatus cancelled = bookingStatuses.findByStatus(BookingState.CANCELLED)
                 .orElseThrow(() -> new IllegalStateException("The booking status CANCELLED is missing."));
-        for (Booking booking : bookings.findByTripIdAndStatusStatusIn(trip.getId(),
-                TripChangeService.ACTIVE_BOOKINGS)) {
+        for (Booking booking : bookings.lockByTripIdAndStatusIn(trip.getId(), TripChangeService.ACTIVE_BOOKINGS)) {
             boolean refunded = refunds.refundIfPaidOnline(booking);
             booking.setStatus(cancelled);
             notifications.notifyTourist(booking, NotificationType.TRIP_CANCELLED,

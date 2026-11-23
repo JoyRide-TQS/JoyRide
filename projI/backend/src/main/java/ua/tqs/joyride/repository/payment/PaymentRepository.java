@@ -1,5 +1,6 @@
 package ua.tqs.joyride.repository.payment;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
 import ua.tqs.joyride.entity.payment.Payment;
+import ua.tqs.joyride.entity.payment.PaymentMethodType;
 import ua.tqs.joyride.entity.payment.PaymentStatus;
 
 @Repository
@@ -32,13 +34,17 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     Optional<Payment> findFirstByBookingsIdAndStatus(UUID bookingId, PaymentStatus status);
 
     /**
-     * The successful payment that paid the booking, locked until the end of the transaction, so what is refunded of
-     * it is added up one cancellation at a time and never exceeds it (BR27, SCRUM-61).
+     * The payment with one of these methods that paid the booking (the one allocated to it, BR25), locked until the
+     * end of the transaction, so what is refunded of it is added up one cancellation at a time and never exceeds it
+     * (BR27, SCRUM-61). The conditions are in a subquery, so only the payment row is locked.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
-            select p from Payment p join p.bookings b
-            where b.id = :bookingId and p.status = ua.tqs.joyride.entity.payment.PaymentStatus.SUCCEEDED
+            select p from Payment p
+            where p.id in (
+                select a.payment.id from PaymentAlloc a
+                where a.booking.id = :bookingId and a.payment.method.method in :methods)
             """)
-    Optional<Payment> lockSucceededOfBooking(@Param("bookingId") UUID bookingId);
+    Optional<Payment> lockPaymentOfBooking(@Param("bookingId") UUID bookingId,
+            @Param("methods") Collection<PaymentMethodType> methods);
 }

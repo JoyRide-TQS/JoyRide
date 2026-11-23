@@ -146,7 +146,7 @@ class TripCancellationServiceTest {
         void cancelsAndRefundsTheBookingsPaidOnline() {
             loggedInAsOperatorOf(myCompany);
             Booking paidOnline = booking(BookingState.CONFIRMED);
-            when(bookings.findByTripIdAndStatusStatusIn(trip.getId(), ACTIVE)).thenReturn(List.of(paidOnline));
+            when(bookings.lockByTripIdAndStatusIn(trip.getId(), ACTIVE)).thenReturn(List.of(paidOnline));
             when(refunds.refundIfPaidOnline(paidOnline)).thenReturn(true);
 
             service.cancelTrip(trip.getId());
@@ -163,7 +163,7 @@ class TripCancellationServiceTest {
             loggedInAsOperatorOf(myCompany);
             Booking unpaid = booking(BookingState.PENDING_PAYMENT);
             Booking payInPerson = booking(BookingState.CONFIRMED);
-            when(bookings.findByTripIdAndStatusStatusIn(trip.getId(), ACTIVE)).thenReturn(List.of(unpaid, payInPerson));
+            when(bookings.lockByTripIdAndStatusIn(trip.getId(), ACTIVE)).thenReturn(List.of(unpaid, payInPerson));
             lenient().when(refunds.refundIfPaidOnline(any())).thenReturn(false);
 
             service.cancelTrip(trip.getId());
@@ -184,11 +184,11 @@ class TripCancellationServiceTest {
         void cancelsOnlyTheBookingsOfThisTrip() {
             loggedInAsOperatorOf(myCompany);
             Booking ofThisTrip = booking(BookingState.CONFIRMED);
-            when(bookings.findByTripIdAndStatusStatusIn(trip.getId(), ACTIVE)).thenReturn(List.of(ofThisTrip));
+            when(bookings.lockByTripIdAndStatusIn(trip.getId(), ACTIVE)).thenReturn(List.of(ofThisTrip));
 
             service.cancelTrip(trip.getId());
 
-            verify(bookings).findByTripIdAndStatusStatusIn(trip.getId(), ACTIVE);
+            verify(bookings).lockByTripIdAndStatusIn(trip.getId(), ACTIVE);
             assertThat(ofThisTrip.getStatus()).isSameAs(cancelledBooking);
         }
 
@@ -217,7 +217,7 @@ class TripCancellationServiceTest {
                     .isInstanceOf(BusinessRuleException.class)
                     .hasMessageContaining("scheduled");
             assertThat(trip.getStatus().getStatus()).isEqualTo(state);
-            verify(bookings, never()).findByTripIdAndStatusStatusIn(any(), any());
+            verify(bookings, never()).lockByTripIdAndStatusIn(any(), any());
         }
 
         @Test

@@ -5,14 +5,17 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-import ua.tqs.joyride.entity.tourist.Booking;
-import ua.tqs.joyride.payment.PaymentGateway;
+import ua.tqs.joyride.adapter.payment.FakePaymentGatewayAdapter;
 
 /**
- * Test stand-in for Stripe (SCRUM-55): remembers every refund asked for, so a test can check who was refunded and how
- * much. {@link #clear()} forgets them, between tests.
+ * Test stand-in for Stripe (SCRUM-55, SCRUM-61): the fake gateway (no request leaves the test), which also remembers
+ * every refund of a cancelled booking asked for, so a test can check who was refunded and how much. Those refunds are
+ * asked with the idempotency key {@code cancel-<booking id>}, which tells the booking. {@link #clear()} forgets them,
+ * between tests.
  */
-public class RecordingPaymentGateway implements PaymentGateway {
+public class RecordingPaymentGateway extends FakePaymentGatewayAdapter {
+
+    private static final String CANCELLATION_KEY = "cancel-";
 
     /** A refund asked for: the booking and the amount. */
     public record Refund(UUID bookingId, BigDecimal amount) {
@@ -21,8 +24,11 @@ public class RecordingPaymentGateway implements PaymentGateway {
     private final List<Refund> refunds = new CopyOnWriteArrayList<>();
 
     @Override
-    public void refund(Booking booking, BigDecimal amount) {
-        refunds.add(new Refund(booking.getId(), amount));
+    public void refund(String externalId, BigDecimal amount, String idempotencyKey) {
+        super.refund(externalId, amount, idempotencyKey);
+        if (idempotencyKey.startsWith(CANCELLATION_KEY)) {
+            refunds.add(new Refund(UUID.fromString(idempotencyKey.substring(CANCELLATION_KEY.length())), amount));
+        }
     }
 
     public List<Refund> refunds() {

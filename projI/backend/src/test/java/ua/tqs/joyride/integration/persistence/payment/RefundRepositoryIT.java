@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentMethodType;
 import ua.tqs.joyride.entity.payment.PaymentStatus;
 import ua.tqs.joyride.entity.payment.Refund;
+import ua.tqs.joyride.entity.payment.RefundStatus;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.integration.persistence.TestData;
@@ -70,6 +72,50 @@ class RefundRepositoryIT {
         assertThat(loaded.getAmount()).isEqualByComparingTo("15.00");
         assertThat(loaded.getPercent()).isEqualTo(50);
         assertThat(loaded.getCreatedAt()).isEqualTo(NOW);
+    }
+
+    /** Recorded with the cancellation, a refund waits to be sent to the payment provider. */
+    @Test
+    void aNewRefundIsPending() {
+        Booking booking = booking();
+
+        Refund saved = refunds.saveAndFlush(refund(payment("30.00", booking), booking, "30.00", 100));
+
+        assertThat(saved.getStatus()).isEqualTo(RefundStatus.PENDING);
+    }
+
+    /** The job sends again the refunds still PENDING recorded before an instant, oldest first; never SUCCEEDED ones. */
+    @Test
+    void findsThePendingRefundsRecordedBeforeAnInstant() {
+        Booking older = booking();
+        Booking newer = booking();
+        Booking taken = booking();
+        Booking justNow = booking();
+        Payment payment = payment("40.00", older, newer, taken, justNow);
+        Refund olderRefund = refund(payment, older, "10.00", 100);
+        olderRefund.setCreatedAt(NOW.minusSeconds(300));
+        Refund newerRefund = refunds.save(refund(payment, newer, "10.00", 100));
+        Refund takenRefund = refund(payment, taken, "10.00", 100);
+        takenRefund.setStatus(RefundStatus.SUCCEEDED);
+        refunds.save(olderRefund);
+        refunds.save(takenRefund);
+        Refund justNowRefund = refund(payment, justNow, "10.00", 100);
+        justNowRefund.setCreatedAt(NOW.plusSeconds(60));
+        refunds.saveAndFlush(justNowRefund);
+
+        assertThat(refunds.findPendingRecordedBefore(NOW.plusSeconds(1)))
+                .containsExactly(olderRefund.getId(), newerRefund.getId());
+    }
+
+    @Test
+    void findsARefundToLockByItsId() {
+        Booking booking = booking();
+        Refund saved = refunds.saveAndFlush(refund(payment("30.00", booking), booking, "15.00", 50));
+        em.clear();
+
+        assertThat(refunds.findByIdForUpdate(saved.getId())).map(Refund::getAmount).get()
+                .satisfies(amount -> assertThat(amount).isEqualByComparingTo("15.00"));
+        assertThat(refunds.findByIdForUpdate(UUID.randomUUID())).isEmpty();
     }
 
     @Test

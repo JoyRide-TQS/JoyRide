@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -44,11 +43,11 @@ import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentStatus;
 import ua.tqs.joyride.entity.payment.Refund;
+import ua.tqs.joyride.entity.payment.RefundStatus;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.entity.tourist.BookingStatus;
 import ua.tqs.joyride.exception.BusinessRuleException;
-import ua.tqs.joyride.exception.PaymentGatewayException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.ItineraryRepository;
 import ua.tqs.joyride.repository.payment.PaymentRepository;
@@ -58,14 +57,16 @@ import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
-import ua.tqs.joyride.service.payment.PaymentGatewayPort;
+import ua.tqs.joyride.service.payment.BookingRefunds;
+import ua.tqs.joyride.service.payment.RefundSender;
 import ua.tqs.joyride.service.tourist.CancellationService;
 
 /**
- * Cancelling bookings (SCRUM-61), with the payment gateway mocked: a booking of a single trip, one trip of an
- * itinerary or a whole itinerary. An unpaid booking is cancelled with no refund; a paid one is refunded by BR16 (100%
- * from 24h before the trip, 50% from 2h, nothing after), rounded down to the cent, never more than its payment (BR27).
- * A booking already cancelled, completed or expired, or whose trip already started, cannot be cancelled (AC6).
+ * Cancelling bookings (SCRUM-61), with the repositories and the refund sender mocked: a booking of a single trip, one
+ * trip of an itinerary or a whole itinerary. An unpaid booking is cancelled with no refund; a paid one is refunded by
+ * BR16 (100% from 24h before the trip, 50% from 2h, nothing after; in full when the operator rescheduled the trip),
+ * rounded down to the cent, never more than its payment (BR27). A booking already cancelled, completed or expired, or
+ * whose trip already started, cannot be cancelled (AC6).
  */
 @ExtendWith(MockitoExtension.class)
 class CancellationServiceTest {
@@ -91,8 +92,9 @@ class CancellationServiceTest {
     @Mock
     private RefundRepository refunds;
 
+    /** Sends the recorded refunds to the payment provider once the cancellation is committed (RefundSenderTest). */
     @Mock
-    private PaymentGatewayPort gateway;
+    private RefundSender sender;
 
     @Mock
     private CurrentUserProvider currentUser;
@@ -105,8 +107,9 @@ class CancellationServiceTest {
         lenient().when(statuses.findByStatus(any())).thenAnswer(call -> Optional.of(status(call.getArgument(0))));
         lenient().when(refunds.refundedOfPayment(any())).thenReturn(BigDecimal.ZERO);
         lenient().when(refunds.save(any(Refund.class))).thenAnswer(call -> call.getArgument(0));
-        service = new CancellationService(bookings, statuses, itineraries, payments, refunds, gateway, currentUser,
-                Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
+        Clock clock = Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE);
+        service = new CancellationService(bookings, statuses, itineraries,
+                new BookingRefunds(payments, refunds, sender, clock), currentUser, clock);
     }
 
     @Nested
@@ -123,7 +126,7 @@ class CancellationServiceTest {
                     new CancelledBooking(booking.getId(), BookingState.CANCELLED, 0, BigDecimal.ZERO.setScale(2)));
             assertThat(response.totalRefund()).isEqualByComparingTo("0");
             assertThat(stateOf(booking)).isEqualTo(BookingState.CANCELLED);
-            verifyNoInteractions(gateway);
+            verifyNoInteractions(sender);
             verify(refunds, never()).save(any());
         }
 
@@ -173,7 +176,7 @@ class CancellationServiceTest {
                     assertThat(saved.getCreatedAt()).isEqualTo(NOW);
                 });
             } else {
-                verifyNoInteractions(gateway);
+                verifyNoInteractions(sender);
                 verify(refunds, never()).save(any());
             }
         }
@@ -190,15 +193,48 @@ class CancellationServiceTest {
             verifyRefunded(booking, "1.66");
         }
 
-        /** The idempotency key is the booking: asked again (e.g. after a timeout), Stripe refunds it only once. */
+        /**
+         * The refund is recorded PENDING with the cancellation and only sent to the payment provider once that is
+         * committed, with the amount recorded (how it is sent: RefundSenderTest).
+         */
         @Test
-        void refundsWithTheBookingAsIdempotencyKey() {
+        void theRefundIsRecordedAndSentOnlyOnceTheCancellationIsCommitted() {
             Booking booking = mine(paid("20.00", IN_THREE_DAYS));
             paidWith(booking);
 
             service.cancelBooking(booking.getId());
 
-            verify(gateway).refund(eq(INTENT_ID), any(), eq("cancel-" + booking.getId()));
+            Refund refund = savedRefund();
+            assertThat(refund.getStatus()).isEqualTo(RefundStatus.PENDING);
+            verify(sender).sendAfterCommit(refund);
+        }
+
+        /**
+         * SCRUM-55 AC4: the operator rescheduled the trip, so the tourist gets everything back, even an hour before
+         * (BR16 alone would give nothing).
+         */
+        @Test
+        void aRescheduledTripIsRefundedInFullWhateverTheTimeLeft() {
+            Booking booking = mine(paid("20.00", Duration.ofHours(1)));
+            booking.setRescheduledAt(NOW.minus(Duration.ofDays(1)));
+            paidWith(booking);
+
+            CancellationResponse response = service.cancelBooking(booking.getId());
+
+            assertThat(response.bookings()).containsExactly(
+                    new CancelledBooking(booking.getId(), BookingState.CANCELLED, 100, new BigDecimal("20.00")));
+            verifyRefunded(booking, "20.00");
+        }
+
+        /** A rescheduled trip that already started can no longer be cancelled either. */
+        @Test
+        void aRescheduledTripThatAlreadyStartedIsRefused() {
+            Booking booking = mine(paid("20.00", Duration.ofMinutes(-5)));
+            booking.setRescheduledAt(NOW.minus(Duration.ofDays(1)));
+            paidWith(booking);
+
+            assertRefused(() -> service.cancelBooking(booking.getId()));
+            assertThat(stateOf(booking)).isEqualTo(BookingState.CONFIRMED);
         }
 
         @Test
@@ -268,27 +304,14 @@ class CancellationServiceTest {
         @Test
         void aBookingNotPaidOnlineIsCancelledWithNoRefund() {
             Booking booking = mine(paid("20.00", IN_THREE_DAYS));
-            when(payments.lockSucceededOfBooking(booking.getId())).thenReturn(Optional.empty());
+            when(payments.lockPaymentOfBooking(eq(booking.getId()), any())).thenReturn(Optional.empty());
 
             CancellationResponse response = service.cancelBooking(booking.getId());
 
             assertThat(response.bookings()).containsExactly(
                     new CancelledBooking(booking.getId(), BookingState.CANCELLED, 0, BigDecimal.ZERO.setScale(2)));
             assertThat(stateOf(booking)).isEqualTo(BookingState.CANCELLED);
-            verifyNoInteractions(gateway);
-            verify(refunds, never()).save(any());
-        }
-
-        /** Stripe cannot be reached: the error reaches the tourist (502) and no refund is recorded. */
-        @Test
-        void aGatewayErrorRecordsNoRefund() {
-            Booking booking = mine(paid("20.00", IN_THREE_DAYS));
-            paidWith(booking);
-            doThrow(new PaymentGatewayException("Stripe is down", null))
-                    .when(gateway).refund(any(), any(), any());
-
-            assertThatThrownBy(() -> service.cancelBooking(booking.getId()))
-                    .isInstanceOf(PaymentGatewayException.class);
+            verifyNoInteractions(sender);
             verify(refunds, never()).save(any());
         }
     }
@@ -324,7 +347,7 @@ class CancellationServiceTest {
             when(bookings.lockByIdAndTourist(unknown, TOURIST_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.cancelBooking(unknown)).isInstanceOf(ResourceNotFoundException.class);
-            verifyNoInteractions(gateway);
+            verifyNoInteractions(sender);
         }
     }
 
@@ -360,7 +383,7 @@ class CancellationServiceTest {
             assertThat(stateOf(trips.get(0))).isEqualTo(BookingState.CANCELLED);
             assertThat(stateOf(trips.get(1))).isEqualTo(BookingState.PENDING_PAYMENT);
             assertThat(itinerary.getStatus()).isEqualTo(ItineraryState.BOOKED);
-            verifyNoInteractions(gateway);
+            verifyNoInteractions(sender);
         }
 
         /** Its last trip still active is cancelled: the itinerary is CANCELLED too. */
@@ -376,6 +399,56 @@ class CancellationServiceTest {
             service.cancelBooking(trips.get(1).getId());
 
             assertThat(itinerary.getStatus()).isEqualTo(ItineraryState.CANCELLED);
+        }
+
+        /** A trip left unpaid past its 15 minutes counts as gone too: nothing is left of the itinerary. */
+        @Test
+        void cancellingItsLastTripBesideAnExpiredOneCancelsTheItinerary() {
+            Itinerary itinerary = itinerary(ItineraryState.BOOKED);
+            Booking expired = unpaid("10.00", IN_THREE_DAYS);
+            expired.setStatus(status(BookingState.EXPIRED));
+            List<Booking> trips = itsBookings(itinerary, expired, unpaid("20.00", IN_THREE_DAYS));
+            mine(trips.get(1));
+
+            service.cancelBooking(trips.get(1).getId());
+
+            assertThat(itinerary.getStatus()).isEqualTo(ItineraryState.CANCELLED);
+        }
+
+        /**
+         * A trip of the itinerary already happened (COMPLETED): cancelling the one left does not make the whole
+         * itinerary CANCELLED, as part of it was done.
+         */
+        @Test
+        void anItineraryWithACompletedTripStaysBooked() {
+            Itinerary itinerary = itinerary(ItineraryState.BOOKED);
+            Booking done = paid("10.00", Duration.ofHours(-5));
+            done.setStatus(status(BookingState.COMPLETED));
+            List<Booking> trips = itsBookings(itinerary, done, paid("20.00", IN_THREE_DAYS));
+            paidWith(trips.get(0), trips.get(1));
+            mine(trips.get(1));
+
+            service.cancelBooking(trips.get(1).getId());
+
+            assertThat(stateOf(trips.get(1))).isEqualTo(BookingState.CANCELLED);
+            assertThat(itinerary.getStatus()).isEqualTo(ItineraryState.BOOKED);
+        }
+
+        /**
+         * All the itinerary's bookings are locked, not only the one cancelled, so two of its trips cancelled at the
+         * same time are handled one after the other and the second sees the first CANCELLED.
+         */
+        @Test
+        void lockingOneTripLocksTheWholeItinerary() {
+            Itinerary itinerary = itinerary(ItineraryState.BOOKED);
+            List<Booking> trips = itsBookings(itinerary, unpaid("10.00", IN_THREE_DAYS),
+                    unpaid("20.00", IN_THREE_DAYS));
+            mine(trips.get(0));
+
+            service.cancelBooking(trips.get(0).getId());
+
+            verify(bookings).lockAllOfItinerary(itinerary.getId(), TOURIST_ID);
+            verify(bookings, never()).lockByIdAndTourist(any(), any());
         }
     }
 
@@ -399,7 +472,7 @@ class CancellationServiceTest {
             assertThat(response.totalRefund()).isEqualByComparingTo("21.66");
             verifyRefunded(trips.get(1), "1.66");
             verifyRefunded(trips.get(2), "20.00");
-            verify(gateway, times(2)).refund(any(), any(), any());
+            verify(sender, times(2)).sendAfterCommit(any());
             verify(refunds, times(2)).save(any());
             assertThat(trips).allSatisfy(booking -> assertThat(stateOf(booking)).isEqualTo(BookingState.CANCELLED));
             assertThat(itinerary.getStatus()).isEqualTo(ItineraryState.CANCELLED);
@@ -417,7 +490,7 @@ class CancellationServiceTest {
             assertThat(response.totalRefund()).isEqualByComparingTo("0");
             assertThat(trips).allSatisfy(booking -> assertThat(stateOf(booking)).isEqualTo(BookingState.CANCELLED));
             assertThat(itinerary.getStatus()).isEqualTo(ItineraryState.CANCELLED);
-            verifyNoInteractions(gateway);
+            verifyNoInteractions(sender);
         }
 
         /** Trips already cancelled (one by one) or expired are left as they are and not refunded again. */
@@ -435,7 +508,7 @@ class CancellationServiceTest {
             CancellationResponse response = service.cancelItinerary(itinerary.getId());
 
             assertThat(response.bookings()).extracting(CancelledBooking::id).containsExactly(active.getId());
-            verify(gateway, times(1)).refund(any(), any(), any());
+            verify(sender, times(1)).sendAfterCommit(any());
             verifyRefunded(active, "20.00");
             assertThat(stateOf(expired)).isEqualTo(BookingState.EXPIRED);
             assertThat(itinerary.getStatus()).isEqualTo(ItineraryState.CANCELLED);
@@ -487,7 +560,7 @@ class CancellationServiceTest {
             when(itineraries.findByIdAndUserId(unknown, TOURIST_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.cancelItinerary(unknown)).isInstanceOf(ResourceNotFoundException.class);
-            verifyNoInteractions(gateway);
+            verifyNoInteractions(sender);
         }
     }
 
@@ -517,13 +590,18 @@ class CancellationServiceTest {
         return booking;
     }
 
-    /** The booking, found (and locked) among the tourist's own. */
+    /**
+     * The booking, found (and locked) among the tourist's own; for a trip of an itinerary, with the itinerary's other
+     * bookings ({@link #itsBookings}).
+     */
     private Booking mine(Booking booking) {
+        lenient().when(bookings.itineraryOf(booking.getId(), TOURIST_ID))
+                .thenAnswer(call -> Optional.ofNullable(booking.getItinerary()).map(Itinerary::getId));
         lenient().when(bookings.lockByIdAndTourist(booking.getId(), TOURIST_ID)).thenReturn(Optional.of(booking));
         return booking;
     }
 
-    /** One successful payment of these bookings, for their total, that Stripe knows as {@link #INTENT_ID}. */
+    /** One successful online payment of these bookings, for their total, that Stripe knows as {@link #INTENT_ID}. */
     private Payment paidWith(Booking... paidBookings) {
         Payment payment = new Payment();
         ReflectionTestUtils.setField(payment, "id", UUID.randomUUID());
@@ -533,7 +611,7 @@ class CancellationServiceTest {
         payment.setAmount(List.of(paidBookings).stream().map(Booking::getPrice)
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
         for (Booking booking : paidBookings) {
-            lenient().when(payments.lockSucceededOfBooking(booking.getId())).thenReturn(Optional.of(payment));
+            lenient().when(payments.lockPaymentOfBooking(eq(booking.getId()), any())).thenReturn(Optional.of(payment));
         }
         return payment;
     }
@@ -553,13 +631,13 @@ class CancellationServiceTest {
         List<Booking> list = List.of(itsBookings);
         list.forEach(booking -> booking.setItinerary(itinerary));
         lenient().when(bookings.lockAllOfItinerary(itinerary.getId(), TOURIST_ID)).thenReturn(list);
-        lenient().when(bookings.findByItineraryIdAndTouristUserId(itinerary.getId(), TOURIST_ID)).thenReturn(list);
         return list;
     }
 
+    /** A refund of this amount was recorded for the booking and handed over to be sent after the commit. */
     private void verifyRefunded(Booking booking, String amount) {
-        verify(gateway).refund(eq(INTENT_ID), argThat(refund -> refund.compareTo(new BigDecimal(amount)) == 0),
-                eq("cancel-" + booking.getId()));
+        verify(sender).sendAfterCommit(argThat(refund -> refund.getBooking() == booking
+                && refund.getAmount().compareTo(new BigDecimal(amount)) == 0));
     }
 
     private Refund savedRefund() {
@@ -570,7 +648,7 @@ class CancellationServiceTest {
 
     private void assertRefused(ThrowingCallable call) {
         assertThatThrownBy(call).isInstanceOf(BusinessRuleException.class).hasMessageMatching("(?s).+");
-        verify(gateway, never()).refund(any(), any(), any());
+        verify(sender, never()).sendAfterCommit(any());
         verify(refunds, never()).save(any());
     }
 
