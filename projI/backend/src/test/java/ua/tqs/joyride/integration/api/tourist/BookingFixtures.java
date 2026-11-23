@@ -14,6 +14,7 @@ import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
@@ -52,6 +53,7 @@ class BookingFixtures {
 
     private final List<UUID> userIds = new ArrayList<>();
     private final List<Trip> createdTrips = new ArrayList<>();
+    private final List<UUID> driverIds = new ArrayList<>();
 
     @SuppressWarnings("java:S107") // one repository per table the tests fill
     BookingFixtures(UserRepository users, TouristRepository tourists, CompanyRepository companies, HubRepository hubs,
@@ -97,7 +99,9 @@ class BookingFixtures {
         vehicles.save(vehicle);
 
         Trip trip = TestData.trip(company, hub, vehicle);
-        trip.setDriver(drivers.save(TestData.driverWithUniqueLicence(company)));
+        Driver driver = drivers.save(TestData.driverWithUniqueLicence(company));
+        driverIds.add(driver.getId());
+        trip.setDriver(driver);
         trip.setTitle(title);
         trip.setScheduledStart(start);
         trip.setScheduledEnd(start.plusSeconds(3600));
@@ -109,12 +113,10 @@ class BookingFixtures {
         return saved;
     }
 
-    /**
-     * Takes the driver off the trip, in the database only, so {@link #deleteCreated()} still deletes the driver: the
-     * trip is then no longer offered to tourists (SCRUM-54 AC9).
-     */
+    /** Takes the driver off the trip: it is then no longer offered to tourists (SCRUM-54 AC9). */
     void removeDriver(Trip trip) {
-        jdbc.update("update trip set driver_id = null where id = ?", trip.getId());
+        trip.setDriver(null);
+        trips.save(trip);
     }
 
     /**
@@ -130,14 +132,17 @@ class BookingFixtures {
         }
         for (Trip trip : createdTrips) {
             trips.deleteById(trip.getId());
+        }
+        drivers.deleteAllById(driverIds);
+        for (Trip trip : createdTrips) {
             vehicles.deleteById(trip.getVehicle().getId());
-            drivers.deleteById(trip.getDriver().getId());
             hubs.deleteById(trip.getHub().getId());
             companies.deleteById(trip.getCompany().getId());
         }
         tourists.deleteAllById(userIds);
         users.deleteAllById(userIds);
         createdTrips.clear();
+        driverIds.clear();
         userIds.clear();
     }
 }

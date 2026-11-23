@@ -205,8 +205,10 @@ public class ItineraryService {
                 .orElseThrow(() -> new ResourceNotFoundException("You are not building an itinerary."));
     }
 
+    /** A trip to add to the draft: only one offered to tourists (SCRUM-54 AC9), as for booking it alone. */
     private Trip findTrip(UUID tripId) {
         return trips.findById(tripId)
+                .filter(TripSearchService::isOfferedToTourists)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip " + tripId + " not found."));
     }
 

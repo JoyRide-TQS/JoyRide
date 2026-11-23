@@ -11,10 +11,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.http.HttpHeaders;
+
 import io.cucumber.java.ParameterType;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
+import io.restassured.RestAssured;
+import io.restassured.config.HeaderConfig;
 import io.restassured.http.ContentType;
 
 import ua.tqs.joyride.entity.Trip;
@@ -168,11 +172,17 @@ public class TripCreationSteps {
         create(body);
     }
 
-    /** Another person, logged in as a tourist, searches without filters. */
+    /**
+     * Another person, logged in as a tourist, searches without filters. Their token replaces the operator's for this
+     * request only (adding it would send both).
+     */
     @When("a tourist searches for available trips")
     public void aTouristSearchesForAvailableTrips() {
-        common.iAmLoggedInAsATourist();
-        common.setResponse(given().when().get(TOURIST_SEARCH));
+        common.setResponse(given()
+                .config(RestAssured.config().headerConfig(
+                        HeaderConfig.headerConfig().overwriteHeadersWithName(HttpHeaders.AUTHORIZATION)))
+                .header(HttpHeaders.AUTHORIZATION, common.anotherTouristAuthorization())
+                .when().get(TOURIST_SEARCH));
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -240,7 +250,7 @@ public class TripCreationSteps {
 
     @Then("the trip {string} is {shown} in the results")
     public void theTripIsShownInTheResults(String title, boolean shown) {
-        assertThat(common.response().statusCode()).isEqualTo(200);
+        assertThat(common.response().statusCode()).as(common.response().asString()).isEqualTo(200);
         List<String> titles = common.response().jsonPath().getList("title");
         if (shown) {
             assertThat(titles).contains(title);

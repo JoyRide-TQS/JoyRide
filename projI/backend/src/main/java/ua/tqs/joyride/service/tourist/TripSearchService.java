@@ -64,6 +64,7 @@ public class TripSearchService {
     @Transactional(readOnly = true)
     public TripDetailsResponse getTrip(UUID id) {
         Trip trip = trips.findById(id)
+                .filter(TripSearchService::isOfferedToTourists)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip " + id + " not found."));
         Instant now = clock.instant();
         long seatsHeld = bookings.seatsHeldOnTrip(trip.getId(), now.minus(BookingService.TIME_TO_PAY));
@@ -141,6 +142,14 @@ public class TripSearchService {
     }
 
     /** Seats not held by bookings; never negative. */
+    /**
+     * SCRUM-54 AC9: tourists only find, open, book or add to an itinerary a trip that has a vehicle and a driver; until
+     * then the trip is hidden from them (not found).
+     */
+    public static boolean isOfferedToTourists(Trip trip) {
+        return trip.getVehicle() != null && trip.getDriver() != null;
+    }
+
     public static int seatsLeft(Trip trip, long seatsHeld) {
         return (int) Math.max(0, trip.getCapacity() - seatsHeld);
     }

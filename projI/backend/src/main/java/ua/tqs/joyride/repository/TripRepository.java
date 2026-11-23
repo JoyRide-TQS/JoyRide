@@ -29,6 +29,10 @@ public interface TripRepository extends JpaRepository<Trip, UUID>, TripSearchQue
     @Query("select t from Trip t where t.id = :id")
     Optional<Trip> findByIdForUpdate(@Param("id") UUID id);
 
+    /** The trips of a company (BR3), soonest first, with their hubs loaded in the same query (SCRUM-54). */
+    @EntityGraph(attributePaths = "hub")
+    List<Trip> findByCompanyIdOrderByScheduledStartAsc(UUID companyId);
+
     /** The trips of a vehicle in one state, with their drivers loaded in the same query. */
     @EntityGraph(attributePaths = "driver")
     List<Trip> findByVehicleIdAndStatusStatus(UUID vehicleId, TripState status);
