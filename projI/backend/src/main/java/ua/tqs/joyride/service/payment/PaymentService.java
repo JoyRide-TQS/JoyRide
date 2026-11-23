@@ -1,10 +1,29 @@
 package ua.tqs.joyride.service.payment;
 
+import java.math.BigDecimal;
+import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import ua.tqs.joyride.dto.tourist.PaymentRequest;
 import ua.tqs.joyride.dto.tourist.PaymentResponse;
+import ua.tqs.joyride.entity.Itinerary;
+import ua.tqs.joyride.entity.ItineraryState;
+import ua.tqs.joyride.entity.payment.Payment;
+import ua.tqs.joyride.entity.payment.PaymentChannel;
+import ua.tqs.joyride.entity.payment.PaymentMethodType;
+import ua.tqs.joyride.entity.payment.PaymentStatus;
+import ua.tqs.joyride.entity.tourist.Booking;
+import ua.tqs.joyride.entity.tourist.BookingState;
+import ua.tqs.joyride.entity.tourist.BookingStatus;
+import ua.tqs.joyride.exception.BusinessRuleException;
+import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.ItineraryRepository;
 import ua.tqs.joyride.repository.payment.PaymentAllocRepository;
 import ua.tqs.joyride.repository.payment.PaymentMethodRepository;
@@ -13,6 +32,7 @@ import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
+import ua.tqs.joyride.service.tourist.BookingService;
 
 /**
  * Paying bookings online (SCRUM-62). The tourist starts a payment of a {@code PENDING_PAYMENT} booking, or of every
@@ -20,9 +40,17 @@ import ua.tqs.joyride.security.CurrentUserProvider;
  * through its webhook: a booking is confirmed only after a successful payment, and a repeated report has no further
  * effect (BR24). A payment reported after the hold expired is rejected and refunded automatically.
  * <p>
- * Skeleton, so the unit tests compile: becomes a {@code @Service} when it is implemented, with the gateway adapters.
+ * Becomes a {@code @Service} (with {@code @Transactional}) together with the gateway adapters, so the application
+ * always has a {@link PaymentGatewayPort} to give it.
  */
 public class PaymentService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(PaymentService.class);
+
+    /** Booking codes: letters and digits that cannot be mistaken for one another (no 0/O, 1/I/L). */
+    private static final String CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+    private static final int CODE_LENGTH = 8;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final PaymentRepository payments;
     private final PaymentAllocRepository allocations;
@@ -35,7 +63,7 @@ public class PaymentService {
     private final CurrentUserProvider currentUser;
     private final Clock clock;
 
-    @SuppressWarnings({"java:S107", "unused"}) // the repositories of a payment and its bookings, the gateway and clock
+    @SuppressWarnings("java:S107") // the repositories of a payment and its bookings, the gateway and the clock
     public PaymentService(PaymentRepository payments, PaymentAllocRepository allocations, BookingRepository bookings,
             BookingStatusRepository statuses, ItineraryRepository itineraries, PaymentMethodRepository methods,
             TouristRepository tourists, PaymentGatewayPort gateway, CurrentUserProvider currentUser, Clock clock) {
@@ -57,12 +85,27 @@ public class PaymentService {
      * started (and not failed) is reused, so a second click never charges twice.
      */
     public PaymentResponse payBooking(UUID bookingId, PaymentRequest request) {
-        throw new UnsupportedOperationException("SCRUM-62: not implemented yet");
+        ensureOnline(request.method());
+        UUID touristId = touristId();
+        Booking booking = bookings.findByIdAndTouristUserId(bookingId, touristId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking " + bookingId + " not found."));
+        return pay(List.of(booking), request.method(), touristId);
     }
 
     /** Starts paying every booking of the tourist's own booked itinerary in one payment (BR25); all or nothing. */
     public PaymentResponse payItinerary(UUID itineraryId, PaymentRequest request) {
-        throw new UnsupportedOperationException("SCRUM-62: not implemented yet");
+        ensureOnline(request.method());
+        UUID touristId = touristId();
+        Itinerary itinerary = itineraries.findByIdAndUserId(itineraryId, touristId)
+                .orElseThrow(() -> new ResourceNotFoundException("Itinerary " + itineraryId + " not found."));
+        if (itinerary.getStatus() != ItineraryState.BOOKED) {
+            throw new BusinessRuleException("Book the itinerary before paying it.");
+        }
+        List<Booking> itsBookings = bookings.findByItineraryIdAndTouristUserId(itineraryId, touristId);
+        if (itsBookings.isEmpty()) {
+            throw new BusinessRuleException("This itinerary has no bookings to pay.");
+        }
+        return pay(itsBookings, request.method(), touristId);
     }
 
     /**
@@ -72,11 +115,141 @@ public class PaymentService {
      * refunded. An unknown payment is ignored.
      */
     public void paymentConfirmed(UUID paymentId) {
-        throw new UnsupportedOperationException("SCRUM-62: not implemented yet");
+        Optional<Payment> found = payments.findByIdForUpdate(paymentId);
+        if (found.isEmpty()) {
+            LOG.warn("Stripe reported a successful payment {} that does not exist; ignored", paymentId);
+            return;
+        }
+        Payment payment = found.get();
+        if (payment.getStatus() == PaymentStatus.SUCCEEDED || payment.getStatus() == PaymentStatus.REFUNDED) {
+            return;
+        }
+        Instant now = clock.instant();
+        if (payment.getBookings().stream().allMatch(booking -> isWaitingForPayment(booking, now))) {
+            confirm(payment);
+        } else {
+            reject(payment, now);
+        }
     }
 
     /** Stripe reports the payment failed: its bookings stay {@code PENDING_PAYMENT}, so the tourist can try again. */
     public void paymentFailed(UUID paymentId) {
-        throw new UnsupportedOperationException("SCRUM-62: not implemented yet");
+        Optional<Payment> found = payments.findByIdForUpdate(paymentId);
+        if (found.isEmpty()) {
+            LOG.warn("Stripe reported a failed payment {} that does not exist; ignored", paymentId);
+            return;
+        }
+        Payment payment = found.get();
+        if (payment.getStatus() == PaymentStatus.PENDING) {
+            payment.setStatus(PaymentStatus.FAILED);
+        }
+    }
+
+    // ----- Starting a payment -----
+
+    private PaymentResponse pay(List<Booking> paid, PaymentMethodType method, UUID touristId) {
+        Instant now = clock.instant();
+        for (Booking booking : paid) {
+            ensureCanBePaid(booking, now);
+        }
+        Optional<Payment> started = startedPaymentOf(paid);
+        if (started.isPresent()) {
+            return charge(started.get());
+        }
+        Payment payment = new Payment();
+        payment.setMethod(methods.findByMethod(method)
+                .orElseThrow(() -> new IllegalStateException("Missing payment method " + method)));
+        payment.setAmount(paid.stream().map(Booking::getPrice).reduce(BigDecimal.ZERO, BigDecimal::add));
+        payment.setTourist(tourists.getReferenceById(touristId));
+        payment.setStatus(PaymentStatus.PENDING);
+        payment.setCreatedAt(now);
+        payment.getBookings().addAll(paid);
+        return charge(payments.save(payment));
+    }
+
+    /**
+     * Asks the gateway to charge the payment. The idempotency key is the payment, so asking again for a payment
+     * already started returns the same charge.
+     */
+    private PaymentResponse charge(Payment payment) {
+        PaymentGatewayPort.GatewayCharge charge = gateway.charge(payment.getAmount(), payment.getId().toString(),
+                payment.getId());
+        payment.setExternalId(charge.externalId());
+        return new PaymentResponse(payment.getId(), payment.getAmount(), payment.getStatus(), charge.clientSecret());
+    }
+
+    /** A payment of exactly these bookings still waiting for Stripe. */
+    private Optional<Payment> startedPaymentOf(List<Booking> paid) {
+        return payments.findFirstByBookingsIdAndStatus(paid.get(0).getId(), PaymentStatus.PENDING)
+                .filter(payment -> payment.getBookings().size() == paid.size()
+                        && payment.getBookings().containsAll(paid));
+    }
+
+    /** Only an unpaid booking within its 15 minutes to pay (BR15); one past them is marked EXPIRED. */
+    private void ensureCanBePaid(Booking booking, Instant now) {
+        BookingState state = booking.getStatus().getStatus();
+        if (state != BookingState.PENDING_PAYMENT) {
+            throw new BusinessRuleException("This booking is " + state + ": it is not waiting for payment.");
+        }
+        if (isOverdue(booking, now)) {
+            booking.setStatus(status(BookingState.EXPIRED));
+            throw new BusinessRuleException("This booking has expired: its 15 minutes to pay are over.");
+        }
+    }
+
+    private static void ensureOnline(PaymentMethodType method) {
+        if (method.getChannel() != PaymentChannel.ONLINE) {
+            throw new BusinessRuleException("Only an online method (CARD or MB_WAY) can pay online.");
+        }
+    }
+
+    // ----- Stripe's report -----
+
+    private void confirm(Payment payment) {
+        for (Booking booking : payment.getBookings()) {
+            booking.setStatus(status(BookingState.CONFIRMED));
+            booking.setCode(newBookingCode());
+        }
+        payment.setStatus(PaymentStatus.SUCCEEDED);
+        allocations.saveAll(PaymentSplit.allocate(payment, payment.getBookings()));
+    }
+
+    /** The money is given back whole; bookings past their time to pay are marked EXPIRED (BR15). */
+    private void reject(Payment payment, Instant now) {
+        for (Booking booking : payment.getBookings()) {
+            if (booking.getStatus().getStatus() == BookingState.PENDING_PAYMENT && isOverdue(booking, now)) {
+                booking.setStatus(status(BookingState.EXPIRED));
+            }
+        }
+        gateway.refund(payment.getExternalId(), payment.getAmount(), "refund-" + payment.getId());
+        payment.setStatus(PaymentStatus.REFUNDED);
+        LOG.info("Payment {} arrived when its bookings could no longer be confirmed; refunded", payment.getId());
+    }
+
+    private static boolean isWaitingForPayment(Booking booking, Instant now) {
+        return booking.getStatus().getStatus() == BookingState.PENDING_PAYMENT && !isOverdue(booking, now);
+    }
+
+    // ----- Helpers -----
+
+    private static boolean isOverdue(Booking booking, Instant now) {
+        return booking.getCreatedAt().isBefore(now.minus(BookingService.TIME_TO_PAY));
+    }
+
+    private static String newBookingCode() {
+        StringBuilder code = new StringBuilder("BK-");
+        for (int i = 0; i < CODE_LENGTH; i++) {
+            code.append(CODE_ALPHABET.charAt(RANDOM.nextInt(CODE_ALPHABET.length())));
+        }
+        return code.toString();
+    }
+
+    private UUID touristId() {
+        return currentUser.currentUser().userId();
+    }
+
+    private BookingStatus status(BookingState state) {
+        return statuses.findByStatus(state)
+                .orElseThrow(() -> new IllegalStateException("Missing booking status " + state));
     }
 }
