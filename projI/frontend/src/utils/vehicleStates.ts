@@ -29,7 +29,10 @@ export const STATE_BADGES: Record<VehicleState, string> = {
   RETIRED: 'bg-gray-800 text-white',
 }
 
-/** A state change an operator makes by hand (SCRUM-51). */
+/**
+ * A state change an operator makes by hand (SCRUM-51). Going into maintenance is not one: only opening a maintenance
+ * ticket does it (SCRUM-66, the "Open ticket" button).
+ */
 export interface VehicleAction {
   label: string
   target: VehicleState
@@ -39,7 +42,6 @@ export interface VehicleAction {
 
 const ACTIVATE: VehicleAction = { label: 'Activate', target: 'AVAILABLE' }
 const DEACTIVATE: VehicleAction = { label: 'Deactivate', target: 'INACTIVE' }
-const MAINTENANCE: VehicleAction = { label: 'Send to maintenance', target: 'UNDER_MAINTENANCE' }
 const BACK_FROM_MAINTENANCE: VehicleAction = { label: 'Back in service', target: 'AVAILABLE' }
 const RETIRE: VehicleAction = { label: 'Retire', target: 'RETIRED', confirm: true }
 
@@ -52,9 +54,7 @@ const RETIRE: VehicleAction = { label: 'Retire', target: 'RETIRED', confirm: tru
 export function vehicleActions(vehicle: Vehicle): VehicleAction[] {
   switch (vehicle.state) {
     case 'AVAILABLE':
-      return [DEACTIVATE, MAINTENANCE]
-    case 'RESERVED':
-      return [MAINTENANCE]
+      return [DEACTIVATE]
     case 'INACTIVE':
       return [ACTIVATE, RETIRE]
     case 'UNDER_MAINTENANCE':

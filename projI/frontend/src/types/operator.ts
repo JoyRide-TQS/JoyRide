@@ -165,3 +165,32 @@ export interface TripTimesInput {
   actualStart?: string
   actualEnd?: string
 }
+
+/** How urgent a maintenance ticket is; it sets the SLA deadline (BR29). */
+export type MaintenancePriority = 'HIGH' | 'MEDIUM' | 'LOW'
+
+export type MaintenanceTicketState = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'CLOSED' | 'CANCELLED'
+
+/** A maintenance ticket of the operator's company (SCRUM-66), as GET /api/v1/maintenance-tickets returns it. */
+export interface MaintenanceTicket {
+  id: string
+  vehicleId: string
+  vehicleCode: string
+  title: string
+  description: string | null
+  priority: MaintenancePriority
+  state: MaintenanceTicketState
+  /** ISO instants */
+  openedAt: string
+  slaDeadline: string
+  /** The deadline has passed; exactly at it is still on time (BR30) */
+  overdue: boolean
+}
+
+/** The body of POST /api/v1/maintenance-tickets. */
+export interface MaintenanceTicketInput {
+  vehicleId: string
+  title: string
+  description: string | null
+  priority: MaintenancePriority
+}

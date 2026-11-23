@@ -13,10 +13,12 @@ interface VehicleTableProps {
   busy: boolean
   onAction: (vehicle: Vehicle, action: VehicleAction) => void
   onEdit: (vehicle: Vehicle) => void
+  /** Opens a maintenance ticket for the vehicle (SCRUM-66) */
+  onOpenTicket: (vehicle: Vehicle) => void
 }
 
 /** The fleet as a table, one row per vehicle; the type and energy labels come from the backend. */
-export function VehicleTable({ vehicles, hubNames, pendingId, busy, onAction, onEdit }: VehicleTableProps) {
+export function VehicleTable({ vehicles, hubNames, pendingId, busy, onAction, onEdit, onOpenTicket }: VehicleTableProps) {
   const options = useVehicleOptions()
   return (
     <div className="mt-6 overflow-x-auto border border-gray-200 bg-white">
@@ -44,6 +46,7 @@ export function VehicleTable({ vehicles, hubNames, pendingId, busy, onAction, on
               pending={pendingId === vehicle.id}
               onAction={(action) => onAction(vehicle, action)}
               onEdit={() => onEdit(vehicle)}
+              onOpenTicket={() => onOpenTicket(vehicle)}
             />
           ))}
         </tbody>
