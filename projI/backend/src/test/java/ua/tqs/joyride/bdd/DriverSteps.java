@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -75,15 +76,16 @@ public class DriverSteps {
     // When
     // ---------------------------------------------------------------------------------------------------------------
 
-    @When("I register a driver {string} {string} with licence number {string}, licence category {word} "
+    /** The licence categories as a list, e.g. "B, D" (a driver may hold several, SCRUM-56). */
+    @When("I register a driver {string} {string} with licence number {string}, licence categories {string} "
             + "and licence expiry date {word}")
-    public void iRegisterADriver(String firstName, String lastName, String licenceNumber, String category,
+    public void iRegisterADriver(String firstName, String lastName, String licenceNumber, String categories,
             String expiry) {
         Map<String, Object> body = registration();
         body.put("firstName", firstName);
         body.put("lastName", lastName);
         body.put("licenceNumber", licenceNumber);
-        body.put("licenceCategory", category);
+        body.put("licenceCategories", Arrays.stream(categories.split(",")).map(String::strip).toList());
         body.put("licenceExpiry", expiry);
         register(body);
     }
@@ -98,7 +100,7 @@ public class DriverSteps {
     @When("I register a driver with the licence category {string}")
     public void iRegisterADriverWithTheLicenceCategory(String category) {
         Map<String, Object> body = registration();
-        body.put("licenceCategory", category);
+        body.put("licenceCategories", List.of(category));
         register(body);
     }
 
@@ -161,7 +163,7 @@ public class DriverSteps {
     @Then("I see an error saying the licence category is invalid")
     public void iSeeAnErrorSayingTheLicenceCategoryIsInvalid() {
         assertThat(common.response().statusCode()).isEqualTo(400);
-        assertThat(common.response().<String>path("errors.licenceCategory")).isNotBlank();
+        assertThat(common.response().<String>path("errors.licenceCategories")).isNotBlank();
     }
 
     @Then("I see an error saying the licence number is already registered")
@@ -203,7 +205,7 @@ public class DriverSteps {
         body.put("firstName", "Ana");
         body.put("lastName", "Sample");
         body.put("licenceNumber", "AV-123456");
-        body.put("licenceCategory", "D");
+        body.put("licenceCategories", List.of("D"));
         body.put("licenceExpiry", "2030-12-31");
         return body;
     }

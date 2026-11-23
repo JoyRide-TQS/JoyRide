@@ -16,12 +16,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.dto.operator.VehicleResponse;
+import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
+import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
@@ -52,6 +55,12 @@ public class VehicleService {
             RETIRED, "Only an inactive vehicle, or one in maintenance that is not repairable, can be retired; "
                     + "this vehicle is %s.");
 
+    /**
+     * The states that take a vehicle out of service: its scheduled trips lose it (SCRUM-56), so it is RESERVED only
+     * while it has trips, and the operator assigns those trips another vehicle.
+     */
+    private static final Set<VehicleState> OUT_OF_SERVICE = Set.of(INACTIVE, UNDER_MAINTENANCE, RETIRED);
+
     /** A maintenance ticket is open until it is closed or cancelled. */
     private static final Set<MaintenanceTicketState> OPEN_TICKET_STATES = Set.of(
             MaintenanceTicketState.OPEN, MaintenanceTicketState.ASSIGNED, MaintenanceTicketState.IN_PROGRESS);
@@ -60,13 +69,15 @@ public class VehicleService {
     private final VehicleStatusRepository statuses;
     private final MaintenanceTicketRepository tickets;
     private final CurrentUserProvider currentUser;
+    private final TripRepository trips;
 
     public VehicleService(VehicleRepository vehicles, VehicleStatusRepository statuses,
-            MaintenanceTicketRepository tickets, CurrentUserProvider currentUser) {
+            MaintenanceTicketRepository tickets, CurrentUserProvider currentUser, TripRepository trips) {
         this.vehicles = vehicles;
         this.statuses = statuses;
         this.tickets = tickets;
         this.currentUser = currentUser;
+        this.trips = trips;
     }
 
     @Transactional(readOnly = true)
@@ -85,7 +96,20 @@ public class VehicleService {
         Vehicle vehicle = findOwnVehicle(id, operatorCompanyId());
         ensureOperatorMayChange(vehicle, vehicle.getStatus().getStatus(), target);
         vehicle.setStatus(statuses.findByStatus(target).orElseThrow());
+        if (OUT_OF_SERVICE.contains(target)) {
+            takeOffItsScheduledTrips(vehicle);
+        }
         return VehicleResponse.from(vehicle);
+    }
+
+    /**
+     * SCRUM-56: a vehicle out of service no longer runs its scheduled trips. They keep their driver and wait for another
+     * vehicle; meanwhile tourists don't see them (SCRUM-54 AC9).
+     */
+    private void takeOffItsScheduledTrips(Vehicle vehicle) {
+        for (Trip trip : trips.findByVehicleIdAndStatusStatus(vehicle.getId(), TripState.SCHEDULED)) {
+            trip.setVehicle(null);
+        }
     }
 
     /** The rules, in the order the product owner set: retired, in use, system states, then the lifecycle. */

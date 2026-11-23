@@ -150,7 +150,7 @@ public class VehicleRegistrationService {
     }
 
     private static boolean hasLicence(Driver driver, LicenceCategory category) {
-        return category.name().equals(driver.getLicenceCategory());
+        return driver.holdsLicence(category);
     }
 
     private VehicleType type(VehicleCategory category) {

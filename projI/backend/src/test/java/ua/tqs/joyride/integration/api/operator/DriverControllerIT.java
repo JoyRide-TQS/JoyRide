@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -113,7 +114,7 @@ class DriverControllerIT {
                 .body("firstName", equalTo("Ana"))
                 .body("lastName", equalTo("Sample"))
                 .body("licenceNumber", equalTo("AV-123456"))
-                .body("licenceCategory", equalTo("D"))
+                .body("licenceCategories", contains("B", "D"))
                 .body("licenceExpiry", equalTo("2030-12-31"))
                 .body("licenceExpired", equalTo(false))
             .extract().path("id");
@@ -148,7 +149,7 @@ class DriverControllerIT {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"firstName", "lastName", "licenceNumber", "licenceCategory", "licenceExpiry"})
+    @ValueSource(strings = {"firstName", "lastName", "licenceNumber", "licenceCategories", "licenceExpiry"})
     void refusesARegistrationWithoutARequiredFieldAndNamesIt(String field) { // AC2
         Map<String, Object> body = registration();
         body.remove(field);
@@ -173,20 +174,38 @@ class DriverControllerIT {
     @ValueSource(strings = {"pesados", "b", "E"})
     void refusesALicenceCategoryOutsideThePlatformsListAndNamesTheField(String category) { // AC3
         Map<String, Object> body = registration();
-        body.put("licenceCategory", category);
+        body.put("licenceCategories", List.of("D", category));
 
         register(body).then().statusCode(400).contentType(PROBLEM_JSON)
-            .body("errors", hasKey("licenceCategory"));
+            .body("errors", hasKey("licenceCategories"));
         assertThat(drivers.count()).isZero();
+    }
+
+    @Test
+    void refusesARegistrationWithoutAnyLicenceCategory() { // AC2: a driver holds at least one (SCRUM-56)
+        Map<String, Object> body = registration();
+        body.put("licenceCategories", List.of());
+
+        register(body).then().statusCode(400).contentType(PROBLEM_JSON)
+            .body("errors", hasKey("licenceCategories"));
+        assertThat(drivers.count()).isZero();
+    }
+
+    @Test
+    void keepsEachLicenceCategoryOnceInThePlatformsOrder() { // SCRUM-56: a driver may hold several
+        Map<String, Object> body = registration();
+        body.put("licenceCategories", List.of("D", "A", "D", "B"));
+
+        register(body).then().statusCode(201).body("licenceCategories", contains("A", "B", "D"));
     }
 
     @ParameterizedTest
     @EnumSource(LicenceCategory.class)
     void acceptsEveryLicenceCategoryOfThePlatform(LicenceCategory category) { // AC3
         Map<String, Object> body = registration();
-        body.put("licenceCategory", category.name());
+        body.put("licenceCategories", List.of(category.name()));
 
-        register(body).then().statusCode(201).body("licenceCategory", equalTo(category.name()));
+        register(body).then().statusCode(201).body("licenceCategories", contains(category.name()));
     }
 
     @ParameterizedTest
@@ -313,13 +332,13 @@ class DriverControllerIT {
         return given().contentType(ContentType.JSON).body(body).when().post(DRIVERS);
     }
 
-    /** A valid registration: a D licence valid until 2030. */
+    /** A valid registration: B and D licences valid until 2030. */
     private static Map<String, Object> registration() {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("firstName", "Ana");
         body.put("lastName", "Sample");
         body.put("licenceNumber", "AV-123456");
-        body.put("licenceCategory", "D");
+        body.put("licenceCategories", List.of("B", "D"));
         body.put("licenceExpiry", "2030-12-31");
         return body;
     }

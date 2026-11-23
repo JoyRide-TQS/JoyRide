@@ -4,15 +4,14 @@ import { getRouteApi, Link } from '@tanstack/react-router'
 import { BackLink, DetailRow, DetailsError, LoadingDetails } from '../../components/operator/DetailParts'
 import { Dialog } from '../../components/operator/Dialog'
 import { LoadError, Notice } from '../../components/operator/PageParts'
+import { AssignTripDialog } from '../../components/operator/trips/AssignTripDialog'
 import { CancelTripDialog } from '../../components/operator/trips/CancelTripDialog'
 import { RoutePreview } from '../../components/operator/trips/RoutePreview'
 import { TripForm } from '../../components/operator/trips/TripForm'
 import { secondaryButton } from '../../components/operator/ui'
 import { CourseList, StateTag, VisibilityTag } from '../../components/operator/trips/TripParts'
 import { companyTripKeys, getCompanyTrip } from '../../services/companyTrips'
-import { driverKeys, listDrivers } from '../../services/drivers'
 import { hubKeys, listHubs } from '../../services/hubs'
-import { listVehicles, vehicleKeys } from '../../services/vehicles'
 import type { CompanyTrip } from '../../types/operator'
 import { visibilityReason } from '../../utils/companyTrip'
 import { formatDuration, formatLongDay, formatPrice, formatTime, isoDay, seatsLabel } from '../../utils/tripFormat'
@@ -22,7 +21,8 @@ const route = getRouteApi('/operator/trips_/$tripId')
 /**
  * A trip of the operator's company on its own page (SCRUM-54), opened from the list of trips: its course on a map
  * and stop by stop, its schedule in Portuguese time, seats and price, and its vehicle and driver, which decide
- * whether tourists see it (AC9). A scheduled trip can be edited or cancelled from here (SCRUM-55).
+ * whether tourists see it (AC9). A scheduled trip can be edited or cancelled from here (SCRUM-55), and given a vehicle
+ * and a driver, or have them replaced (SCRUM-56).
  */
 export function TripDetailsPage() {
   const { tripId } = route.useParams()
@@ -41,15 +41,11 @@ export function TripDetailsPage() {
 function TripView({ trip }: { trip: CompanyTrip }) {
   const [editing, setEditing] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [assigning, setAssigning] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const hubs = useQuery({ queryKey: hubKeys.all, queryFn: ({ signal }) => listHubs(signal) })
-  // Only a scheduled trip can be changed or cancelled (SCRUM-55 AC10)
+  // Only a scheduled trip can be changed, cancelled (SCRUM-55 AC10) or assigned (SCRUM-56 AC10)
   const changeable = trip.state === 'SCHEDULED'
-  // Only to name the assigned vehicle and driver; their ids show if the lists can't be loaded
-  const vehicles = useQuery({ queryKey: vehicleKeys.all, queryFn: ({ signal }) => listVehicles(signal) })
-  const drivers = useQuery({ queryKey: driverKeys.all, queryFn: ({ signal }) => listDrivers(signal) })
-  const vehicle = vehicles.data?.find((candidate) => candidate.id === trip.vehicleId)
-  const driver = drivers.data?.find((candidate) => candidate.id === trip.driverId)
   const nextDay = isoDay(trip.scheduledEnd) !== isoDay(trip.scheduledStart)
   const course = trip.route.map((stop) => stop.name).join(' → ')
 
@@ -147,19 +143,29 @@ function TripView({ trip }: { trip: CompanyTrip }) {
           </section>
 
           <section aria-labelledby="trip-crew" className="border border-gray-200 bg-white p-6">
-            <h2 id="trip-crew" className="text-lg font-semibold text-brand-navy">
-              Vehicle and driver
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="trip-crew" className="text-lg font-semibold text-brand-navy">
+                Vehicle and driver
+              </h2>
+              {changeable && (
+                <button
+                  type="button"
+                  className={secondaryButton}
+                  onClick={() => {
+                    setMessage(null)
+                    setAssigning(true)
+                  }}
+                >
+                  {trip.vehicleId || trip.driverId ? 'Change' : 'Assign'}
+                </button>
+              )}
+            </div>
             <dl className="mt-2 divide-y divide-gray-100">
               <DetailRow label="Vehicle">
-                {trip.vehicleId ? (vehicle?.code ?? 'Assigned') : <span className="text-gray-400">Not assigned</span>}
+                {trip.vehicleId ? (trip.vehicleCode ?? 'Assigned') : <span className="text-gray-400">Not assigned</span>}
               </DetailRow>
               <DetailRow label="Driver">
-                {trip.driverId ? (
-                  driver ? `${driver.firstName} ${driver.lastName}` : 'Assigned'
-                ) : (
-                  <span className="text-gray-400">Not assigned</span>
-                )}
+                {trip.driverId ? (trip.driverName ?? 'Assigned') : <span className="text-gray-400">Not assigned</span>}
               </DetailRow>
             </dl>
             <p
@@ -196,6 +202,20 @@ function TripView({ trip }: { trip: CompanyTrip }) {
           />
         )}
       </Dialog>
+
+      <AssignTripDialog
+        trip={trip}
+        open={assigning}
+        onClose={() => setAssigning(false)}
+        onAssigned={(assigned) => {
+          setMessage(
+            assigned.visibleToTourists
+              ? `${assigned.title} now has ${assigned.vehicleCode} and ${assigned.driverName}: tourists can find it.`
+              : `${assigned.title} was updated. Tourists see it once it has both a vehicle and a driver.`,
+          )
+          setAssigning(false)
+        }}
+      />
 
       <CancelTripDialog
         trip={trip}

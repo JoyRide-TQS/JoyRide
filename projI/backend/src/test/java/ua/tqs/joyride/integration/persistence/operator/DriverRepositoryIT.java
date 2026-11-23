@@ -3,6 +3,8 @@ package ua.tqs.joyride.integration.persistence.operator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.EnumSet;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +16,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
+import ua.tqs.joyride.entity.operator.LicenceCategory;
 import ua.tqs.joyride.integration.persistence.TestData;
 import ua.tqs.joyride.repository.operator.DriverRepository;
 
@@ -77,6 +80,44 @@ class DriverRepositoryIT {
         Driver saved = drivers.saveAndFlush(driver(companyB, "Rui", "Sample", "AV-123456"));
 
         assertThat(saved.getId()).isNotNull();
+    }
+
+    @Test
+    void savesAndLoadsSeveralLicenceCategories() { // SCRUM-56: a driver may hold several
+        Driver driver = driver(companyA, "Ana", "Sample", "AV-123456");
+        driver.setLicenceCategories(EnumSet.of(LicenceCategory.A, LicenceCategory.B, LicenceCategory.D));
+        Driver saved = drivers.saveAndFlush(driver);
+        em.clear();
+
+        assertThat(drivers.findById(saved.getId()).orElseThrow().getLicenceCategories())
+                .containsExactlyInAnyOrder(LicenceCategory.A, LicenceCategory.B, LicenceCategory.D);
+    }
+
+    @Test
+    void deletingADriverDeletesTheirLicenceCategories() { // SCRUM-56: bulk deletes, as in tests, must work too
+        Driver saved = drivers.saveAndFlush(driver(companyA, "Ana", "Sample", "AV-123456"));
+        em.clear();
+
+        drivers.deleteAllInBatch();
+
+        assertThat(drivers.findById(saved.getId())).isEmpty();
+        Number left = (Number) em.getEntityManager()
+                .createNativeQuery("select count(*) from driver_licence_category where driver_id = :id")
+                .setParameter("id", saved.getId())
+                .getSingleResult();
+        assertThat(left.longValue()).isZero();
+    }
+
+    @Test
+    void databaseRefusesALicenceCategoryThePlatformDoesNotHave() { // SCRUM-56, as on vehicle.licence_category
+        Driver saved = drivers.saveAndFlush(driver(companyA, "Ana", "Sample", "AV-123456"));
+
+        assertThatThrownBy(() -> em.getEntityManager()
+                .createNativeQuery("insert into driver_licence_category (driver_id, licence_category) "
+                        + "values (:id, 'E')")
+                .setParameter("id", saved.getId())
+                .executeUpdate())
+                .isInstanceOf(Exception.class);
     }
 
     private static Driver driver(Company company, String firstName, String lastName, String licenceNumber) {

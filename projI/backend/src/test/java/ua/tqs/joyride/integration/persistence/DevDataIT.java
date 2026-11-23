@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,9 @@ class DevDataIT {
 
     @Autowired
     private Flyway flyway;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void offersItsUpcomingTripsButNotTheCancelledNorTheLastMinuteOne() {
@@ -85,6 +89,21 @@ class DevDataIT {
             assertThat(trip.getVehicle()).as(trip.getTitle() + " has a vehicle").isNotNull();
             assertThat(trip.getDriver()).as(trip.getTitle() + " has a driver").isNotNull();
         });
+    }
+
+    /**
+     * SCRUM-56: every driver holds a licence category; a vehicle with a scheduled trip is RESERVED; and every vehicle has
+     * the energy a trip needs, so the operator can try assigning them.
+     */
+    @Test
+    void followsTheAssignmentRules() {
+        assertThat(jdbc.queryForObject("select count(*) from driver d where not exists "
+                + "(select 1 from driver_licence_category c where c.driver_id = d.id)", Long.class)).isZero();
+        assertThat(jdbc.queryForList("select distinct v.code from vehicle v join trip t on t.vehicle_id = v.id "
+                + "join trip_status ts on ts.id = t.status_id join vehicle_status vs on vs.id = v.status_id "
+                + "where ts.status = 'SCHEDULED' and vs.status <> 'RESERVED'", String.class)).isEmpty();
+        assertThat(jdbc.queryForList("select code from vehicle where energy_level is null or energy_level < 20",
+                String.class)).isEmpty();
     }
 
     /** SCRUM-60: four trips of three companies on one day, one after another, that fit an itinerary (BR13). */

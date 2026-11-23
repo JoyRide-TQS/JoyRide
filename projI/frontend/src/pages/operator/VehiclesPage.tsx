@@ -9,12 +9,16 @@ import { RetireVehicleDialog } from '../../components/operator/vehicles/RetireVe
 import { VehicleForm } from '../../components/operator/vehicles/VehicleForm'
 import { VehicleStateFilter } from '../../components/operator/vehicles/VehicleStateFilter'
 import { VehicleTable } from '../../components/operator/vehicles/VehicleTable'
+import { companyTripKeys } from '../../services/companyTrips'
 import { hubKeys, listHubs } from '../../services/hubs'
 import { changeVehicleState, listVehicles, vehicleKeys } from '../../services/vehicles'
 import type { Vehicle, VehicleState } from '../../types/operator'
 import { STATE_LABELS, type VehicleAction } from '../../utils/vehicleStates'
 
 const route = getRouteApi('/operator/vehicles')
+
+/** The states that take a vehicle off its scheduled trips (SCRUM-56). */
+const OUT_OF_SERVICE: VehicleState[] = ['INACTIVE', 'UNDER_MAINTENANCE', 'RETIRED']
 
 type Message = { tone: 'error' | 'success'; text: string }
 
@@ -47,11 +51,21 @@ export function VehiclesPage() {
   const change = useMutation({
     mutationFn: ({ vehicle, target }: { vehicle: Vehicle; target: VehicleState }) =>
       changeVehicleState(vehicle.id, target),
-    onSuccess: (updated) => {
+    onSuccess: (updated, { vehicle }) => {
       queryClient.setQueryData<Vehicle[]>(vehicleKeys.all, (current) =>
-        current?.map((vehicle) => (vehicle.id === updated.id ? updated : vehicle)),
+        current?.map((candidate) => (candidate.id === updated.id ? updated : candidate)),
       )
-      setMessage({ tone: 'success', text: `${updated.code} is now ${STATE_LABELS[updated.state].toLowerCase()}.` })
+      // A vehicle out of service leaves its scheduled trips (SCRUM-56); only a reserved one had any
+      const leftTrips = vehicle.state === 'RESERVED' && OUT_OF_SERVICE.includes(updated.state)
+      if (leftTrips) void queryClient.invalidateQueries({ queryKey: companyTripKeys.all })
+      setMessage({
+        tone: 'success',
+        text:
+          `${updated.code} is now ${STATE_LABELS[updated.state].toLowerCase()}.` +
+          (leftTrips
+            ? ' Its scheduled trips no longer have a vehicle: assign another one to each, so tourists can book them.'
+            : ''),
+      })
     },
     onError: (error, { vehicle }) => {
       setMessage({

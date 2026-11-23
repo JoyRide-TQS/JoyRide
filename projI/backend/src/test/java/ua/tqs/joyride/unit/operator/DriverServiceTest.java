@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -88,7 +89,7 @@ class DriverServiceTest {
             assertThat(created.firstName()).isEqualTo("Ana");
             assertThat(created.lastName()).isEqualTo("Sample");
             assertThat(created.licenceNumber()).isEqualTo("AV-123456");
-            assertThat(created.licenceCategory()).isEqualTo(LicenceCategory.D);
+            assertThat(created.licenceCategories()).containsExactly(LicenceCategory.B, LicenceCategory.D);
             assertThat(created.licenceExpiry()).isEqualTo(TODAY.plusYears(3));
             assertThat(created.licenceExpired()).isFalse();
         }
@@ -100,7 +101,8 @@ class DriverServiceTest {
             when(drivers.save(any(Driver.class))).thenAnswer(call -> {
                 Driver saved = call.getArgument(0);
                 assertThat(saved.getCompany()).isSameAs(myCompany);
-                assertThat(saved.getLicenceCategory()).isEqualTo("D");
+                assertThat(saved.getLicenceCategories())
+                        .containsExactlyInAnyOrder(LicenceCategory.B, LicenceCategory.D);
                 return saved;
             });
 
@@ -113,8 +115,8 @@ class DriverServiceTest {
         void trimsTheNamesAndStoresTheLicenceNumberTrimmedInUpperCase() {
             loggedInAsOperatorOf(myCompany);
             savesWhatItIsGiven();
-            DriverRequest request = new DriverRequest("  Ana ", " Sample  ", "  av-123456 ", LicenceCategory.D,
-                    TODAY.plusYears(3));
+            DriverRequest request = new DriverRequest("  Ana ", " Sample  ", "  av-123456 ",
+                    EnumSet.of(LicenceCategory.D), TODAY.plusYears(3));
 
             DriverResponse created = service.registerDriver(request);
 
@@ -236,7 +238,7 @@ class DriverServiceTest {
 
             assertThat(shown.id()).isEqualTo(mine.getId());
             assertThat(shown.licenceNumber()).isEqualTo("AV-123456");
-            assertThat(shown.licenceCategory()).isEqualTo(LicenceCategory.D);
+            assertThat(shown.licenceCategories()).containsExactly(LicenceCategory.D);
         }
 
         @Test
@@ -278,7 +280,8 @@ class DriverServiceTest {
     }
 
     private static DriverRequest request(String licenceNumber, LocalDate expiry) {
-        return new DriverRequest("Ana", "Sample", licenceNumber, LicenceCategory.D, expiry);
+        return new DriverRequest("Ana", "Sample", licenceNumber, EnumSet.of(LicenceCategory.B, LicenceCategory.D),
+                expiry);
     }
 
     private static Company company() {
@@ -294,7 +297,7 @@ class DriverServiceTest {
         driver.setFname("Ana");
         driver.setLname("Sample");
         driver.setLicenceNumber(licenceNumber);
-        driver.setLicenceCategory("D");
+        driver.setLicenceCategories(EnumSet.of(LicenceCategory.D));
         driver.setLicenceExpiry(expiry);
         driver.setCompany(company);
         return driver;
