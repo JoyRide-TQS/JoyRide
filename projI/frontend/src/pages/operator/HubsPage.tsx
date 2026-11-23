@@ -5,11 +5,10 @@ import { Dialog } from '../../components/operator/Dialog'
 import { HubForm } from '../../components/operator/HubForm'
 import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
 import { primaryButton, secondaryButton, wholeCardLink } from '../../components/operator/ui'
-import { ClockIcon, PinIcon, VehicleIcon } from '../../components/tourist/icons'
+import { PinIcon, VehicleIcon } from '../../components/tourist/icons'
 import { hubKeys, listHubs } from '../../services/hubs'
 import { listVehicles, vehicleKeys } from '../../services/vehicles'
 import type { Hub } from '../../types/operator'
-import { openingHoursText } from '../../utils/hub'
 
 /** The form is closed, registers a new hub, or edits one. */
 type Editing = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; hub: Hub }
@@ -116,16 +115,10 @@ function HubCard({ hub, vehicleCount, onEdit }: { hub: Hub; vehicleCount?: numbe
             {hub.name}
           </Link>
         </h2>
-        <ul className="mt-3 space-y-1.5 text-sm text-gray-600">
-          <li className="flex items-start gap-2">
-            <PinIcon className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{hub.address}</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <ClockIcon />
-            <span>{openingHoursText(hub)}</span>
-          </li>
-        </ul>
+        <p className="mt-3 flex items-start gap-2 text-sm text-gray-600">
+          <PinIcon className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{hub.address}</span>
+        </p>
 
         <div className="mt-auto pt-5">
           <div className="flex items-center justify-between gap-3 text-sm">
