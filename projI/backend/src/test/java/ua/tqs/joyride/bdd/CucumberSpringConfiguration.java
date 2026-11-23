@@ -23,6 +23,7 @@ import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.support.InMemoryAccountDirectory;
 import ua.tqs.joyride.support.MutableClock;
+import ua.tqs.joyride.support.RecordingPaymentGatewayConfiguration;
 
 /**
  * Spring context shared by all scenarios: the real application on a random port (for REST Assured; MockMvc
@@ -34,7 +35,7 @@ import ua.tqs.joyride.support.MutableClock;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, CucumberSpringConfiguration.KeycloakStub.class,
-    CucumberSpringConfiguration.AdminArea.class})
+    CucumberSpringConfiguration.AdminArea.class, RecordingPaymentGatewayConfiguration.class})
 public class CucumberSpringConfiguration {
 
     /** "Now" in every scenario, unless the scenario says otherwise; tests never depend on the real date. */
