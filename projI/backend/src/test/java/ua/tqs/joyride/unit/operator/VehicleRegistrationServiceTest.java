@@ -11,7 +11,9 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -390,6 +392,17 @@ class VehicleRegistrationServiceTest {
         }
 
         @Test
+        void acceptsALicenceCategoryThatIsOneOfTheDriversSeveral() { // AC13, with SCRUM-56
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, myHub, VehicleState.AVAILABLE);
+            scheduledTrips(vehicle, trip(20, driverWith("A", "B", "D")));
+
+            service.update(vehicle.getId(), unchanged(vehicle, r -> withLicence(r, LicenceCategory.B)));
+
+            assertThat(vehicle.getLicenceCategory()).isEqualTo(LicenceCategory.B);
+        }
+
+        @Test
         void neverChangesTheStateOrTheTelemetry() { // AC10
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, myHub, VehicleState.INACTIVE);
@@ -539,10 +552,13 @@ class VehicleRegistrationServiceTest {
         return trip;
     }
 
-    private static Driver driverWith(String licenceCategory) {
+    /** A driver with these licence categories, e.g. "B", "D" (a driver may hold several, SCRUM-56). */
+    private static Driver driverWith(String... licenceCategories) {
         Driver driver = new Driver();
         ReflectionTestUtils.setField(driver, "id", UUID.randomUUID());
-        driver.setLicenceCategory(licenceCategory);
+        EnumSet<LicenceCategory> categories = EnumSet.noneOf(LicenceCategory.class);
+        Arrays.stream(licenceCategories).map(LicenceCategory::valueOf).forEach(categories::add);
+        driver.setLicenceCategories(categories);
         return driver;
     }
 

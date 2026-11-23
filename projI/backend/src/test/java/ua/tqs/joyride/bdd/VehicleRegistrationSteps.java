@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -113,7 +114,7 @@ public class VehicleRegistrationSteps {
     public void theVehicleIsAssignedToATripWithADriver(String code, String category) {
         Vehicle vehicle = vehicle(code);
         Driver driver = TestData.driver(vehicle.getCompany());
-        driver.setLicenceCategory(category);
+        driver.setLicenceCategories(EnumSet.of(LicenceCategory.valueOf(category)));
         saveScheduledTrip(code, 1, drivers.save(driver));
     }
 

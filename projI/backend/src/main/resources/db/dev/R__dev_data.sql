@@ -56,15 +56,26 @@ ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, energy_type = EXCLUDED.ener
 -- Drivers (SCRUM-53), each with the licence of the vehicles they drive. Tourists only see trips with a vehicle and
 -- a driver (SCRUM-54 AC9), so every trip below gets the driver of its vehicle.
 -- ---------------------------------------------------------------------------
-INSERT INTO driver (id, fname, lname, licence_number, licence_category, licence_expiry, company_id) VALUES
-    ('d0000000-0000-4000-8000-00000000e001', 'Rita',  'Example', 'RT-000001', 'BOAT', DATE '2031-06-30', 'd0000000-0000-4000-8000-00000000c001'),
-    ('d0000000-0000-4000-8000-00000000e002', 'Bruno', 'Sample',  'RT-000002', 'B',    DATE '2030-03-31', 'd0000000-0000-4000-8000-00000000c001'),
-    ('d0000000-0000-4000-8000-00000000e003', 'Carla', 'Example', 'CN-000001', 'B',    DATE '2029-09-30', 'd0000000-0000-4000-8000-00000000c002'),
-    ('d0000000-0000-4000-8000-00000000e004', 'Nuno',  'Sample',  'CN-000002', 'D',    DATE '2032-01-31', 'd0000000-0000-4000-8000-00000000c002'),
-    ('d0000000-0000-4000-8000-00000000e005', 'Duarte', 'Example', 'DK-000001', 'B',   DATE '2030-12-31', 'd0000000-0000-4000-8000-00000000c003')
+INSERT INTO driver (id, fname, lname, licence_number, licence_expiry, company_id) VALUES
+    ('d0000000-0000-4000-8000-00000000e001', 'Rita', 'Example', 'RT-000001', DATE '2031-06-30', 'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-00000000e002', 'Bruno', 'Sample', 'RT-000002', DATE '2030-03-31', 'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-00000000e003', 'Carla', 'Example', 'CN-000001', DATE '2029-09-30', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-00000000e004', 'Nuno', 'Sample', 'CN-000002', DATE '2032-01-31', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-00000000e005', 'Duarte', 'Example', 'DK-000001', DATE '2030-12-31', 'd0000000-0000-4000-8000-00000000c003')
 ON CONFLICT (id) DO UPDATE SET fname = EXCLUDED.fname, lname = EXCLUDED.lname,
-    licence_number = EXCLUDED.licence_number, licence_category = EXCLUDED.licence_category,
-    licence_expiry = EXCLUDED.licence_expiry, company_id = EXCLUDED.company_id;
+    licence_number = EXCLUDED.licence_number, licence_expiry = EXCLUDED.licence_expiry,
+    company_id = EXCLUDED.company_id;
+
+-- Their licence categories (SCRUM-56: a driver may hold several), set again on every start.
+DELETE FROM driver_licence_category WHERE driver_id::text LIKE 'd0000000-0000-4000-8000-00000000e%';
+INSERT INTO driver_licence_category (driver_id, licence_category) VALUES
+    ('d0000000-0000-4000-8000-00000000e001', 'B'),
+    ('d0000000-0000-4000-8000-00000000e001', 'BOAT'),
+    ('d0000000-0000-4000-8000-00000000e002', 'B'),
+    ('d0000000-0000-4000-8000-00000000e003', 'B'),
+    ('d0000000-0000-4000-8000-00000000e004', 'B'),
+    ('d0000000-0000-4000-8000-00000000e004', 'D'),
+    ('d0000000-0000-4000-8000-00000000e005', 'B');
 
 -- ---------------------------------------------------------------------------
 -- Trips, over the next two weeks. Besides the normal ones: one cancelled and one leaving in 20 minutes (both not
@@ -115,6 +126,16 @@ JOIN (VALUES
 ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, scheduled_start = EXCLUDED.scheduled_start,
     scheduled_end = EXCLUDED.scheduled_end, capacity = EXCLUDED.capacity, price = EXCLUDED.price,
     status_id = EXCLUDED.status_id, actual_start = NULL, actual_end = NULL, driver_id = EXCLUDED.driver_id;
+
+-- A vehicle with a scheduled trip is RESERVED (SCRUM-56). Until the simulator reports telemetry, the vehicles get an
+-- energy level above the 20% a trip needs, so they can be assigned.
+UPDATE vehicle SET energy_level = 85.00
+WHERE id::text LIKE 'd0000000-0000-4000-8000-00000000b%' AND energy_level IS NULL;
+UPDATE vehicle SET status_id = (SELECT id FROM vehicle_status WHERE status = 'RESERVED')
+WHERE id::text LIKE 'd0000000-0000-4000-8000-00000000b%'
+    AND status_id = (SELECT id FROM vehicle_status WHERE status = 'AVAILABLE')
+    AND EXISTS (SELECT 1 FROM trip t JOIN trip_status ts ON ts.id = t.status_id
+        WHERE t.vehicle_id = vehicle.id AND ts.status = 'SCHEDULED');
 
 -- ---------------------------------------------------------------------------
 -- Bookings (no tourist: seats taken by "other people"): one trip full, others almost full.

@@ -1,5 +1,5 @@
 import type { Driver } from '../../../types/operator'
-import { formatDate, licenceText } from '../../../utils/licence'
+import { formatDate, licencesText } from '../../../utils/licence'
 
 /** The company's drivers as a table, one row per driver, in the backend's order (last name, then first name). */
 export function DriverTable({ drivers, busy }: { drivers: Driver[]; busy: boolean }) {
@@ -10,7 +10,7 @@ export function DriverTable({ drivers, busy }: { drivers: Driver[]; busy: boolea
           <tr>
             <th scope="col" className="px-5 py-3">Driver</th>
             <th scope="col" className="px-5 py-3">Licence number</th>
-            <th scope="col" className="px-5 py-3">Category</th>
+            <th scope="col" className="px-5 py-3">Categories</th>
             <th scope="col" className="px-5 py-3">Expires</th>
           </tr>
         </thead>
@@ -23,7 +23,7 @@ export function DriverTable({ drivers, busy }: { drivers: Driver[]; busy: boolea
                 </span>
               </td>
               <td className="px-5 py-4 font-mono text-gray-700">{driver.licenceNumber}</td>
-              <td className="px-5 py-4 text-gray-600">{licenceText(driver.licenceCategory)}</td>
+              <td className="px-5 py-4 text-gray-600">{licencesText(driver.licenceCategories)}</td>
               <td className="px-5 py-4">
                 <span className={driver.licenceExpired ? 'text-gray-500' : 'text-gray-600'}>
                   {formatDate(driver.licenceExpiry)}

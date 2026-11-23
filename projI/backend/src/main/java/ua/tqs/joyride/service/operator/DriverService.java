@@ -71,7 +71,7 @@ public class DriverService {
         driver.setFname(request.firstName().strip());
         driver.setLname(request.lastName().strip());
         driver.setLicenceNumber(licenceNumber);
-        driver.setLicenceCategory(request.licenceCategory().name());
+        driver.setLicenceCategories(request.licenceCategories());
         driver.setLicenceExpiry(request.licenceExpiry());
         return DriverResponse.from(drivers.save(driver), today);
     }

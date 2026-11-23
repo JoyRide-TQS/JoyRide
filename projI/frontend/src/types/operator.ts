@@ -85,7 +85,8 @@ export interface Driver {
   lastName: string
   /** Stored trimmed, in capitals; registered once per company (BR34) */
   licenceNumber: string
-  licenceCategory: LicenceCategory
+  /** At least one, in the platform's order; the driver drives only vehicles that require one of them (SCRUM-56) */
+  licenceCategories: LicenceCategory[]
   /** A date, YYYY-MM-DD */
   licenceExpiry: string
   /** The licence expired before today (Lisbon time), e.g. since the driver was registered */
@@ -121,9 +122,22 @@ export interface CompanyTrip {
   pricePerSeat: number
   state: TripState
   vehicleId: string | null
+  /** The assigned vehicle's code; null until a vehicle is assigned (SCRUM-56) */
+  vehicleCode: string | null
   driverId: string | null
+  /** The assigned driver's first and last name; null until a driver is assigned (SCRUM-56) */
+  driverName: string | null
   /** Tourists only find and book a trip once it has a vehicle and a driver (SCRUM-54 AC9) */
   visibleToTourists: boolean
+}
+
+/**
+ * The vehicle, the driver or both to assign to a scheduled trip (backend: TripAssignmentRequest, SCRUM-56). What is
+ * left out stays as it is on the trip.
+ */
+export interface TripAssignmentInput {
+  vehicleId?: string
+  driverId?: string
 }
 
 /** A trip to create (backend: TripRequest). The company is the operator's own; the trip starts SCHEDULED. */

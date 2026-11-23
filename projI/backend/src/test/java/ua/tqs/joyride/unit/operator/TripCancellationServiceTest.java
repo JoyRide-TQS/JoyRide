@@ -54,6 +54,7 @@ import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.NotificationService;
 import ua.tqs.joyride.service.operator.TripCancellationService;
+import ua.tqs.joyride.service.operator.VehicleReservations;
 import ua.tqs.joyride.service.payment.BookingRefunds;
 
 /**
@@ -89,6 +90,9 @@ class TripCancellationServiceTest {
     @Mock
     private CurrentUserProvider currentUser;
 
+    @Mock
+    private VehicleReservations reservations;
+
     private TripCancellationService service;
 
     private Company myCompany;
@@ -98,7 +102,7 @@ class TripCancellationServiceTest {
     @BeforeEach
     void setUp() {
         service = new TripCancellationService(trips, tripStatuses, bookings, bookingStatuses, refunds, notifications,
-                currentUser);
+                currentUser, reservations);
         myCompany = withId(new Company());
         trip = trip(myCompany);
         lenient().when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
@@ -135,6 +139,26 @@ class TripCancellationServiceTest {
             assertThat(trip.getDriver()).isNull();
             assertThat(cancelled.vehicleId()).isNull();
             assertThat(cancelled.driverId()).isNull();
+        }
+
+        @Test
+        void releasesItsVehicleSoItCanBeAvailableAgain() { // SCRUM-56, agreed with the PO
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = withId(new Vehicle());
+            trip.setVehicle(vehicle);
+
+            service.cancelTrip(trip.getId());
+
+            verify(reservations).release(vehicle, trip.getId());
+        }
+
+        @Test
+        void aTripWithoutAVehicleHasNothingToRelease() {
+            loggedInAsOperatorOf(myCompany);
+
+            service.cancelTrip(trip.getId());
+
+            verify(reservations, never()).release(any(), any());
         }
     }
 
