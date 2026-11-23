@@ -76,12 +76,6 @@ public class VehicleSteps {
         saveTicket(MaintenanceTicketState.CLOSED);
     }
 
-    @Given("my company has a vehicle in {state} state with an open maintenance ticket")
-    public void myCompanyHasAVehicleWithAnOpenTicket(VehicleState state) {
-        myCompanyHasAVehicleIn(state);
-        saveTicket(MaintenanceTicketState.OPEN);
-    }
-
     @Given("my company has a vehicle in {state} state and marked as not repairable")
     public void myCompanyHasAVehicleNotRepairable(VehicleState state) {
         vehicle = saveVehicle(common.loggedInCompany(), state, false);

@@ -343,7 +343,8 @@ class TripAssignmentControllerIT {
         assign(trip, bus, ana).then().statusCode(200);
         assign(evening, bus, ana).then().statusCode(200);
 
-        openMaintenanceTicket(bus).then().statusCode(201); // SCRUM-66: only a ticket puts it into maintenance
+        String ticketId = openMaintenanceTicket(bus).then().statusCode(201) // SCRUM-66: only a ticket does it
+            .extract().path("id");
         assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
 
         for (Trip left : List.of(trip, evening)) {
@@ -356,12 +357,13 @@ class TripAssignmentControllerIT {
             .body("driverName", equalTo("Ana Sample"))
             .body("visibleToTourists", equalTo(false));
 
-        // Back in service, once its ticket is closed, it has no trip, so it is AVAILABLE, not RESERVED
-        jdbc.update("update maintenance_ticket set status_id = (select id from maintenance_ticket_status "
-                + "where status = 'CLOSED')");
-        given().contentType(ContentType.JSON).body(Map.of("state", "AVAILABLE"))
-            .when().put("/api/v1/vehicles/" + bus.getId() + "/state")
-            .then().statusCode(200).body("state", equalTo("AVAILABLE"));
+        // Back in service when its ticket is closed as repaired (SCRUM-67): it has no trip, so AVAILABLE, not RESERVED
+        for (String state : List.of("ASSIGNED", "IN_PROGRESS")) {
+            changeTicketState(ticketId, Map.of("state", state)).then().statusCode(200);
+        }
+        changeTicketState(ticketId, Map.of("state", "CLOSED", "outcome", "REPAIRED")).then().statusCode(200)
+            .body("vehicleState", equalTo("AVAILABLE"));
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.AVAILABLE);
     }
 
     @Test
@@ -520,6 +522,11 @@ class TripAssignmentControllerIT {
         return given().contentType(ContentType.JSON)
             .body(Map.of("vehicleId", vehicle.getId(), "title", "Broken engine", "priority", "HIGH"))
             .when().post("/api/v1/maintenance-tickets");
+    }
+
+    private static Response changeTicketState(String ticketId, Map<String, ?> body) {
+        return given().contentType(ContentType.JSON).body(body)
+            .when().put("/api/v1/maintenance-tickets/" + ticketId + "/state");
     }
 
     private static Response put(Trip target, Map<String, Object> body) {

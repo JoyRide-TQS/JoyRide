@@ -47,6 +47,7 @@ import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.LicenceCategory;
+import ua.tqs.joyride.entity.operator.MaintenanceOutcome;
 import ua.tqs.joyride.entity.operator.MaintenancePriority;
 import ua.tqs.joyride.entity.operator.MaintenanceTicket;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
@@ -69,7 +70,8 @@ import ua.tqs.joyride.support.TestCurrentUserProvider;
 
 /**
  * REST API of opening a maintenance ticket with an SLA deadline (SCRUM-66): {@code POST /api/v1/maintenance-tickets}
- * and {@code GET /api/v1/maintenance-tickets}, with real vehicles, trips and tickets in PostgreSQL. "Now" is
+ * and {@code GET /api/v1/maintenance-tickets}; and of moving it through its lifecycle and closing it (SCRUM-67):
+ * {@code PUT /api/v1/maintenance-tickets/{id}/state}. Real vehicles, trips and tickets in PostgreSQL. "Now" is
  * 2026-12-01 10:00 UTC (10:00 in Lisbon).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -418,6 +420,262 @@ class MaintenanceTicketControllerIT {
             .body("overdue", contains(true, false, false));
     }
 
+    // ----- SCRUM-67 AC1: close a repaired ticket -----
+
+    @Test
+    void closesARepairedTicketAndMakesTheVehicleAvailable() { // AC1, BR30
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket ticket = ticket(bus, MaintenanceTicketState.IN_PROGRESS, NOW.plusSeconds(3600));
+
+        close(ticket, "REPAIRED").then().statusCode(200)
+            .body("id", equalTo(ticket.getId().toString()))
+            .body("state", equalTo("CLOSED"))
+            .body("closedAt", equalTo("2026-12-01T10:00:00Z"))
+            .body("slaMet", equalTo(true))
+            .body("outcome", equalTo("REPAIRED"))
+            .body("vehicleState", equalTo("AVAILABLE"))
+            .body("overdue", equalTo(false));
+
+        MaintenanceTicket saved = tickets.findById(ticket.getId()).orElseThrow();
+        assertThat(stateOf(saved)).isEqualTo(MaintenanceTicketState.CLOSED);
+        assertThat(saved.getClosedAt()).isEqualTo(NOW);
+        assertThat(saved.getSlaMet()).isTrue();
+        assertThat(saved.getOutcome()).isEqualTo(MaintenanceOutcome.REPAIRED);
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.AVAILABLE);
+    }
+
+    // ----- SCRUM-67 AC2, AC3: SLA met exactly at the deadline, breached one second after (BR30) -----
+
+    @ParameterizedTest(name = "deadline {0} -> SLA met {1}")
+    @CsvSource({
+        "2026-12-01T10:00:00Z, true",  // AC2: closed exactly at the deadline
+        "2026-12-01T09:59:59Z, false", // AC3: closed one second after it
+    })
+    void recordsWhetherTheSlaWasMet(Instant deadline, boolean met) { // AC2, AC3, BR30
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket ticket = ticket(bus, MaintenanceTicketState.IN_PROGRESS, deadline);
+
+        close(ticket, "REPAIRED").then().statusCode(200)
+            .body("state", equalTo("CLOSED"))
+            .body("slaMet", equalTo(met));
+
+        assertThat(tickets.findById(ticket.getId()).orElseThrow().getSlaMet()).isEqualTo(met);
+    }
+
+    // ----- SCRUM-67 AC4: a vehicle with another open ticket stays under maintenance -----
+
+    @Test
+    void theVehicleLeavesMaintenanceWithItsLastOpenTicket() { // AC4, BR30
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket first = ticket(bus, MaintenanceTicketState.IN_PROGRESS, NOW.plusSeconds(3600));
+        MaintenanceTicket second = ticket(bus, MaintenanceTicketState.IN_PROGRESS, NOW.plusSeconds(7200));
+
+        close(first, "REPAIRED").then().statusCode(200)
+            .body("state", equalTo("CLOSED"))
+            .body("vehicleState", equalTo("UNDER_MAINTENANCE"));
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+
+        close(second, "REPAIRED").then().statusCode(200).body("vehicleState", equalTo("AVAILABLE"));
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.AVAILABLE);
+    }
+
+    // ----- SCRUM-67 AC5: close as not repairable -----
+
+    @Test
+    void closingAsNotRepairableRetiresTheVehicleAndClosesItsOtherTickets() { // AC5, BR5
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket ticket = ticket(bus, MaintenanceTicketState.IN_PROGRESS, NOW.plusSeconds(3600));
+        MaintenanceTicket other = ticket(bus, MaintenanceTicketState.OPEN, NOW.plusSeconds(7200));
+
+        close(ticket, "NOT_REPAIRABLE").then().statusCode(200)
+            .body("state", equalTo("CLOSED"))
+            .body("closedAt", equalTo("2026-12-01T10:00:00Z"))
+            .body("outcome", equalTo("NOT_REPAIRABLE"))
+            .body("vehicleState", equalTo("RETIRED"));
+
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.RETIRED);
+        assertThat(vehicles.findById(bus.getId()).orElseThrow().isRepairable()).isFalse();
+        MaintenanceTicket closedToo = tickets.findById(other.getId()).orElseThrow();
+        assertThat(stateOf(closedToo)).isEqualTo(MaintenanceTicketState.CLOSED);
+        assertThat(closedToo.getClosedAt()).isEqualTo(NOW);
+        assertThat(closedToo.getOutcome()).isEqualTo(MaintenanceOutcome.NOT_REPAIRABLE);
+    }
+
+    @Test
+    void aRetiredVehicleCanNoLongerBeActivatedNorGetATicket() { // AC5: it can't be activated, booked or rented
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        close(ticket(bus, MaintenanceTicketState.IN_PROGRESS, NOW), "NOT_REPAIRABLE").then().statusCode(200);
+
+        given().contentType(ContentType.JSON).body(Map.of("state", "AVAILABLE"))
+            .when().put("/api/v1/vehicles/" + bus.getId() + "/state")
+            .then().statusCode(422).body("detail", equalTo("A retired vehicle can't change state."));
+        open(bus, "Flat tyre", null, "HIGH").then().statusCode(422);
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.RETIRED);
+    }
+
+    // ----- SCRUM-67 AC6, AC7: only a ticket in progress closes -----
+
+    @ParameterizedTest
+    @EnumSource(value = MaintenanceTicketState.class, names = {"OPEN", "ASSIGNED"})
+    void refusesToCloseATicketThatIsNotInProgress(MaintenanceTicketState state) { // AC6
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket ticket = ticket(bus, state, NOW);
+
+        close(ticket, "REPAIRED").then().statusCode(422).contentType(PROBLEM_JSON)
+            .body("detail", equalTo("Only a ticket in progress can be closed; this ticket is " + state + "."));
+
+        MaintenanceTicket saved = tickets.findById(ticket.getId()).orElseThrow();
+        assertThat(stateOf(saved)).isEqualTo(state);
+        assertThat(saved.getClosedAt()).isNull();
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = MaintenanceTicketState.class, names = {"CLOSED", "CANCELLED"})
+    void refusesToCloseATicketAlreadyClosedOrCancelled(MaintenanceTicketState state) { // AC7
+        MaintenanceTicket ticket = ticket(bus, state, NOW);
+        Instant closedAt = state == MaintenanceTicketState.CLOSED ? NOW.minusSeconds(7200) : null;
+        Boolean slaMet = state == MaintenanceTicketState.CLOSED ? Boolean.TRUE : null;
+        ticket.setClosedAt(closedAt);
+        ticket.setSlaMet(slaMet);
+        tickets.save(ticket);
+
+        close(ticket, "NOT_REPAIRABLE").then().statusCode(422).contentType(PROBLEM_JSON)
+            .body("detail", equalTo("The ticket is " + state + ", so it can't change state."));
+
+        MaintenanceTicket saved = tickets.findById(ticket.getId()).orElseThrow();
+        assertThat(stateOf(saved)).isEqualTo(state);
+        assertThat(saved.getClosedAt()).isEqualTo(closedAt);
+        assertThat(saved.getSlaMet()).isEqualTo(slaMet);
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.AVAILABLE);
+    }
+
+    @Test
+    void refusesToCloseWithoutSayingWhetherTheVehicleWasRepaired() {
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket ticket = ticket(bus, MaintenanceTicketState.IN_PROGRESS, NOW);
+
+        changeState(ticket, Map.of("state", "CLOSED")).then().statusCode(422)
+            .body("detail", equalTo("Say whether the vehicle was repaired to close the ticket."));
+
+        assertThat(stateOf(tickets.findById(ticket.getId()).orElseThrow()))
+            .isEqualTo(MaintenanceTicketState.IN_PROGRESS);
+    }
+
+    @Test
+    void refusesAStateOrOutcomeThePlatformDoesNotHave() {
+        MaintenanceTicket ticket = ticket(bus, MaintenanceTicketState.IN_PROGRESS, NOW);
+
+        changeState(ticket, Map.of()).then().statusCode(400).body("errors", hasKey("state"));
+        changeState(ticket, Map.of("state", "FIXED")).then().statusCode(400).body("errors", hasKey("state"));
+        changeState(ticket, Map.of("state", "CLOSED", "outcome", "MAYBE")).then().statusCode(400)
+            .body("errors", hasKey("outcome"));
+
+        assertThat(stateOf(tickets.findById(ticket.getId()).orElseThrow()))
+            .isEqualTo(MaintenanceTicketState.IN_PROGRESS);
+    }
+
+    // ----- SCRUM-67 AC8: another company's ticket (BR3) -----
+
+    @Test
+    void refusesToChangeAnotherCompanysTicket() { // AC8, BR3
+        Hub hubB = hubs.save(TestData.hub(companyB, null));
+        Vehicle theirs = vehicle(companyB, hubB, "PRT-01", VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket ticket = ticket(theirs, MaintenanceTicketState.IN_PROGRESS, NOW);
+
+        close(ticket, "REPAIRED").then().statusCode(403).contentType(PROBLEM_JSON);
+
+        MaintenanceTicket saved = tickets.findById(ticket.getId()).orElseThrow();
+        assertThat(stateOf(saved)).isEqualTo(MaintenanceTicketState.IN_PROGRESS);
+        assertThat(saved.getClosedAt()).isNull();
+        assertThat(stateOf(theirs)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+    }
+
+    @Test
+    void aTicketThatDoesNotExistIsNotFound() {
+        given().contentType(ContentType.JSON).body(Map.of("state", "ASSIGNED"))
+            .when().put(TICKETS + "/" + UUID.randomUUID() + "/state")
+            .then().statusCode(404).contentType(PROBLEM_JSON);
+    }
+
+    // ----- SCRUM-67 AC9: a closed ticket leaves the open list; the fleet shows the vehicle's new state -----
+
+    @Test
+    void aClosedTicketLeavesTheOpenListAndShowsItsResultAmongTheClosedOnes() { // AC9
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket ticket = ticket(bus, MaintenanceTicketState.IN_PROGRESS, NOW.minusSeconds(1));
+        given().when().get(TICKETS).then().statusCode(200).body("id", contains(ticket.getId().toString()));
+
+        close(ticket, "REPAIRED").then().statusCode(200);
+
+        given().when().get(TICKETS).then().statusCode(200).body("$", empty());
+        given().queryParam("state", "CLOSED").when().get(TICKETS).then().statusCode(200)
+            .body("id", contains(ticket.getId().toString()))
+            .body("slaMet", contains(false))
+            .body("overdue", contains(false));
+        given().when().get("/api/v1/vehicles/" + bus.getId()).then().statusCode(200)
+            .body("state", equalTo("AVAILABLE"));
+    }
+
+    // ----- SCRUM-67: the lifecycle before closing (the PO's diagram) -----
+
+    @Test
+    void assignsUnassignsAndStartsTheRepair() {
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket ticket = ticket(bus, MaintenanceTicketState.OPEN, NOW);
+
+        changeState(ticket, Map.of("state", "ASSIGNED")).then().statusCode(200).body("state", equalTo("ASSIGNED"));
+        changeState(ticket, Map.of("state", "OPEN")).then().statusCode(200).body("state", equalTo("OPEN"));
+        changeState(ticket, Map.of("state", "IN_PROGRESS")).then().statusCode(422)
+            .body("detail", equalTo("Only an assigned ticket can be started; this ticket is OPEN."));
+        changeState(ticket, Map.of("state", "ASSIGNED")).then().statusCode(200);
+        changeState(ticket, Map.of("state", "IN_PROGRESS")).then().statusCode(200)
+            .body("state", equalTo("IN_PROGRESS"))
+            .body("closedAt", nullValue())
+            .body("slaMet", nullValue());
+
+        assertThat(stateOf(tickets.findById(ticket.getId()).orElseThrow()))
+            .isEqualTo(MaintenanceTicketState.IN_PROGRESS);
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = MaintenanceTicketState.class, names = {"OPEN", "ASSIGNED"})
+    void cancellingTheLastOpenTicketMakesTheVehicleAvailable(MaintenanceTicketState state) { // agreed with the PO
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket ticket = ticket(bus, state, NOW);
+
+        changeState(ticket, Map.of("state", "CANCELLED")).then().statusCode(200)
+            .body("state", equalTo("CANCELLED"))
+            .body("closedAt", nullValue())
+            .body("vehicleState", equalTo("AVAILABLE"));
+
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.AVAILABLE);
+    }
+
+    @Test
+    void cancellingATicketKeepsTheVehicleUnderMaintenanceWhileAnotherIsOpen() {
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket duplicate = ticket(bus, MaintenanceTicketState.OPEN, NOW);
+        ticket(bus, MaintenanceTicketState.IN_PROGRESS, NOW);
+
+        changeState(duplicate, Map.of("state", "CANCELLED")).then().statusCode(200)
+            .body("vehicleState", equalTo("UNDER_MAINTENANCE"));
+
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+    }
+
+    @Test
+    void refusesToCancelATicketInProgress() { // the PO's diagram: only OPEN or ASSIGNED
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket ticket = ticket(bus, MaintenanceTicketState.IN_PROGRESS, NOW);
+
+        changeState(ticket, Map.of("state", "CANCELLED")).then().statusCode(422)
+            .body("detail", equalTo("Only an open or assigned ticket can be cancelled; this ticket is IN_PROGRESS."));
+
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+    }
+
     // ----- Only operators -----
 
     @Test
@@ -426,6 +684,8 @@ class MaintenanceTicketControllerIT {
 
         open(bus, "Flat tyre", null, "HIGH").then().statusCode(403);
         given().when().get(TICKETS).then().statusCode(403);
+        given().contentType(ContentType.JSON).body(Map.of("state", "ASSIGNED"))
+            .when().put(TICKETS + "/" + UUID.randomUUID() + "/state").then().statusCode(403);
 
         assertNothingChanged();
     }
@@ -436,6 +696,8 @@ class MaintenanceTicketControllerIT {
 
         open(bus, "Flat tyre", null, "HIGH").then().statusCode(401).contentType(PROBLEM_JSON);
         given().when().get(TICKETS).then().statusCode(401);
+        given().contentType(ContentType.JSON).body(Map.of("state", "ASSIGNED"))
+            .when().put(TICKETS + "/" + UUID.randomUUID() + "/state").then().statusCode(401);
 
         assertNothingChanged();
     }
@@ -447,6 +709,14 @@ class MaintenanceTicketControllerIT {
         body.put("description", description);
         body.put("priority", priority);
         return post(body);
+    }
+
+    private static Response close(MaintenanceTicket ticket, String outcome) {
+        return changeState(ticket, Map.of("state", "CLOSED", "outcome", outcome));
+    }
+
+    private static Response changeState(MaintenanceTicket ticket, Map<String, ?> body) {
+        return given().contentType(ContentType.JSON).body(body).when().put(TICKETS + "/" + ticket.getId() + "/state");
     }
 
     private static Response post(Map<String, Object> body) {

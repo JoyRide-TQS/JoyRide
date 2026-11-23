@@ -49,20 +49,13 @@ Feature: Activate, deactivate and change a vehicle's state
             | RESERVED  |
             | INACTIVE  |
 
-    # AC6
-    Scenario: Return a vehicle from maintenance
+    # AC6, AC7 changed by SCRUM-67 (agreed with the PO): a vehicle leaves maintenance only when its maintenance
+    # tickets are closed or cancelled, never by hand
+    Scenario: Cannot return a vehicle from maintenance by hand
         Given I am logged in as an operator
         And my company has a vehicle in MAINTENANCE state with no open maintenance ticket
-        When I change its state to AVAILABLE
-        Then its state changes to AVAILABLE
-        And the new state appears on my fleet dashboard
-
-    # AC7
-    Scenario: Cannot return a vehicle with an open ticket
-        Given I am logged in as an operator
-        And my company has a vehicle in MAINTENANCE state with an open maintenance ticket
         When I try to change its state to AVAILABLE
-        Then the change is refused with a message saying "The vehicle still has an open maintenance ticket, so it stays in maintenance."
+        Then the change is refused with a message saying "A vehicle leaves maintenance only when its maintenance tickets are closed or cancelled."
         And the vehicle stays MAINTENANCE
 
     # AC8
@@ -73,13 +66,13 @@ Feature: Activate, deactivate and change a vehicle's state
         Then its state changes to RETIRED
         And the new state appears on my fleet dashboard
 
-    # AC8
-    Scenario: Retire a vehicle in maintenance that is not repairable
+    # AC8 changed by SCRUM-67: a vehicle in maintenance is retired by closing its ticket as not repairable
+    Scenario: Cannot retire a vehicle in maintenance by hand
         Given I am logged in as an operator
         And my company has a vehicle in MAINTENANCE state and marked as not repairable
-        When I retire the vehicle
-        Then its state changes to RETIRED
-        And the new state appears on my fleet dashboard
+        When I try to change its state to RETIRED
+        Then the change is refused with a message saying "A vehicle leaves maintenance only when its maintenance tickets are closed or cancelled."
+        And the vehicle stays MAINTENANCE
 
     # AC9
     Scenario Outline: A retired vehicle cannot change state

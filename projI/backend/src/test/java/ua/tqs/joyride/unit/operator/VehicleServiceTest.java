@@ -3,15 +3,12 @@ package ua.tqs.joyride.unit.operator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
-import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +23,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -37,7 +33,6 @@ import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
-import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleState;
@@ -47,7 +42,6 @@ import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.TripRepository;
-import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
 import ua.tqs.joyride.security.CurrentUser;
@@ -58,7 +52,8 @@ import ua.tqs.joyride.service.operator.VehicleService;
 /**
  * State changes an operator makes by hand (SCRUM-51), following the vehicle lifecycle (BR5), and BR3
  * (own company only). Bookings, trips, rentals and tickets make the other transitions in their own stories; since
- * SCRUM-66 only opening a maintenance ticket puts a vehicle into maintenance (agreed with the PO).
+ * SCRUM-66 only opening a maintenance ticket puts a vehicle into maintenance, and since SCRUM-67 only closing or
+ * cancelling its tickets takes it out (agreed with the PO).
  */
 @ExtendWith(MockitoExtension.class)
 class VehicleServiceTest {
@@ -67,9 +62,8 @@ class VehicleServiceTest {
     static final String IN_USE_MESSAGE = "The vehicle is in use, so its state can't be changed until the use ends.";
     static final String SYSTEM_STATES_MESSAGE =
             "Only bookings, trips and rentals set the RESERVED and IN_USE states.";
-    static final String OPEN_TICKET_MESSAGE =
-            "The vehicle still has an open maintenance ticket, so it stays in maintenance.";
-    static final String REPAIRABLE_MESSAGE = "The vehicle is repairable, so it can't be retired from maintenance.";
+    static final String LEAVE_MAINTENANCE_MESSAGE =
+            "A vehicle leaves maintenance only when its maintenance tickets are closed or cancelled.";
     static final String MAINTENANCE_BY_TICKET_MESSAGE =
             "Only opening a maintenance ticket puts a vehicle into maintenance.";
 
@@ -80,9 +74,6 @@ class VehicleServiceTest {
 
     @Mock
     private VehicleStatusRepository statuses;
-
-    @Mock
-    private MaintenanceTicketRepository tickets;
 
     @Mock
     private CurrentUserProvider currentUser;
@@ -98,7 +89,7 @@ class VehicleServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new VehicleService(vehicles, statuses, tickets, currentUser, trips);
+        service = new VehicleService(vehicles, statuses, currentUser, trips);
         myCompany = company();
         otherCompany = company();
         for (VehicleState state : VehicleState.values()) {
@@ -138,19 +129,6 @@ class VehicleServiceTest {
             assertThat(first.getVehicle()).isNull();
             assertThat(second.getVehicle()).isNull();
             assertThat(first.getDriver()).isSameAs(driver);
-        }
-
-        @Test
-        void retiringAVehicleInMaintenanceAlsoLeavesItsTrips() {
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
-            vehicle.setRepairable(false);
-            Trip trip = tripWith(vehicle, null);
-            when(trips.findByVehicleIdAndStatusStatus(vehicle.getId(), TripState.SCHEDULED)).thenReturn(List.of(trip));
-
-            service.changeState(vehicle.getId(), VehicleState.RETIRED);
-
-            assertThat(trip.getVehicle()).isNull();
         }
 
         @Test
@@ -202,55 +180,29 @@ class VehicleServiceTest {
             assertThat(changed.state()).isEqualTo(to);
             assertThat(vehicle.getStatus().getStatus()).isEqualTo(to);
         }
-
-        @Test
-        void returnsAVehicleFromMaintenanceWithNoOpenTicket() { // AC6
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
-            when(tickets.existsByVehicleIdAndStatusStatusIn(eq(vehicle.getId()), anyCollection())).thenReturn(false);
-
-            VehicleResponse changed = service.changeState(vehicle.getId(), VehicleState.AVAILABLE);
-
-            assertThat(changed.state()).isEqualTo(VehicleState.AVAILABLE);
-        }
-
-        @Test
-        void retiresAVehicleInMaintenanceThatIsNotRepairable() { // AC8
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
-            vehicle.setRepairable(false);
-
-            VehicleResponse changed = service.changeState(vehicle.getId(), VehicleState.RETIRED);
-
-            assertThat(changed.state()).isEqualTo(VehicleState.RETIRED);
-        }
     }
 
-    /** AC6/AC7: a ticket is open while it is OPEN, ASSIGNED or IN_PROGRESS. */
+    /**
+     * SCRUM-51 AC6 to AC8 changed by SCRUM-67 (agreed with the PO): a vehicle leaves maintenance only when its last
+     * ticket is closed (AVAILABLE, or RETIRED when not repairable) or cancelled, never by hand.
+     */
     @Nested
-    class OpenMaintenanceTicket {
+    class LeavingMaintenance {
 
-        @Test
-        void refusesToReturnAVehicleWithAnOpenTicket() { // AC7
+        @ParameterizedTest(name = "UNDER_MAINTENANCE -> {0}, repairable {1}")
+        @CsvSource({
+            "AVAILABLE, true",
+            "AVAILABLE, false",
+            "RETIRED,   true",
+            "RETIRED,   false",
+            "INACTIVE,  true",
+        })
+        void isNotDoneByHand(VehicleState to, boolean repairable) {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
-            when(tickets.existsByVehicleIdAndStatusStatusIn(eq(vehicle.getId()), anyCollection())).thenReturn(true);
+            vehicle.setRepairable(repairable);
 
-            assertRefused(vehicle, VehicleState.AVAILABLE, OPEN_TICKET_MESSAGE);
-        }
-
-        @Test
-        void countsOpenAssignedAndInProgressTicketsAsOpen() {
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
-            @SuppressWarnings("unchecked")
-            ArgumentCaptor<Collection<MaintenanceTicketState>> open = ArgumentCaptor.forClass(Collection.class);
-            when(tickets.existsByVehicleIdAndStatusStatusIn(eq(vehicle.getId()), open.capture())).thenReturn(false);
-
-            service.changeState(vehicle.getId(), VehicleState.AVAILABLE);
-
-            assertThat(open.getValue()).containsExactlyInAnyOrder(
-                    MaintenanceTicketState.OPEN, MaintenanceTicketState.ASSIGNED, MaintenanceTicketState.IN_PROGRESS);
+            assertRefused(vehicle, to, LEAVE_MAINTENANCE_MESSAGE);
         }
     }
 
@@ -258,17 +210,8 @@ class VehicleServiceTest {
     @Nested
     class RefusedChanges {
 
-        @Test
-        void refusesToRetireARepairableVehicleFromMaintenance() { // AC8
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
-            vehicle.setRepairable(true);
-
-            assertRefused(vehicle, VehicleState.RETIRED, REPAIRABLE_MESSAGE);
-        }
-
         @ParameterizedTest(name = "{0} -> INACTIVE")
-        @CsvSource({"RESERVED", "UNDER_MAINTENANCE"})
+        @CsvSource({"RESERVED"})
         void onlyAnAvailableVehicleCanBeDeactivated(VehicleState from) { // AC3
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, from);
@@ -283,17 +226,17 @@ class VehicleServiceTest {
             Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
 
             assertRefused(vehicle, VehicleState.AVAILABLE,
-                    "Only an inactive vehicle or one in maintenance can be made available; this vehicle is RESERVED.");
+                    "Only an inactive vehicle can be activated; this vehicle is RESERVED.");
         }
 
         @ParameterizedTest(name = "{0} -> RETIRED")
         @CsvSource({"AVAILABLE", "RESERVED"})
-        void onlyAnInactiveOrUnrepairableVehicleCanBeRetired(VehicleState from) {
+        void onlyAnInactiveVehicleCanBeRetired(VehicleState from) {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, from);
 
-            assertRefused(vehicle, VehicleState.RETIRED, "Only an inactive vehicle, or one in maintenance that is "
-                    + "not repairable, can be retired; this vehicle is " + from + ".");
+            assertRefused(vehicle, VehicleState.RETIRED,
+                    "Only an inactive vehicle can be retired; this vehicle is " + from + ".");
         }
 
         @ParameterizedTest

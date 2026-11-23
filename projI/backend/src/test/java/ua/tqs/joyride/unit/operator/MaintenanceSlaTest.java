@@ -15,7 +15,8 @@ import ua.tqs.joyride.service.operator.MaintenanceSla;
 
 /**
  * BR29: a ticket's SLA deadline depends on its priority (HIGH 4 h, MEDIUM 24 h, LOW 72 h), counted as plain elapsed
- * time from the opening (agreed with the PO), and BR30: a ticket is overdue only after its deadline.
+ * time from the opening (agreed with the PO), and BR30: a ticket is overdue only after its deadline, and meets its SLA
+ * when closed by the deadline (SCRUM-67).
  */
 class MaintenanceSlaTest {
 
@@ -86,6 +87,28 @@ class MaintenanceSlaTest {
         @Test
         void oneSecondAfterTheDeadline() {
             assertThat(MaintenanceSla.isOverdue(DEADLINE, DEADLINE.plusSeconds(1))).isTrue();
+        }
+    }
+
+    /** SCRUM-67, BR30: a ticket closed by its deadline meets its SLA. */
+    @Nested
+    class Met {
+
+        private static final Instant DEADLINE = Instant.parse("2026-12-01T14:00:00Z");
+
+        @Test
+        void whenClosedBeforeTheDeadline() {
+            assertThat(MaintenanceSla.isMet(DEADLINE, DEADLINE.minusSeconds(60))).isTrue();
+        }
+
+        @Test
+        void whenClosedExactlyAtTheDeadline() { // AC2
+            assertThat(MaintenanceSla.isMet(DEADLINE, DEADLINE)).isTrue();
+        }
+
+        @Test
+        void notWhenClosedOneSecondAfterTheDeadline() { // AC3
+            assertThat(MaintenanceSla.isMet(DEADLINE, DEADLINE.plusSeconds(1))).isFalse();
         }
     }
 }

@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -162,34 +163,20 @@ class VehicleControllerIT {
     }
 
     @Test
-    void returnsAVehicleFromMaintenanceWhenItsTicketsAreClosed() { // AC6
+    void aVehicleLeavesMaintenanceOnlyThroughItsTickets() { // AC6 to AC8 changed by SCRUM-67
         Vehicle vehicle = vehicle(companyA, "VH-0001", VehicleState.UNDER_MAINTENANCE);
         ticket(vehicle, MaintenanceTicketState.CLOSED);
-
-        changeState(vehicle, "AVAILABLE")
-            .then().statusCode(200).body("state", equalTo("AVAILABLE"));
-    }
-
-    @Test
-    void refusesToReturnAVehicleWithAnOpenTicket() { // AC7
-        Vehicle vehicle = vehicle(companyA, "VH-0001", VehicleState.UNDER_MAINTENANCE);
-        ticket(vehicle, MaintenanceTicketState.ASSIGNED);
-
-        changeState(vehicle, "AVAILABLE")
-            .then().statusCode(422).contentType(PROBLEM_JSON)
-                .body("detail", equalTo("The vehicle still has an open maintenance ticket, so it stays in maintenance."));
-
-        assertThat(stateOf(vehicle)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
-    }
-
-    @Test
-    void retiresAVehicleInMaintenanceThatIsNotRepairable() { // AC8
-        Vehicle vehicle = vehicle(companyA, "VH-0001", VehicleState.UNDER_MAINTENANCE);
         vehicle.setRepairable(false);
         vehicles.save(vehicle);
 
-        changeState(vehicle, "RETIRED")
-            .then().statusCode(200).body("state", equalTo("RETIRED")).body("repairable", equalTo(false));
+        for (String target : List.of("AVAILABLE", "RETIRED")) {
+            changeState(vehicle, target)
+                .then().statusCode(422).contentType(PROBLEM_JSON)
+                    .body("detail", equalTo(
+                            "A vehicle leaves maintenance only when its maintenance tickets are closed or cancelled."));
+        }
+
+        assertThat(stateOf(vehicle)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
     }
 
     @Test
