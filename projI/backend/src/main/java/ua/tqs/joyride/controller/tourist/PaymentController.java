@@ -19,6 +19,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import ua.tqs.joyride.dto.tourist.CartPaymentRequest;
 import ua.tqs.joyride.dto.tourist.PaymentRequest;
 import ua.tqs.joyride.dto.tourist.PaymentResponse;
 import ua.tqs.joyride.service.payment.PaymentService;
@@ -37,7 +38,7 @@ import ua.tqs.joyride.service.payment.PaymentService;
 @ApiResponse(responseCode = "403", description = "Not a tourist",
         content = @Content(mediaType = PaymentController.PROBLEM_JSON,
                 schema = @Schema(implementation = ProblemDetail.class)))
-@ApiResponse(responseCode = "400", description = "Missing payment method",
+@ApiResponse(responseCode = "400", description = "Missing payment method (or bookings, for the cart)",
         content = @Content(mediaType = PaymentController.PROBLEM_JSON,
                 schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "422", description = "Cannot be paid (e.g. EXPIRED, BR15); the detail says why",
@@ -54,6 +55,21 @@ public class PaymentController {
 
     public PaymentController(PaymentService paymentService) {
         this.paymentService = paymentService;
+    }
+
+    @PostMapping("/payments")
+    @Operation(summary = "Pay my cart online, in one payment",
+            description = "One payment for these bookings of the tourist: single trips and whole itineraries (an "
+                    + "itinerary is paid with all its trips, BR25), each PENDING_PAYMENT and within its 15 minutes to "
+                    + "pay (BR15). The web UI completes it with Stripe using clientSecret; once Stripe confirms it, "
+                    + "every booking is CONFIRMED and the amount is split by company. Asked again for the same "
+                    + "bookings while the payment waits for Stripe, it answers the same payment.")
+    @ApiResponse(responseCode = "201", description = "The payment, waiting for Stripe")
+    @ApiResponse(responseCode = "404", description = "A booking is not among the tourist's own",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    public ResponseEntity<PaymentResponse> payCart(@Valid @RequestBody CartPaymentRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(paymentService.payBookings(request.bookingIds(), request.method()));
     }
 
     @PostMapping("/bookings/{id}/payments")

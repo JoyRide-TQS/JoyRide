@@ -1,12 +1,16 @@
 package ua.tqs.joyride.integration.api.tourist;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -14,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 
 import com.jayway.jsonpath.JsonPath;
@@ -230,6 +235,92 @@ class PaymentControllerIT {
                 .andExpect(status().isNotFound());
     }
 
+    // ----- The cart -----
+
+    /** The cart: my unpaid bookings still in time, each with its trip; an itinerary's bookings carry its id. */
+    @Test
+    void listsMyCart() throws Exception {
+        String single = book(me, trip, 2);
+        Trip first = fixtures.trip(VehicleCategory.MOLICEIRO, BookingControllerIT.NOW.plus(Duration.ofDays(1)), 10);
+        Trip second = fixtures.trip(VehicleCategory.MOLICEIRO,
+                BookingControllerIT.NOW.plus(Duration.ofDays(1)).plus(Duration.ofHours(2)), 10);
+        String itineraryId = bookItinerary(me, first, second);
+        String expired = book(me, fixtures.trip(VehicleCategory.MOLICEIRO,
+                BookingControllerIT.NOW.plus(Duration.ofHours(3)), 10), 1);
+        madeMinutesAgo(expired, 16);
+        book(fixtures.tourist(), trip, 1);
+
+        mvc.perform(as(me, get(BOOKINGS).param("status", "PENDING_PAYMENT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[?(@.id == '%s')].itineraryId", single).value(contains(nullValue())))
+                .andExpect(jsonPath("$[?(@.id == '%s')].trip.title", single).value("Test Trip"))
+                .andExpect(jsonPath("$[?(@.id == '%s')].trip.companyName", single).value("Test Company"))
+                .andExpect(jsonPath("$[?(@.id == '%s')].trip.vehicleType", single).value("MOLICEIRO"))
+                .andExpect(jsonPath("$[?(@.id == '%s')].price", single).value(30.00))
+                .andExpect(jsonPath("$[?(@.id == '%s')].expiresAt", single).value("2026-12-01T09:15:00Z"))
+                .andExpect(jsonPath("$[?(@.itineraryId == '%s')].trip.id", itineraryId)
+                        .value(containsInAnyOrder(first.getId().toString(), second.getId().toString())));
+
+        mvc.perform(as(me, get(BOOKINGS).param("status", "EXPIRED")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id").value(contains(expired)));
+    }
+
+    @Test
+    void anUnknownStatusIsABadRequest() throws Exception {
+        mvc.perform(as(me, get(BOOKINGS).param("status", "IN_CART")))
+                .andExpect(status().isBadRequest());
+    }
+
+    /** Checkout: single trips and a whole itinerary in one payment. */
+    @Test
+    void paysMyCartInOnePayment() throws Exception {
+        String single = book(me, trip, 2);
+        Trip first = fixtures.trip(VehicleCategory.MOLICEIRO, BookingControllerIT.NOW.plus(Duration.ofDays(1)), 10);
+        Trip second = fixtures.trip(VehicleCategory.MOLICEIRO,
+                BookingControllerIT.NOW.plus(Duration.ofDays(1)).plus(Duration.ofHours(2)), 10);
+        String itineraryId = bookItinerary(me, first, second);
+        List<String> itsBookings = bookingsOf(itineraryId);
+
+        String paymentId = paymentId(payCart(me, single, itsBookings.get(0), itsBookings.get(1))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.amount").value(60.00))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.clientSecret").value(startsWith("pi_fake_"))));
+
+        assertThat(payments.findById(UUID.fromString(paymentId)).orElseThrow().getBookings())
+                .extracting(booking -> booking.getId().toString())
+                .containsExactlyInAnyOrder(single, itsBookings.get(0), itsBookings.get(1));
+    }
+
+    /** BR25: an itinerary is paid with all its trips. */
+    @Test
+    void partOfAnItineraryCannotBePaid() throws Exception {
+        Trip first = fixtures.trip(VehicleCategory.MOLICEIRO, BookingControllerIT.NOW.plus(Duration.ofDays(1)), 10);
+        Trip second = fixtures.trip(VehicleCategory.MOLICEIRO,
+                BookingControllerIT.NOW.plus(Duration.ofDays(1)).plus(Duration.ofHours(2)), 10);
+        String itineraryId = bookItinerary(me, first, second);
+
+        payCart(me, bookingsOf(itineraryId).get(0))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value(containsString("itinerary")));
+    }
+
+    @Test
+    void anEmptyCartIsABadRequest() throws Exception {
+        pay(me, "/api/v1/payments", "{\"method\": \"CARD\", \"bookingIds\": []}")
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aCartWithAnotherTouristsBookingIsNotFound() throws Exception {
+        String mine = book(me, trip, 1);
+        String theirs = book(fixtures.tourist(), trip, 1);
+
+        payCart(me, mine, theirs).andExpect(status().isNotFound());
+    }
+
     // ----- Who can pay -----
 
     @Test
@@ -255,6 +346,18 @@ class PaymentControllerIT {
 
     private ResultActions pay(Jwt user, String path, String body) throws Exception {
         return mvc.perform(as(user, post(path).contentType(MediaType.APPLICATION_JSON).content(body)));
+    }
+
+    private ResultActions payCart(Jwt user, String... bookingIds) throws Exception {
+        String ids = String.join("\", \"", bookingIds);
+        return pay(user, "/api/v1/payments", "{\"method\": \"CARD\", \"bookingIds\": [\"" + ids + "\"]}");
+    }
+
+    /** The bookings made by booking this itinerary. */
+    private List<String> bookingsOf(String itineraryId) {
+        em.flush();
+        return jdbc.queryForList("select id from booking where itinerary_id = ? order by id", UUID.class,
+                UUID.fromString(itineraryId)).stream().map(UUID::toString).toList();
     }
 
     private static String paymentId(ResultActions paid) throws Exception {

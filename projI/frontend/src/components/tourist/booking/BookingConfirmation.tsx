@@ -22,12 +22,20 @@ export function BookingConfirmation({ booking }: { booking: Booking }) {
           You have 15 minutes to pay. After that, the booking expires and the seats are released.
         </p>
       </div>
-      <Link
-        to="/tourist"
-        className="clip-corners mt-6 inline-block bg-brand-navy px-5 py-2.5 font-medium text-white hover:bg-brand-navy/85"
-      >
-        Back to trips
-      </Link>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Link
+          to="/tourist/cart"
+          className="clip-corners bg-brand-navy px-5 py-2.5 font-medium text-white hover:bg-brand-navy/85"
+        >
+          Go to cart
+        </Link>
+        <Link
+          to="/tourist"
+          className="clip-corners border border-gray-300 px-5 py-2.5 font-medium text-brand-navy hover:bg-gray-50"
+        >
+          Back to trips
+        </Link>
+      </div>
     </div>
   )
 }

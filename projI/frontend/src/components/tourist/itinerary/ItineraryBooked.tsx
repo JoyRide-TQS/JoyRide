@@ -22,10 +22,16 @@ export function ItineraryBooked({ itinerary, onStartNew }: { itinerary: Itinerar
         </p>
       </div>
       <div className="mt-6 flex flex-wrap gap-3">
+        <Link
+          to="/tourist/cart"
+          className="clip-corners bg-brand-navy px-5 py-2.5 font-medium text-white hover:bg-brand-navy/85"
+        >
+          Go to cart
+        </Link>
         <button
           type="button"
           onClick={onStartNew}
-          className="clip-corners bg-brand-navy px-5 py-2.5 font-medium text-white hover:bg-brand-navy/85"
+          className="clip-corners border border-gray-300 px-5 py-2.5 font-medium text-brand-navy hover:bg-gray-50"
         >
           Make a new itinerary
         </button>

@@ -1,6 +1,7 @@
 package ua.tqs.joyride.repository.tourist;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -50,6 +51,26 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     /** The tourist's own booking; another tourist's booking is not found, so its existence is not revealed. */
     Optional<Booking> findByIdAndTouristUserId(UUID id, UUID touristUserId);
+
+    /**
+     * Every booking of the tourist, newest first, with its trip, company, departure hub and vehicle type, for the
+     * lists of the web UI (e.g. the cart, SCRUM-62).
+     */
+    @Query("""
+            select b from Booking b
+                join fetch b.status
+                join fetch b.trip t
+                left join fetch t.company
+                left join fetch t.hub
+                left join fetch t.vehicle v
+                left join fetch v.type
+            where b.tourist.userId = :touristId
+            order by b.createdAt desc, b.id
+            """)
+    List<Booking> findAllOfTourist(@Param("touristId") UUID touristId);
+
+    /** The tourist's own bookings among these ids; another tourist's are left out (SCRUM-62). */
+    List<Booking> findByIdInAndTouristUserId(Collection<UUID> ids, UUID touristUserId);
 
     /** The bookings made by booking the tourist's itinerary (BR14), paid together (BR25). */
     List<Booking> findByItineraryIdAndTouristUserId(UUID itineraryId, UUID touristUserId);

@@ -5,8 +5,11 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -113,6 +116,28 @@ public class PaymentService {
     }
 
     /**
+     * Starts paying the tourist's cart in one payment: bookings of single trips and whole itineraries (an itinerary
+     * is paid whole, BR25: all its bookings or none). The same rules as for one booking apply to each of them.
+     * Refused when any booking is not the tourist's (not found), not waiting for payment or past its 15 minutes to
+     * pay (BR15).
+     */
+    @Transactional(noRollbackFor = BusinessRuleException.class)
+    public PaymentResponse payBookings(List<UUID> bookingIds, PaymentMethodType method) {
+        ensureOnline(method);
+        UUID touristId = touristId();
+        List<UUID> ids = bookingIds.stream().distinct().toList();
+        List<Booking> mine = bookings.findByIdInAndTouristUserId(ids, touristId);
+        if (mine.size() != ids.size()) {
+            throw new ResourceNotFoundException("Some of these bookings were not found among yours.");
+        }
+        ensureWholeItineraries(mine, touristId);
+        List<Booking> inRequestOrder = ids.stream()
+                .map(id -> mine.stream().filter(booking -> booking.getId().equals(id)).findFirst().orElseThrow())
+                .toList();
+        return pay(inRequestOrder, method, touristId);
+    }
+
+    /**
      * Stripe reports the payment succeeded. Its bookings become {@code CONFIRMED}, each with a code, and the amount
      * is split between the companies (BR25). Reported again, nothing changes (BR24). When a booking can no longer be
      * confirmed (its hold expired, BR15, or another payment already confirmed it), none is: the whole payment is
@@ -180,6 +205,20 @@ public class PaymentService {
                 payment.getId());
         payment.setExternalId(charge.externalId());
         return new PaymentResponse(payment.getId(), payment.getAmount(), payment.getStatus(), charge.clientSecret());
+    }
+
+    /** BR25: an itinerary is paid in one step, so a payment has all the bookings of each of its itineraries. */
+    private void ensureWholeItineraries(List<Booking> paid, UUID touristId) {
+        Set<UUID> itineraryIds = paid.stream()
+                .map(Booking::getItinerary)
+                .filter(Objects::nonNull)
+                .map(Itinerary::getId)
+                .collect(Collectors.toSet());
+        for (UUID itineraryId : itineraryIds) {
+            if (!paid.containsAll(bookings.findByItineraryIdAndTouristUserId(itineraryId, touristId))) {
+                throw new BusinessRuleException("An itinerary is paid in one step: pay all of its trips together.");
+            }
+        }
     }
 
     /** A payment of exactly these bookings still waiting for Stripe. */

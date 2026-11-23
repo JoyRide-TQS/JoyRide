@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -31,11 +32,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
+import ua.tqs.joyride.dto.tourist.BookingDetailsResponse;
 import ua.tqs.joyride.dto.tourist.BookingRequest;
 import ua.tqs.joyride.dto.tourist.BookingResponse;
+import ua.tqs.joyride.entity.Itinerary;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.TripStatus;
+import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleType;
@@ -306,6 +311,90 @@ class BookingServiceTest {
             when(bookings.findByIdAndTouristUserId(someoneElses, TOURIST_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.addSeats(someoneElses, 3)).isInstanceOf(ResourceNotFoundException.class);
+        }
+    }
+
+    /** My bookings (SCRUM-62), e.g. the cart: the unpaid ones still within their 15 minutes to pay. */
+    @Nested
+    class ListMyBookings {
+
+        @Test
+        void listsEachBookingWithItsTripAndItinerary() {
+            Trip trip = trip(VehicleCategory.TUKTUK, 10, NOW.plus(Duration.ofHours(2)));
+            trip.setTitle("Old town tuktuk");
+            trip.setScheduledEnd(NOW.plus(Duration.ofHours(3)));
+            Company company = new Company();
+            company.setName("Tuk Aveiro");
+            trip.setCompany(company);
+            Hub hub = new Hub();
+            hub.setName("Aveiro Station");
+            trip.setHub(hub);
+            Itinerary itinerary = new Itinerary();
+            ReflectionTestUtils.setField(itinerary, "id", UUID.randomUUID());
+            Booking booking = myBooking(trip, 2, BookingState.PENDING_PAYMENT, NOW);
+            booking.setItinerary(itinerary);
+            when(bookings.findAllOfTourist(TOURIST_ID)).thenReturn(List.of(booking));
+
+            List<BookingDetailsResponse> mine = service.listMine(null);
+
+            assertThat(mine).singleElement().satisfies(details -> {
+                assertThat(details.id()).isEqualTo(booking.getId());
+                assertThat(details.seats()).isEqualTo(2);
+                assertThat(details.price()).isEqualByComparingTo("30.00");
+                assertThat(details.status()).isEqualTo(BookingState.PENDING_PAYMENT);
+                assertThat(details.expiresAt()).isEqualTo(NOW.plus(Duration.ofMinutes(15)));
+                assertThat(details.itineraryId()).isEqualTo(itinerary.getId());
+                assertThat(details.trip().id()).isEqualTo(trip.getId());
+                assertThat(details.trip().title()).isEqualTo("Old town tuktuk");
+                assertThat(details.trip().companyName()).isEqualTo("Tuk Aveiro");
+                assertThat(details.trip().vehicleType()).isEqualTo(VehicleCategory.TUKTUK);
+                assertThat(details.trip().departurePoint()).isEqualTo("Aveiro Station");
+                assertThat(details.trip().startTime()).isEqualTo(NOW.plus(Duration.ofHours(2)));
+                assertThat(details.trip().endTime()).isEqualTo(NOW.plus(Duration.ofHours(3)));
+                assertThat(details.trip().price()).isEqualByComparingTo(PRICE);
+            });
+        }
+
+        /** The cart: only unpaid bookings still in time (BR15); one past its 15 minutes is EXPIRED, even unmarked. */
+        @Test
+        void filtersByTheStateTheTouristSees() {
+            Trip trip = trip(VehicleCategory.MOLICEIRO, 10, NOW.plus(Duration.ofHours(2)));
+            Booking inTime = myBooking(trip, 1, BookingState.PENDING_PAYMENT, NOW.minus(Duration.ofMinutes(14)));
+            Booking overdue = myBooking(trip, 1, BookingState.PENDING_PAYMENT, NOW.minus(Duration.ofMinutes(16)));
+            Booking paid = myBooking(trip, 1, BookingState.CONFIRMED, NOW.minus(Duration.ofHours(1)));
+            when(bookings.findAllOfTourist(TOURIST_ID)).thenReturn(List.of(inTime, overdue, paid));
+
+            assertThat(service.listMine(BookingState.PENDING_PAYMENT)).extracting(BookingDetailsResponse::id)
+                    .containsExactly(inTime.getId());
+            assertThat(service.listMine(BookingState.EXPIRED)).extracting(BookingDetailsResponse::id)
+                    .containsExactly(overdue.getId());
+            assertThat(service.listMine(null)).extracting(BookingDetailsResponse::status)
+                    .containsExactly(BookingState.PENDING_PAYMENT, BookingState.EXPIRED, BookingState.CONFIRMED);
+            assertThat(overdue.getStatus().getStatus()).as("listing does not change the booking")
+                    .isEqualTo(BookingState.PENDING_PAYMENT);
+        }
+
+        /** A trip whose company, hub or vehicle is missing is still listed, without those details. */
+        @Test
+        void listsABookingWhoseTripLacksDetails() {
+            Trip trip = trip(VehicleCategory.MOLICEIRO, 10, NOW.plus(Duration.ofHours(2)));
+            trip.setVehicle(null);
+            Booking booking = myBooking(trip, 1, BookingState.CONFIRMED, NOW);
+            when(bookings.findAllOfTourist(TOURIST_ID)).thenReturn(List.of(booking));
+
+            assertThat(service.listMine(null)).singleElement().satisfies(details -> {
+                assertThat(details.trip().companyName()).isNull();
+                assertThat(details.trip().vehicleType()).isNull();
+                assertThat(details.trip().departurePoint()).isNull();
+                assertThat(details.itineraryId()).isNull();
+            });
+        }
+
+        @Test
+        void noBookingsIsAnEmptyList() {
+            when(bookings.findAllOfTourist(TOURIST_ID)).thenReturn(List.of());
+
+            assertThat(service.listMine(BookingState.PENDING_PAYMENT)).isEmpty();
         }
     }
 

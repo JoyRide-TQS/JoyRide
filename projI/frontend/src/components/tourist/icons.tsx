@@ -156,3 +156,45 @@ export function PlusIcon({ className = 'h-4 w-4' }: IconProps) {
     </svg>
   )
 }
+
+/** Shopping cart: the basket on its wheels. */
+export function CartIcon({ className = 'h-6 w-6' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M2.5 3.5h2.2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1l1.8-6.9H6" />
+      <circle cx="9.5" cy="19.5" r="1.5" />
+      <circle cx="17" cy="19.5" r="1.5" />
+    </svg>
+  )
+}
+
+/** A large, empty cart with dashed lines inside, for the empty cart. */
+export function EmptyCartIcon({ className = 'h-20 w-24' }: IconProps) {
+  return (
+    <svg viewBox="0 0 96 80" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden className={className}>
+      <path d="M4 6h10l9 44h50l9-34H20" />
+      <path d="M32 26h40M36 38h30" strokeDasharray="5 6" />
+      <circle cx="32" cy="66" r="5" />
+      <circle cx="68" cy="66" r="5" />
+    </svg>
+  )
+}
+
+export function LockIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <rect x="5" y="10.5" width="14" height="10" rx="1.5" />
+      <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2.5" />
+    </svg>
+  )
+}
+
+export function ShieldIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6L12 3Z" />
+      <path d="M8.8 12.2l2.2 2.2 4.3-4.4" />
+    </svg>
+  )
+}

@@ -1,6 +1,7 @@
 package ua.tqs.joyride.controller.tourist;
 
 import java.net.URI;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.ProblemDetail;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -21,9 +23,11 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import ua.tqs.joyride.dto.tourist.BookingDetailsResponse;
 import ua.tqs.joyride.dto.tourist.BookingRequest;
 import ua.tqs.joyride.dto.tourist.BookingResponse;
 import ua.tqs.joyride.dto.tourist.BookingSeatsRequest;
+import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.service.tourist.BookingService;
 
 /**
@@ -64,6 +68,18 @@ public class BookingController {
     public ResponseEntity<BookingResponse> book(@Valid @RequestBody BookingRequest request) {
         BookingResponse booking = bookingService.book(request);
         return ResponseEntity.created(URI.create("/api/v1/bookings/" + booking.id())).body(booking);
+    }
+
+    @GetMapping
+    @Operation(summary = "My bookings",
+            description = "The tourist's own bookings, newest first, each with its trip and the itinerary it was "
+                    + "booked with (paid together, BR25). With status=PENDING_PAYMENT, the cart: the unpaid bookings "
+                    + "still within their 15 minutes to pay (an unpaid booking past them is EXPIRED, BR15).")
+    @ApiResponse(responseCode = "200", description = "The bookings")
+    @ApiResponse(responseCode = "400", description = "Unknown status",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    public List<BookingDetailsResponse> listMine(@RequestParam(required = false) BookingState status) {
+        return bookingService.listMine(status);
     }
 
     @GetMapping("/{id}")

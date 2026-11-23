@@ -309,6 +309,136 @@ class PaymentServiceTest {
         }
     }
 
+    /** The cart (SCRUM-62): bookings of single trips and whole itineraries, in one payment. */
+    @Nested
+    class PayTheCart {
+
+        @Test
+        void paysSingleTripsAndAWholeItineraryInOnePayment() {
+            Booking canal = pending(riaTours, "10.00", NOW);
+            Booking tuktuk = pending(tukAveiro, "5.00", NOW);
+            Itinerary itinerary = itinerary();
+            List<Booking> itsBookings = itineraryBookings(itinerary, pending(riaTours, "2.00", NOW),
+                    pending(costaNovaGo, "3.33", NOW));
+            List<Booking> cart = List.of(canal, itsBookings.get(0), itsBookings.get(1), tuktuk);
+            myBookings(cart);
+
+            PaymentResponse response = service.payBookings(ids(cart), PaymentMethodType.CARD);
+
+            assertThat(response.amount()).isEqualByComparingTo("20.33");
+            assertThat(lastSavedPayment().getBookings()).containsExactlyElementsOf(cart);
+            verify(gateway, times(1)).charge(argThat(amount -> amount.compareTo(new BigDecimal("20.33")) == 0),
+                    eq(response.id().toString()), eq(response.id()));
+        }
+
+        /** BR25: an itinerary is paid in one step, never trip by trip. */
+        @Test
+        void partOfAnItineraryCannotBePaid() {
+            List<Booking> itsBookings = itineraryBookings(itinerary(), pending(riaTours, "2.00", NOW),
+                    pending(tukAveiro, "3.33", NOW));
+            List<Booking> cart = List.of(itsBookings.get(0));
+            myBookings(cart);
+            List<UUID> ids = ids(cart);
+
+            assertRefusedWithoutCharging(() -> service.payBookings(ids, PaymentMethodType.CARD));
+        }
+
+        @Test
+        void aBookingThatIsNotMineIsNotFound() {
+            Booking mine = pending(riaTours, "10.00", NOW);
+            myBookings(List.of(mine));
+            List<UUID> ids = List.of(mine.getId(), UUID.randomUUID());
+            when(bookings.findByIdInAndTouristUserId(ids, TOURIST_ID)).thenReturn(List.of(mine));
+
+            assertThatThrownBy(() -> service.payBookings(ids, PaymentMethodType.CARD))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            verifyNoInteractions(gateway);
+        }
+
+        @Test
+        void theSameBookingTwiceIsPaidOnce() {
+            Booking canal = pending(riaTours, "10.00", NOW);
+            myBookings(List.of(canal));
+
+            PaymentResponse response = service.payBookings(List.of(canal.getId(), canal.getId()),
+                    PaymentMethodType.CARD);
+
+            assertThat(response.amount()).isEqualByComparingTo("10.00");
+            assertThat(lastSavedPayment().getBookings()).containsExactly(canal);
+        }
+
+        /** BR15: one booking past its hold and the cart cannot be paid; nothing is charged. */
+        @Test
+        void oneExpiredBookingRefusesTheWholeCart() {
+            Booking inTime = pending(riaTours, "10.00", NOW);
+            Booking expired = pending(tukAveiro, "5.00", NOW.minus(TIME_TO_PAY).minusSeconds(1));
+            List<Booking> cart = List.of(inTime, expired);
+            myBookings(cart);
+            List<UUID> ids = ids(cart);
+
+            assertRefusedWithoutCharging(() -> service.payBookings(ids, PaymentMethodType.CARD));
+            assertThat(expired.getStatus().getStatus()).isEqualTo(BookingState.EXPIRED);
+        }
+
+        @Test
+        void anInPersonMethodIsRefused() {
+            Booking canal = pending(riaTours, "10.00", NOW);
+            List<UUID> ids = List.of(canal.getId());
+
+            assertRefusedWithoutCharging(() -> service.payBookings(ids, PaymentMethodType.CASH));
+        }
+
+        /** Checkout clicked twice: the payment of the same bookings still waiting for Stripe is reused. */
+        @Test
+        void reusesThePaymentOfTheSameBookings() {
+            Booking canal = pending(riaTours, "10.00", NOW);
+            Booking tuktuk = pending(tukAveiro, "5.00", NOW);
+            List<Booking> cart = List.of(canal, tuktuk);
+            myBookings(cart);
+            Payment started = payment(PaymentStatus.PENDING, canal, tuktuk);
+            when(payments.findFirstByBookingsIdAndStatus(canal.getId(), PaymentStatus.PENDING))
+                    .thenReturn(Optional.of(started));
+
+            PaymentResponse response = service.payBookings(ids(cart), PaymentMethodType.CARD);
+
+            assertThat(response.id()).isEqualTo(started.getId());
+            verify(payments, never()).save(any());
+        }
+
+        /** A payment of only some of the cart's bookings is not reused: the cart gets its own payment. */
+        @Test
+        void doesNotReuseAPaymentOfOtherBookings() {
+            Booking canal = pending(riaTours, "10.00", NOW);
+            Booking tuktuk = pending(tukAveiro, "5.00", NOW);
+            List<Booking> cart = List.of(canal, tuktuk);
+            myBookings(cart);
+            Payment ofCanalOnly = payment(PaymentStatus.PENDING, canal);
+            when(payments.findFirstByBookingsIdAndStatus(canal.getId(), PaymentStatus.PENDING))
+                    .thenReturn(Optional.of(ofCanalOnly));
+
+            PaymentResponse response = service.payBookings(ids(cart), PaymentMethodType.CARD);
+
+            assertThat(response.id()).isNotEqualTo(ofCanalOnly.getId());
+            assertThat(response.amount()).isEqualByComparingTo("15.00");
+        }
+
+        private Itinerary itinerary() {
+            Itinerary itinerary = new Itinerary();
+            ReflectionTestUtils.setField(itinerary, "id", UUID.randomUUID());
+            itinerary.setStatus(ItineraryState.BOOKED);
+            return itinerary;
+        }
+
+        /** These bookings are found among the tourist's own. */
+        private void myBookings(List<Booking> mine) {
+            lenient().when(bookings.findByIdInAndTouristUserId(ids(mine), TOURIST_ID)).thenReturn(mine);
+        }
+
+        private static List<UUID> ids(List<Booking> list) {
+            return list.stream().map(Booking::getId).distinct().toList();
+        }
+    }
+
     @Nested
     class StripeReportsASuccessfulPayment {
 
