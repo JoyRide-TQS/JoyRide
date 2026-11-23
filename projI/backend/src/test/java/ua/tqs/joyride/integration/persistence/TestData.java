@@ -105,6 +105,16 @@ public final class TestData {
         return driver;
     }
 
+    /**
+     * A driver with a licence number of their own, for tests that give several trips of one company a driver (a
+     * company registers a licence number only once, BR34).
+     */
+    public static Driver driverWithUniqueLicence(Company company) {
+        Driver driver = driver(company);
+        driver.setLicenceNumber("TEST-" + UUID.randomUUID().toString().substring(0, 13).toUpperCase());
+        return driver;
+    }
+
     public static Itinerary itinerary(User creator, Company company) {
         Itinerary itinerary = new Itinerary();
         itinerary.setName("Test Itinerary");

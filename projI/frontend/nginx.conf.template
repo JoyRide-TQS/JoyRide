@@ -1,5 +1,6 @@
 # nginx configuration for the production image (see Dockerfile). It is a template: when the container starts, nginx
-# replaces ${JOYRIDE_API_URL} and ${JOYRIDE_KEYCLOAK_URL} (environment variables, defaults in the Dockerfile) and
+# replaces ${JOYRIDE_API_URL}, ${JOYRIDE_KEYCLOAK_URL} and ${JOYRIDE_GEOCODING_URL} (environment variables, defaults in
+# the Dockerfile) and
 # writes the result to /etc/nginx/conf.d/default.conf. nginx's own variables ($uri, ...) have no braces and stay.
 
 # Cache rules per path, sent by the server-level add_header below (an empty value sends no header). They are not in
@@ -24,7 +25,7 @@ server {
     # - connect-src: the JoyRide API and Keycloak (tokens), which can be on other origins
     # - frame-src: Keycloak only (keycloak-js may use an iframe to check the session)
     # - frame-ancestors 'none': no other site can show the app in a frame (clickjacking)
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' ${JOYRIDE_API_URL} ${JOYRIDE_KEYCLOAK_URL}; frame-src ${JOYRIDE_KEYCLOAK_URL}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' ${JOYRIDE_API_URL} ${JOYRIDE_KEYCLOAK_URL} ${JOYRIDE_GEOCODING_URL}; frame-src ${JOYRIDE_KEYCLOAK_URL}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
     # The browser must not guess a file's type (e.g. run a text file as a script)
     add_header X-Content-Type-Options "nosniff" always;
     # Other sites only see the origin of the page a link came from, never its path or query (the search filters)

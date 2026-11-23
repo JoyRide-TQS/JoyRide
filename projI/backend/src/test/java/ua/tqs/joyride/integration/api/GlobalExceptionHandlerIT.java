@@ -169,6 +169,35 @@ class GlobalExceptionHandlerIT {
             .andExpect(jsonPath("$.status").value(400));
     }
 
+    /** A value outside a fixed list names the field and the accepted values, without echoing the value sent. */
+    @Test
+    void valueOutsideAFixedListNamesTheFieldAndTheAcceptedValues() throws Exception {
+        mvc.perform(post(BASE + "/validated").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Tour\", \"seats\": 2, \"level\": \"EXTREME\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.title").value("Invalid request"))
+            .andExpect(jsonPath("$.errors", aMapWithSize(1)))
+            .andExpect(jsonPath("$.errors.level").value("must be one of: EASY, HARD"))
+            .andExpect(content().string(not(containsString("EXTREME"))));
+    }
+
+    @Test
+    void valueOfTheWrongTypeNamesTheField() throws Exception {
+        mvc.perform(post(BASE + "/validated").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Tour\", \"seats\": \"many\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.errors.seats").value("has an invalid value"));
+    }
+
+    @Test
+    void validValueOfAFixedListIsAccepted() throws Exception {
+        mvc.perform(post(BASE + "/validated").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\": \"Tour\", \"seats\": 2, \"level\": \"HARD\"}"))
+            .andExpect(status().isOk());
+    }
+
     @Test
     void unsupportedMethodKeepsItsStandardStatus() throws Exception {
         mvc.perform(post(BASE + "/not-found").with(csrf()))
@@ -187,7 +216,9 @@ class GlobalExceptionHandlerIT {
             .andExpect(jsonPath("$.detail").value("There is no endpoint at this address."));
     }
 
-    record TestRequest(@NotBlank String name, @Positive int seats) {
+    enum TestLevel { EASY, HARD }
+
+    record TestRequest(@NotBlank String name, @Positive int seats, TestLevel level) {
     }
 
     /** Test-only endpoints that fail on purpose; nested, so the application never scans it. */

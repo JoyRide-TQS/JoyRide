@@ -93,6 +93,26 @@ class TripSearchRepositoryIT {
     }
 
     /** A trip with an actual start has started, even if its status was not updated yet. */
+    /** SCRUM-54 AC9: a trip is only offered to tourists once it has a vehicle and a driver. */
+    @Test
+    void doesNotFindATripWithoutADriver() {
+        Trip trip = trip(companyA, "Hub Ria", VehicleCategory.MOLICEIRO, CUTOFF.plusSeconds(3600));
+        trip.setDriver(null);
+        flushAndClear();
+
+        assertThat(search(CUTOFF, null, null, null, null)).isEmpty();
+    }
+
+    /** SCRUM-54 AC9. */
+    @Test
+    void doesNotFindATripWithoutAVehicle() {
+        Trip trip = trip(companyA, "Hub Ria", VehicleCategory.MOLICEIRO, CUTOFF.plusSeconds(3600));
+        trip.setVehicle(null);
+        flushAndClear();
+
+        assertThat(search(CUTOFF, null, null, null, null)).isEmpty();
+    }
+
     @Test
     void doesNotFindAScheduledTripThatAlreadyStarted() {
         Trip trip = trip(companyA, "Hub Ria", VehicleCategory.MOLICEIRO, CUTOFF.plusSeconds(3600));
@@ -255,6 +275,7 @@ class TripSearchRepositoryIT {
         em.persist(vehicle);
 
         Trip trip = TestData.trip(company, hub, vehicle);
+        trip.setDriver(em.persist(TestData.driverWithUniqueLicence(company)));
         trip.setScheduledStart(start);
         trip.setScheduledEnd(start.plusSeconds(3600));
         trip.setStatus(tripStatuses.findByStatus(TripState.SCHEDULED).orElseThrow());

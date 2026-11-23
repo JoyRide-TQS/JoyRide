@@ -3,6 +3,7 @@ package ua.tqs.joyride.integration.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -114,6 +115,94 @@ class TripRepositoryIT {
         assertThat(loaded.getName()).isEqualTo("Test Itinerary");
         assertThat(loaded.getUser().getId()).isEqualTo(creator.getId());
         assertThat(loaded.getCompany().getId()).isEqualTo(company.getId());
+    }
+
+    /** SCRUM-54 AC1, BR3: an operator's list of trips holds only their company's trips, soonest first. */
+    @Test
+    void listsTheTripsOfOneCompanySoonestFirst() {
+        Company company = em.persist(TestData.company());
+        Company other = em.persist(TestData.company());
+        Hub hub = em.persist(TestData.hub(company, null));
+        Hub otherHub = em.persist(TestData.hub(other, null));
+        Trip later = TestData.trip(company, hub, null);
+        later.setScheduledStart(TestData.at(300));
+        later.setScheduledEnd(TestData.at(360));
+        em.persist(later);
+        Trip sooner = em.persist(TestData.trip(company, hub, null));
+        em.persist(TestData.trip(other, otherHub, null));
+        em.flush();
+        em.clear();
+
+        assertThat(trips.findByCompanyIdOrderByScheduledStartAsc(company.getId()))
+                .extracting(Trip::getId)
+                .containsExactly(sooner.getId(), later.getId());
+    }
+
+    /**
+     * SCRUM-55 AC5: the other scheduled or running trips of a vehicle that overlap a time slot; back to back is not an
+     * overlap, and a cancelled trip no longer takes the vehicle.
+     */
+    @Test
+    void findsTheOtherTripsOfAVehicleThatOverlapATimeSlot() {
+        Company company = em.persist(TestData.company());
+        Hub hub = em.persist(TestData.hub(company, null));
+        Vehicle vehicle = em.persist(vehicleCoded(company, hub, "BUS-01"));
+        Vehicle another = em.persist(vehicleCoded(company, hub, "BUS-02"));
+        Trip trip = em.persist(at(tripIn(company, hub, vehicle, TripState.SCHEDULED), "16:00", "17:30"));
+        Trip overlapping = em.persist(at(tripIn(company, hub, vehicle, TripState.SCHEDULED), "17:00", "18:00"));
+        Trip running = em.persist(at(tripIn(company, hub, vehicle, TripState.IN_PROGRESS), "15:00", "16:30"));
+        em.persist(at(tripIn(company, hub, vehicle, TripState.SCHEDULED), "17:30", "18:30"));
+        em.persist(at(tripIn(company, hub, vehicle, TripState.CANCELLED), "16:30", "17:00"));
+        em.persist(at(tripIn(company, hub, another, TripState.SCHEDULED), "16:30", "17:00"));
+        em.flush();
+        em.clear();
+
+        assertThat(trips.findClashesOfVehicle(vehicle.getId(), trip.getId(), slot("16:00"), slot("17:30")))
+                .extracting(Trip::getId)
+                .containsExactlyInAnyOrder(overlapping.getId(), running.getId());
+    }
+
+    /** SCRUM-55 AC5: the same for a driver. */
+    @Test
+    void findsTheOtherTripsOfADriverThatOverlapATimeSlot() {
+        Company company = em.persist(TestData.company());
+        Hub hub = em.persist(TestData.hub(company, null));
+        Driver driver = em.persist(TestData.driverWithUniqueLicence(company));
+        Driver another = em.persist(TestData.driverWithUniqueLicence(company));
+        Trip trip = em.persist(drivenBy(at(tripIn(company, hub, null, TripState.SCHEDULED), "16:00", "17:30"), driver));
+        Trip overlapping = em.persist(drivenBy(at(tripIn(company, hub, null, TripState.SCHEDULED), "17:00", "18:00"),
+                driver));
+        em.persist(drivenBy(at(tripIn(company, hub, null, TripState.SCHEDULED), "15:00", "16:00"), driver));
+        em.persist(drivenBy(at(tripIn(company, hub, null, TripState.COMPLETED), "16:30", "17:00"), driver));
+        em.persist(drivenBy(at(tripIn(company, hub, null, TripState.SCHEDULED), "16:30", "17:00"), another));
+        em.flush();
+        em.clear();
+
+        assertThat(trips.findClashesOfDriver(driver.getId(), trip.getId(), slot("16:00"), slot("17:30")))
+                .extracting(Trip::getId)
+                .containsExactly(overlapping.getId());
+    }
+
+    /** An instant on 2026-12-02, at this time of day in UTC. */
+    private static Instant slot(String time) {
+        return Instant.parse("2026-12-02T" + time + ":00Z");
+    }
+
+    private static Trip at(Trip trip, String start, String end) {
+        trip.setScheduledStart(slot(start));
+        trip.setScheduledEnd(slot(end));
+        return trip;
+    }
+
+    private static Trip drivenBy(Trip trip, Driver driver) {
+        trip.setDriver(driver);
+        return trip;
+    }
+
+    private static Vehicle vehicleCoded(Company company, Hub hub, String code) {
+        Vehicle vehicle = TestData.vehicle(company, hub);
+        vehicle.setCode(code);
+        return vehicle;
     }
 
     private Trip tripIn(Company company, Hub hub, Vehicle vehicle, TripState state) {

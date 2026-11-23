@@ -45,6 +45,7 @@ import ua.tqs.joyride.entity.TripStatus;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleType;
@@ -185,6 +186,28 @@ class ItineraryServiceTest {
             UUID unknown = UUID.randomUUID();
 
             assertThatThrownBy(() -> service.addTrip(unknown)).isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        /** SCRUM-54 AC9: a trip without a vehicle or a driver is not offered to tourists, not even by its id. */
+        @Test
+        void tripWithoutADriverIsNotFound() {
+            Itinerary draft = draft(2);
+            Trip trip = trip("Morning canal", TOMORROW_NINE);
+            trip.setDriver(null);
+
+            assertThatThrownBy(() -> service.addTrip(trip.getId())).isInstanceOf(ResourceNotFoundException.class);
+            assertThat(draft.getTrips()).isEmpty();
+        }
+
+        /** SCRUM-54 AC9. */
+        @Test
+        void tripWithoutAVehicleIsNotFound() {
+            Itinerary draft = draft(2);
+            Trip trip = trip("Morning canal", TOMORROW_NINE);
+            trip.setVehicle(null);
+
+            assertThatThrownBy(() -> service.addTrip(trip.getId())).isInstanceOf(ResourceNotFoundException.class);
+            assertThat(draft.getTrips()).isEmpty();
         }
 
         @Test
@@ -339,6 +362,40 @@ class ItineraryServiceTest {
             canal.getStatus().setStatus(TripState.CANCELLED);
 
             assertAvailability(TripAvailability.CANCELLED);
+        }
+
+        /** SCRUM-54 AC9: a trip that lost its driver after it was added is no longer offered. */
+        @Test
+        void aTripThatLostItsDriverIsShownAsNotOffered() {
+            Trip canal = trip("Morning canal", TOMORROW_NINE);
+            draft(2, canal);
+            canal.setDriver(null);
+
+            assertAvailability(TripAvailability.NOT_OFFERED);
+        }
+
+        /** SCRUM-54 AC9: without its vehicle, the trip has no vehicle type either. */
+        @Test
+        void aTripThatLostItsVehicleIsShownAsNotOffered() {
+            Trip canal = trip("Morning canal", TOMORROW_NINE);
+            draft(2, canal);
+            canal.setVehicle(null);
+
+            assertAvailability(TripAvailability.NOT_OFFERED);
+            assertThat(service.getDraft().trips()).singleElement()
+                    .extracting(ItineraryTripResponse::vehicleType).isNull();
+        }
+
+        @Test
+        void bookingIsRefusedWhenATripIsNoLongerOffered() {
+            Trip canal = trip("Morning canal", TOMORROW_NINE);
+            Trip tuktuk = trip("Old town tuktuk", TOMORROW_NINE.plus(Duration.ofHours(2)));
+            Itinerary draft = draft(2, canal, tuktuk);
+            tuktuk.setVehicle(null);
+
+            assertRefused(() -> service.book(), "Old town tuktuk");
+            verify(bookings, never()).save(any());
+            assertThat(draft.getStatus()).isEqualTo(ItineraryState.DRAFT);
         }
 
         @Test
@@ -514,6 +571,7 @@ class ItineraryServiceTest {
         trip.setCompany(company);
         trip.setHub(hub);
         trip.setVehicle(vehicle);
+        trip.setDriver(new Driver());
         trip.setStatus(scheduled);
         trip.setCapacity(10);
         trip.setPrice(new BigDecimal(price));

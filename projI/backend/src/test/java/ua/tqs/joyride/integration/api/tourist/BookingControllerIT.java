@@ -137,6 +137,16 @@ class BookingControllerIT {
             .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON));
     }
 
+    /** SCRUM-54 AC9: a trip without a driver is not offered to tourists, not even by its id. */
+    @Test
+    void tripWithoutADriverIsNotFound() throws Exception {
+        fixtures.removeDriver(trip);
+
+        book(me, trip, 1)
+            .andExpect(status().isNotFound())
+            .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON));
+    }
+
     /** A broken business rule (here BR11) is a 422 whose detail gives the reason. */
     @Test
     void brokenRuleIsUnprocessableWithItsReason() throws Exception {
