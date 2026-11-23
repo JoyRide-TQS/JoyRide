@@ -1,5 +1,6 @@
 package ua.tqs.joyride.repository;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +29,27 @@ public interface TripRepository extends JpaRepository<Trip, UUID>, TripSearchQue
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from Trip t where t.id = :id")
     Optional<Trip> findByIdForUpdate(@Param("id") UUID id);
+
+    /**
+     * The other trips that would clash with a trip moved to [start, end): scheduled or running, and overlapping it;
+     * back to back is not an overlap (SCRUM-55 AC5).
+     */
+    String CLASHES = """
+            t.id <> :tripId
+                and t.status.status in (ua.tqs.joyride.entity.TripState.SCHEDULED,
+                    ua.tqs.joyride.entity.TripState.IN_PROGRESS)
+                and t.scheduledStart < :end and t.scheduledEnd > :start
+            """;
+
+    /** The other trips of a vehicle that overlap [start, end) (SCRUM-55 AC5). */
+    @Query("select t from Trip t where t.vehicle.id = :vehicleId and " + CLASHES)
+    List<Trip> findClashesOfVehicle(@Param("vehicleId") UUID vehicleId, @Param("tripId") UUID tripId,
+            @Param("start") Instant start, @Param("end") Instant end);
+
+    /** The other trips of a driver that overlap [start, end) (SCRUM-55 AC5). */
+    @Query("select t from Trip t where t.driver.id = :driverId and " + CLASHES)
+    List<Trip> findClashesOfDriver(@Param("driverId") UUID driverId, @Param("tripId") UUID tripId,
+            @Param("start") Instant start, @Param("end") Instant end);
 
     /** The trips of a company (BR3), soonest first, with their hubs loaded in the same query (SCRUM-54). */
     @EntityGraph(attributePaths = "hub")

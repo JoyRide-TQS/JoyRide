@@ -53,6 +53,13 @@ public class Booking extends BaseEntity {
     @Column(name = "checked_in_at")
     private Instant checkedInAt;
 
+    /**
+     * When the booking's trip was rescheduled (SCRUM-55 AC4): the tourist may then cancel it with a full refund,
+     * whatever the usual cancellation rules. Null while the trip keeps its schedule.
+     */
+    @Column(name = "rescheduled_at")
+    private Instant rescheduledAt;
+
     public Integer getSeats() {
         return seats;
     }
@@ -123,6 +130,14 @@ public class Booking extends BaseEntity {
         if (createdAt == null) {
             createdAt = Instant.now();
         }
+    }
+
+    public Instant getRescheduledAt() {
+        return rescheduledAt;
+    }
+
+    public void setRescheduledAt(Instant rescheduledAt) {
+        this.rescheduledAt = rescheduledAt;
     }
 
     public Instant getCheckedInAt() {
