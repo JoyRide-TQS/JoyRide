@@ -10,6 +10,7 @@ import {
   removeItineraryTrip,
   startItinerary,
 } from '../../../services/itineraries'
+import { cartKeys } from '../../../services/cart'
 import { tripKeys } from '../../../services/trips'
 import type { Itinerary } from '../../../types/itinerary'
 
@@ -50,8 +51,9 @@ export function useItineraryActions(draft: Itinerary | null, seatsBeforeDraft: n
     onSuccess: (itinerary) => {
       setBooked(itinerary)
       setDraft(null)
-      // Seats left changed on every trip
+      // Seats left changed on every trip, and the itinerary is now in the cart
       void queryClient.invalidateQueries({ queryKey: tripKeys.all })
+      void queryClient.invalidateQueries({ queryKey: cartKeys.all })
     },
     // The reason is shown beside the button; the trips' availability may have changed
     onError: () => queryClient.invalidateQueries({ queryKey: itineraryKeys.draft }),

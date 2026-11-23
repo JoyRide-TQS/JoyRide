@@ -186,7 +186,7 @@ class TripChangeControllerIT {
         currentUser.logOut();
         gateway.clear();
         // Children before parents, for the foreign keys
-        for (String table : List.of("notification", "payment_alloc", "payment", "booking", "itinerary_trip",
+        for (String table : List.of("notification", "refund", "payment_alloc", "payment", "booking", "itinerary_trip",
                 "itinerary", "trip", "vehicle", "driver", "hub", "tourist", "users", "company")) {
             jdbc.update("delete from " + table);
         }

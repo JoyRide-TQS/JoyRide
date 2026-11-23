@@ -3,6 +3,7 @@ package ua.tqs.joyride.config;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -17,6 +18,7 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
+import ua.tqs.joyride.controller.payment.StripeWebhookController;
 import ua.tqs.joyride.security.KeycloakJwtRoleConverter;
 
 /**
@@ -34,7 +36,10 @@ import ua.tqs.joyride.security.KeycloakJwtRoleConverter;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    /** Paths open without a token: API documentation, health check (used by CI) and the error page. */
+    /**
+     * Paths open without a token: API documentation, health check (used by CI) and the error page. Stripe's webhook
+     * ({@code POST}) is open too, see {@link StripeWebhookController}.
+     */
     private static final String[] PUBLIC_PATHS = {
         "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**", "/actuator/health", "/error"
     };
@@ -50,9 +55,12 @@ public class SecurityConfig {
             .cors(Customizer.withDefaults())
             // CSRF protection stays on. The resource server skips it only for requests with a bearer token,
             // which a browser never adds by itself (unlike cookies), so they cannot be forged by another site.
+            // Stripe's webhook carries no token and no CSRF token: its Stripe-Signature header proves who sent it.
+            .csrf(csrf -> csrf.ignoringRequestMatchers(StripeWebhookController.PATH))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(PUBLIC_PATHS).permitAll()
+                .requestMatchers(HttpMethod.POST, StripeWebhookController.PATH).permitAll()
                 .anyRequest().authenticated())
             .exceptionHandling(exceptions -> exceptions
                 .authenticationEntryPoint(entryPoint)

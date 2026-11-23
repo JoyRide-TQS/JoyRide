@@ -4,11 +4,13 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import ua.tqs.joyride.dto.tourist.BookingDetailsResponse;
 import ua.tqs.joyride.dto.tourist.BookingRequest;
 import ua.tqs.joyride.dto.tourist.BookingResponse;
 import ua.tqs.joyride.entity.Trip;
@@ -101,6 +103,19 @@ public class BookingService {
             booking.setStatus(status(BookingState.EXPIRED));
         }
         return toResponse(booking);
+    }
+
+    /**
+     * The tourist's own bookings, newest first, optionally only those in one state (e.g. the cart: PENDING_PAYMENT).
+     * An unpaid booking past its 15 minutes to pay is listed as EXPIRED (BR15), even before the job marks it.
+     */
+    @Transactional(readOnly = true)
+    public List<BookingDetailsResponse> listMine(BookingState status) {
+        Instant now = clock.instant();
+        return bookings.findAllOfTourist(touristId()).stream()
+                .map(booking -> toDetails(booking, now))
+                .filter(booking -> status == null || booking.status() == status)
+                .toList();
     }
 
     /** BR15: expires every unpaid booking whose time to pay is over. Run regularly by a scheduled job. */
@@ -212,7 +227,11 @@ public class BookingService {
         return now.minus(TIME_TO_PAY);
     }
 
-    private static boolean isOverdue(Booking booking, Instant now) {
+    /**
+     * BR15: the booking's 15 minutes to pay are over at {@code now} (if it is unpaid, it is EXPIRED, even before the
+     * expiry job marks it). Shared by every service that checks it (payments, cancellations).
+     */
+    public static boolean isOverdue(Booking booking, Instant now) {
         return booking.getCreatedAt().isBefore(unpaidSince(now));
     }
 
@@ -223,6 +242,24 @@ public class BookingService {
     private BookingStatus status(BookingState state) {
         return statuses.findByStatus(state)
                 .orElseThrow(() -> new IllegalStateException("Missing booking status " + state));
+    }
+
+    /** The state the tourist sees: an unpaid booking past its time to pay is EXPIRED (BR15). */
+    private static BookingState stateAt(Booking booking, Instant now) {
+        BookingState state = booking.getStatus().getStatus();
+        return state == BookingState.PENDING_PAYMENT && isOverdue(booking, now) ? BookingState.EXPIRED : state;
+    }
+
+    private static BookingDetailsResponse toDetails(Booking booking, Instant now) {
+        Trip trip = booking.getTrip();
+        BookingDetailsResponse.Trip tripDetails = new BookingDetailsResponse.Trip(trip.getId(), trip.getTitle(),
+                trip.getCompany() == null ? null : trip.getCompany().getName(),
+                trip.getVehicle() == null ? null : trip.getVehicle().getType().getType(),
+                trip.getHub() == null ? null : trip.getHub().getName(),
+                trip.getScheduledStart(), trip.getScheduledEnd(), trip.getPrice());
+        return new BookingDetailsResponse(booking.getId(), booking.getSeats(), booking.getPrice(),
+                stateAt(booking, now), booking.getCreatedAt().plus(TIME_TO_PAY),
+                booking.getItinerary() == null ? null : booking.getItinerary().getId(), tripDetails);
     }
 
     private static BookingResponse toResponse(Booking booking) {

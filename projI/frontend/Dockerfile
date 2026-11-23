@@ -13,7 +13,9 @@ COPY src ./src
 # The API is on the same origin, behind the reverse proxy (/api): "/" makes the app call /api/v1/... on the address it
 # was loaded from. Pass another URL with --build-arg VITE_API_URL=... to call an API elsewhere.
 ARG VITE_API_URL=/
-RUN VITE_API_URL="$VITE_API_URL" npm run build
+# Stripe's publishable key (pk_test_...) for the card form; public by design. The build refuses any other kind of key.
+ARG STRIPE_PUBLIC_KEY=
+RUN VITE_API_URL="$VITE_API_URL" STRIPE_PUBLIC_KEY="$STRIPE_PUBLIC_KEY" npm run build
 
 # --- Runtime stage ---
 FROM nginxinc/nginx-unprivileged:1.30-alpine
