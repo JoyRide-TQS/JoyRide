@@ -1,0 +1,155 @@
+package ua.tqs.joyride.integration.persistence.payment;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import ua.tqs.joyride.TestcontainersConfiguration;
+import ua.tqs.joyride.entity.payment.Payment;
+import ua.tqs.joyride.entity.payment.PaymentMethodType;
+import ua.tqs.joyride.entity.payment.PaymentStatus;
+import ua.tqs.joyride.entity.payment.Refund;
+import ua.tqs.joyride.entity.tourist.Booking;
+import ua.tqs.joyride.entity.tourist.Tourist;
+import ua.tqs.joyride.integration.persistence.TestData;
+import ua.tqs.joyride.repository.payment.PaymentMethodRepository;
+import ua.tqs.joyride.repository.payment.RefundRepository;
+
+/**
+ * Refunds of cancelled bookings (SCRUM-61, V10): what is given back of a payment, added up (BR27), and what the table
+ * itself refuses: a second refund of the same booking, and a refund of nothing (or a percentage outside 1-100).
+ */
+@DataJpaTest
+@Import(TestcontainersConfiguration.class)
+class RefundRepositoryIT {
+
+    private static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
+
+    @Autowired
+    private RefundRepository refunds;
+
+    @Autowired
+    private PaymentMethodRepository paymentMethods;
+
+    @Autowired
+    private TestEntityManager em;
+
+    private Tourist tourist;
+
+    @BeforeEach
+    void setUp() {
+        tourist = new Tourist();
+        tourist.setUser(em.persist(TestData.user()));
+        em.persist(tourist);
+    }
+
+    @Test
+    void savesARefundOfABookingAndItsPayment() {
+        Booking booking = booking();
+        Payment payment = payment("30.00", booking);
+
+        Refund saved = refunds.saveAndFlush(refund(payment, booking, "15.00", 50));
+        em.clear();
+
+        Refund loaded = refunds.findById(saved.getId()).orElseThrow();
+        assertThat(loaded.getPayment().getId()).isEqualTo(payment.getId());
+        assertThat(loaded.getBooking().getId()).isEqualTo(booking.getId());
+        assertThat(loaded.getAmount()).isEqualByComparingTo("15.00");
+        assertThat(loaded.getPercent()).isEqualTo(50);
+        assertThat(loaded.getCreatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void nothingRefundedOfAPaymentIsZero() {
+        Payment payment = payment("30.00", booking());
+
+        assertThat(refunds.refundedOfPayment(payment.getId())).isEqualByComparingTo("0");
+    }
+
+    /** A payment of several bookings (the cart, an itinerary) is refunded booking by booking. */
+    @Test
+    void addsUpTheRefundsOfThePaymentOnly() {
+        Booking first = booking();
+        Booking second = booking();
+        Booking other = booking();
+        Payment payment = payment("30.00", first, second);
+        Payment otherPayment = payment("50.00", other);
+        refunds.save(refund(payment, first, "10.00", 100));
+        refunds.save(refund(payment, second, "7.50", 50));
+        refunds.saveAndFlush(refund(otherPayment, other, "50.00", 100));
+
+        assertThat(refunds.refundedOfPayment(payment.getId())).isEqualByComparingTo("17.50");
+        assertThat(refunds.refundedOfPayment(otherPayment.getId())).isEqualByComparingTo("50.00");
+    }
+
+    /** A booking is refunded at most once, even if two cancellations get past the service. */
+    @Test
+    void aBookingIsRefundedOnlyOnce() {
+        Booking booking = booking();
+        Payment payment = payment("30.00", booking);
+        refunds.saveAndFlush(refund(payment, booking, "15.00", 50));
+        Refund again = refund(payment, booking, "15.00", 50);
+
+        assertThatThrownBy(() -> refunds.saveAndFlush(again)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /** A cancellation that gives nothing back has no refund. */
+    @ParameterizedTest
+    @ValueSource(strings = {"0.00", "-1.00"})
+    void aRefundOfNothingIsRefused(String amount) {
+        Booking booking = booking();
+        Refund nothing = refund(payment("30.00", booking), booking, amount, 50);
+
+        assertThatThrownBy(() -> refunds.saveAndFlush(nothing)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 101})
+    void aPercentageOutsideOneToAHundredIsRefused(int percent) {
+        Booking booking = booking();
+        Refund wrong = refund(payment("30.00", booking), booking, "1.00", percent);
+
+        assertThatThrownBy(() -> refunds.saveAndFlush(wrong)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    // ----- Helpers -----
+
+    private Booking booking() {
+        Booking booking = new Booking();
+        booking.setTourist(tourist);
+        return em.persist(booking);
+    }
+
+    private Payment payment(String amount, Booking... paid) {
+        Payment payment = new Payment();
+        payment.setMethod(paymentMethods.findByMethod(PaymentMethodType.CARD).orElseThrow());
+        payment.setAmount(new BigDecimal(amount));
+        payment.setTourist(tourist);
+        payment.setStatus(PaymentStatus.SUCCEEDED);
+        payment.getBookings().addAll(List.of(paid));
+        return em.persist(payment);
+    }
+
+    private static Refund refund(Payment payment, Booking booking, String amount, int percent) {
+        Refund refund = new Refund();
+        refund.setPayment(payment);
+        refund.setBooking(booking);
+        refund.setAmount(new BigDecimal(amount));
+        refund.setPercent(percent);
+        refund.setCreatedAt(NOW);
+        return refund;
+    }
+}
