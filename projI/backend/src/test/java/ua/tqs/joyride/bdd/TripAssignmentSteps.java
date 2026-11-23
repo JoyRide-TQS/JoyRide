@@ -151,6 +151,13 @@ public class TripAssignmentSteps {
         offeredDrivers = given().when().get(COMPANY_TRIPS + "/" + tripId + "/assignable-drivers");
     }
 
+    @When("I send the vehicle {string} to maintenance")
+    public void iSendTheVehicleToMaintenance(String code) {
+        common.setResponse(given().contentType(ContentType.JSON).body(Map.of("state", "UNDER_MAINTENANCE"))
+                .when().put("/api/v1/vehicles/" + vehicleId(code) + "/state"));
+        assertThat(common.response().statusCode()).as(common.response().asString()).isEqualTo(200);
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
     // Then
     // ---------------------------------------------------------------------------------------------------------------
@@ -176,6 +183,13 @@ public class TripAssignmentSteps {
             assertThat(trip.getDriver().getId()).isEqualTo(driverId(name));
             assertThat(trip.getVehicle()).isNull();
         }
+    }
+
+    @Then("the trip {string} is linked to the driver {string} only")
+    public void theTripIsLinkedToTheDriverOnly(String title, String driverName) {
+        Trip trip = trip(title);
+        assertThat(trip.getVehicle()).as("vehicle").isNull();
+        assertThat(trip.getDriver().getId()).isEqualTo(driverId(driverName));
     }
 
     @Then("the trip {string} is still without a vehicle and a driver")

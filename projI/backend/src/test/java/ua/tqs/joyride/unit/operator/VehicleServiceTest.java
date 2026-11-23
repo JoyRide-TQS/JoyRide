@@ -32,7 +32,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.dto.operator.VehicleResponse;
+import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.Vehicle;
@@ -43,6 +46,7 @@ import ua.tqs.joyride.entity.operator.VehicleType;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
+import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
@@ -80,6 +84,9 @@ class VehicleServiceTest {
     @Mock
     private CurrentUserProvider currentUser;
 
+    @Mock
+    private TripRepository trips;
+
     private VehicleService service;
 
     private Company myCompany;
@@ -88,7 +95,7 @@ class VehicleServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new VehicleService(vehicles, statuses, tickets, currentUser);
+        service = new VehicleService(vehicles, statuses, tickets, currentUser, trips);
         myCompany = company();
         otherCompany = company();
         for (VehicleState state : VehicleState.values()) {
@@ -97,6 +104,80 @@ class VehicleServiceTest {
             status.setStatus(state);
             seededStatuses.put(state, status);
             lenient().when(statuses.findByStatus(state)).thenReturn(Optional.of(status));
+        }
+    }
+
+    /**
+     * SCRUM-56: a vehicle taken out of service (deactivated, sent to maintenance or retired) no longer runs its
+     * scheduled trips; they keep their driver and wait for another vehicle. It is RESERVED only while it has trips.
+     */
+    @Nested
+    class OutOfServiceVehiclesLeaveTheirTrips {
+
+        @ParameterizedTest(name = "{0} -> {1}")
+        @CsvSource({
+            "RESERVED,          UNDER_MAINTENANCE",
+            "AVAILABLE,         UNDER_MAINTENANCE",
+            "AVAILABLE,         INACTIVE",
+            "INACTIVE,          RETIRED",
+        })
+        void itsScheduledTripsLoseTheVehicleAndKeepTheirDriver(VehicleState from, VehicleState to) {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, from);
+            Driver driver = new Driver();
+            Trip first = tripWith(vehicle, driver);
+            Trip second = tripWith(vehicle, null);
+            when(trips.findByVehicleIdAndStatusStatus(vehicle.getId(), TripState.SCHEDULED))
+                    .thenReturn(List.of(first, second));
+
+            VehicleResponse changed = service.changeState(vehicle.getId(), to);
+
+            assertThat(changed.state()).isEqualTo(to);
+            assertThat(first.getVehicle()).isNull();
+            assertThat(second.getVehicle()).isNull();
+            assertThat(first.getDriver()).isSameAs(driver);
+        }
+
+        @Test
+        void retiringAVehicleInMaintenanceAlsoLeavesItsTrips() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
+            vehicle.setRepairable(false);
+            Trip trip = tripWith(vehicle, null);
+            when(trips.findByVehicleIdAndStatusStatus(vehicle.getId(), TripState.SCHEDULED)).thenReturn(List.of(trip));
+
+            service.changeState(vehicle.getId(), VehicleState.RETIRED);
+
+            assertThat(trip.getVehicle()).isNull();
+        }
+
+        @Test
+        void aVehicleBackInServiceHasNoTripsToLeave() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.INACTIVE);
+
+            service.changeState(vehicle.getId(), VehicleState.AVAILABLE);
+
+            verify(trips, never()).findByVehicleIdAndStatusStatus(any(), any());
+        }
+
+        @Test
+        void aRefusedChangeLeavesTheTripsAlone() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
+
+            assertThatThrownBy(() -> service.changeState(vehicle.getId(), VehicleState.INACTIVE))
+                    .isInstanceOf(BusinessRuleException.class);
+
+            verify(trips, never()).findByVehicleIdAndStatusStatus(any(), any());
+        }
+
+        private static Trip tripWith(Vehicle vehicle, Driver driver) {
+            Trip trip = new Trip();
+            ReflectionTestUtils.setField(trip, "id", UUID.randomUUID());
+            trip.setVehicle(vehicle);
+            trip.setDriver(driver);
+            return trip;
         }
     }
 

@@ -334,6 +334,50 @@ class TripAssignmentControllerIT {
         assertThat(stateOf(bus)).isEqualTo(VehicleState.AVAILABLE);
     }
 
+    // ----- Agreed with the PO: a vehicle out of service leaves its trips -----
+
+    @Test
+    void aVehicleSentToMaintenanceLeavesItsScheduledTripsWhichKeepTheirDriver() {
+        Trip evening = trip(companyA, hubA, "Evening canal", Instant.parse("2026-12-02T18:00:00Z"),
+                Instant.parse("2026-12-02T19:00:00Z"));
+        assign(trip, bus, ana).then().statusCode(200);
+        assign(evening, bus, ana).then().statusCode(200);
+
+        given().contentType(ContentType.JSON).body(Map.of("state", "UNDER_MAINTENANCE"))
+            .when().put("/api/v1/vehicles/" + bus.getId() + "/state")
+            .then().statusCode(200).body("state", equalTo("UNDER_MAINTENANCE"));
+
+        for (Trip left : List.of(trip, evening)) {
+            Trip saved = trips.findById(left.getId()).orElseThrow();
+            assertThat(saved.getVehicle()).isNull();
+            assertThat(saved.getDriver().getId()).isEqualTo(ana.getId());
+        }
+        given().when().get(TRIPS + "/" + trip.getId()).then().statusCode(200)
+            .body("vehicleId", nullValue())
+            .body("driverName", equalTo("Ana Sample"))
+            .body("visibleToTourists", equalTo(false));
+
+        // Back in service it has no trip, so it is AVAILABLE, not RESERVED
+        given().contentType(ContentType.JSON).body(Map.of("state", "AVAILABLE"))
+            .when().put("/api/v1/vehicles/" + bus.getId() + "/state")
+            .then().statusCode(200).body("state", equalTo("AVAILABLE"));
+    }
+
+    @Test
+    void aTripThatEndedKeepsTheVehicleItRanWith() { // only scheduled trips lose it
+        Trip earlier = trip(companyA, hubA, "Morning canal", Instant.parse("2026-11-30T10:00:00Z"),
+                Instant.parse("2026-11-30T11:00:00Z"));
+        earlier.setVehicle(bus);
+        earlier.setStatus(tripStatuses.findByStatus(TripState.COMPLETED).orElseThrow());
+        trips.save(earlier);
+
+        given().contentType(ContentType.JSON).body(Map.of("state", "UNDER_MAINTENANCE"))
+            .when().put("/api/v1/vehicles/" + bus.getId() + "/state")
+            .then().statusCode(200);
+
+        assertThat(trips.findById(earlier.getId()).orElseThrow().getVehicle().getId()).isEqualTo(bus.getId());
+    }
+
     // ----- AC10, AC11: only the company's scheduled trips, vehicles and drivers -----
 
     @ParameterizedTest

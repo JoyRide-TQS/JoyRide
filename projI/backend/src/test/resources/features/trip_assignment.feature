@@ -190,6 +190,16 @@ Feature: Assign a vehicle and a driver to a trip
         When I cancel the trip "Ria at sunset"
         Then the vehicle "BUS-01" is now AVAILABLE
 
+    # Agreed with the PO: a vehicle taken out of service (deactivated, sent to maintenance or retired) leaves its
+    # scheduled trips, which keep their driver; it is RESERVED only while it has trips.
+    Scenario: Vehicle sent to maintenance leaves its trips
+        Given I am logged in as an operator of "Company A"
+        And I have assigned the vehicle "BUS-01" and the driver "Ana Sample" to the trip "Ria at sunset"
+        When I send the vehicle "BUS-01" to maintenance
+        Then the vehicle "BUS-01" is now MAINTENANCE
+        And the trip "Ria at sunset" is linked to the driver "Ana Sample" only
+        And tourists cannot find the trip "Ria at sunset"
+
     # AC10
     Scenario Outline: Trip that is no longer SCHEDULED
         Given I am logged in as an operator of "Company A"
