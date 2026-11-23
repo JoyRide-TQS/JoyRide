@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
 import ua.tqs.joyride.entity.tourist.Booking;
+import ua.tqs.joyride.entity.tourist.BookingState;
 
 /**
  * Bookings. A booking holds its seats while it is paid ({@code CONFIRMED}) or unpaid ({@code PENDING_PAYMENT}) and
@@ -106,6 +107,8 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             order by b.id
             """)
     List<Booking> lockAllOfPayment(@Param("paymentId") UUID paymentId);
+    /** The bookings of a trip in these states, e.g. those a change or a cancellation of the trip concerns (SCRUM-55). */
+    List<Booking> findByTripIdAndStatusStatusIn(UUID tripId, Collection<BookingState> states);
 
     /** BR15: marks EXPIRED every unpaid booking made before this instant. Returns how many expired. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

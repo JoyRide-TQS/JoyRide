@@ -39,6 +39,7 @@ import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.TripStatus;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleType;
@@ -309,6 +310,26 @@ class TripSearchServiceTest {
             assertThat(details.bookable()).isTrue();
         }
 
+        /** SCRUM-54 AC9: a trip without a vehicle or a driver is not offered to tourists, not even by its id. */
+        @Test
+        void aTripWithoutADriverIsNotFound() {
+            Trip trip = anyTripWithCapacity(4);
+            trip.setDriver(null);
+            when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+
+            assertThatThrownBy(() -> service.getTrip(trip.getId())).isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        /** SCRUM-54 AC9. */
+        @Test
+        void aTripWithoutAVehicleIsNotFound() {
+            Trip trip = anyTripWithCapacity(4);
+            trip.setVehicle(null);
+            when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+
+            assertThatThrownBy(() -> service.getTrip(trip.getId())).isInstanceOf(ResourceNotFoundException.class);
+        }
+
         /** BR12: the page is still shown, but says the trip can no longer be booked. */
         @ParameterizedTest
         @CsvSource({"PT29M59S, SCHEDULED, false", "PT30M, SCHEDULED, true", "PT2H, CANCELLED, false"})
@@ -359,6 +380,7 @@ class TripSearchServiceTest {
         trip.setCompany(company);
         trip.setHub(hub);
         trip.setVehicle(vehicle);
+        trip.setDriver(new Driver());
         trip.setScheduledStart(start);
         trip.setScheduledEnd(end);
         trip.setPrice(new BigDecimal("15.00"));

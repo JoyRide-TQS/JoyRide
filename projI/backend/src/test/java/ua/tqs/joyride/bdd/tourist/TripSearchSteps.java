@@ -30,6 +30,7 @@ import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.integration.persistence.TestData;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripStatusRepository;
+import ua.tqs.joyride.repository.operator.DriverRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleTypeRepository;
@@ -62,6 +63,7 @@ public class TripSearchSteps {
     private final TripStatusRepository tripStatuses;
     private final HubRepository hubs;
     private final VehicleRepository vehicles;
+    private final DriverRepository drivers;
     private final VehicleTypeRepository vehicleTypes;
     private final BookingRepository bookings;
     private final BookingStatusRepository bookingStatuses;
@@ -72,7 +74,7 @@ public class TripSearchSteps {
 
     @SuppressWarnings("java:S107") // one repository per table the scenarios fill
     public TripSearchSteps(CommonSteps common, MutableClock clock, TripRepository trips,
-            TripStatusRepository tripStatuses, HubRepository hubs, VehicleRepository vehicles,
+            TripStatusRepository tripStatuses, HubRepository hubs, VehicleRepository vehicles, DriverRepository drivers,
             VehicleTypeRepository vehicleTypes, BookingRepository bookings, BookingStatusRepository bookingStatuses) {
         this.common = common;
         this.clock = clock;
@@ -80,6 +82,7 @@ public class TripSearchSteps {
         this.tripStatuses = tripStatuses;
         this.hubs = hubs;
         this.vehicles = vehicles;
+        this.drivers = drivers;
         this.vehicleTypes = vehicleTypes;
         this.bookings = bookings;
         this.bookingStatuses = bookingStatuses;
@@ -297,6 +300,7 @@ public class TripSearchSteps {
         vehicles.save(vehicle);
 
         Trip trip = TestData.trip(company, hub, vehicle);
+        trip.setDriver(drivers.save(TestData.driverWithUniqueLicence(company)));
         trip.setTitle(title);
         trip.setScheduledStart(start);
         trip.setScheduledEnd(end);

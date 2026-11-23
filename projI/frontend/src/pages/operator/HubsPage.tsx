@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { Dialog } from '../../components/operator/Dialog'
 import { HubForm } from '../../components/operator/HubForm'
 import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
-import { primaryButton, secondaryButton } from '../../components/operator/ui'
-import { ClockIcon, PinIcon, VehicleIcon } from '../../components/tourist/icons'
+import { primaryButton, secondaryButton, wholeCardLink } from '../../components/operator/ui'
+import { PinIcon, VehicleIcon } from '../../components/tourist/icons'
 import { hubKeys, listHubs } from '../../services/hubs'
 import { listVehicles, vehicleKeys } from '../../services/vehicles'
 import type { Hub } from '../../types/operator'
@@ -14,7 +15,7 @@ type Editing = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; hub: Hu
 
 /**
  * The hubs of the operator's company (SCRUM-50): where they are, their opening hours and how many vehicles they
- * hold. The operator registers new hubs and edits them in a form on top of the page.
+ * hold. The operator registers new hubs and edits them in a form on top of the page; a card opens the hub's page.
  */
 export function HubsPage() {
   const [editing, setEditing] = useState<Editing>({ mode: 'closed' })
@@ -95,12 +96,6 @@ export function HubsPage() {
   )
 }
 
-/** "09:00 – 19:00", or "20:00 – 02:00 (next day)" for a hub that closes after midnight. */
-function openingHoursText(hub: Hub): string {
-  const nextDay = hub.closingHours < hub.openingHours ? ' (next day)' : ''
-  return `${hub.openingHours} – ${hub.closingHours}${nextDay}`
-}
-
 function HubCard({ hub, vehicleCount, onEdit }: { hub: Hub; vehicleCount?: number; onEdit: () => void }) {
   const fill = vehicleCount === undefined ? 0 : Math.min(100, (vehicleCount / hub.maxVehicles) * 100)
   const full = vehicleCount !== undefined && vehicleCount >= hub.maxVehicles
@@ -115,17 +110,15 @@ function HubCard({ hub, vehicleCount, onEdit }: { hub: Hub; vehicleCount?: numbe
       </div>
 
       <div className="flex flex-1 flex-col p-5">
-        <h2 className="pr-20 text-lg leading-snug font-semibold text-brand-navy">{hub.name}</h2>
-        <ul className="mt-3 space-y-1.5 text-sm text-gray-600">
-          <li className="flex items-start gap-2">
-            <PinIcon className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{hub.address}</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <ClockIcon />
-            <span>{openingHoursText(hub)}</span>
-          </li>
-        </ul>
+        <h2 className="pr-20 text-lg leading-snug font-semibold text-brand-navy">
+          <Link to="/operator/hubs/$hubId" params={{ hubId: hub.id }} className={wholeCardLink}>
+            {hub.name}
+          </Link>
+        </h2>
+        <p className="mt-3 flex items-start gap-2 text-sm text-gray-600">
+          <PinIcon className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{hub.address}</span>
+        </p>
 
         <div className="mt-auto pt-5">
           <div className="flex items-center justify-between gap-3 text-sm">
@@ -142,7 +135,13 @@ function HubCard({ hub, vehicleCount, onEdit }: { hub: Hub; vehicleCount?: numbe
                 </span>
               )}
             </span>
-            <button type="button" onClick={onEdit} className={secondaryButton} aria-label={`Edit ${hub.name}`}>
+            {/* Above the card's link, which covers the whole card */}
+            <button
+              type="button"
+              onClick={onEdit}
+              className={`${secondaryButton} relative z-10`}
+              aria-label={`Edit ${hub.name}`}
+            >
               Edit
             </button>
           </div>

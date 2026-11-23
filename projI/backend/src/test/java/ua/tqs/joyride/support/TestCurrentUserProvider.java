@@ -25,6 +25,11 @@ public class TestCurrentUserProvider implements CurrentUserProvider {
         user = new CurrentUser(UUID.randomUUID(), companyId, Set.of(Role.OPERATOR));
     }
 
+    /** A tourist with this JoyRide user id, e.g. one whose bookings a test created (SCRUM-55 notifications). */
+    public void logInAsTourist(UUID userId) {
+        user = new CurrentUser(userId, null, Set.of(Role.TOURIST));
+    }
+
     public void logOut() {
         user = null;
     }

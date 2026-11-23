@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -165,6 +166,35 @@ class BookingRepositoryIT {
         assertThat(stateOf(overdue)).isEqualTo(BookingState.EXPIRED);
         assertThat(stateOf(recent)).isEqualTo(BookingState.PENDING_PAYMENT);
         assertThat(stateOf(paid)).isEqualTo(BookingState.CONFIRMED);
+    }
+
+    /** SCRUM-55: the bookings that a change or a cancellation of their trip concerns. */
+    @Test
+    void findsTheBookingsOfATripInSomeStates() {
+        Trip trip = trip();
+        Booking confirmed = booking(trip, tourist(), 2, BookingState.CONFIRMED, UNPAID_SINCE);
+        Booking unpaid = booking(trip, tourist(), 1, BookingState.PENDING_PAYMENT, UNPAID_SINCE);
+        booking(trip, tourist(), 1, BookingState.EXPIRED, UNPAID_SINCE);
+        booking(trip, tourist(), 1, BookingState.CANCELLED, UNPAID_SINCE);
+        booking(trip(), tourist(), 2, BookingState.CONFIRMED, UNPAID_SINCE);
+        em.clear();
+
+        assertThat(bookings.findByTripIdAndStatusStatusIn(trip.getId(),
+                List.of(BookingState.PENDING_PAYMENT, BookingState.CONFIRMED)))
+                .extracting(Booking::getId)
+                .containsExactlyInAnyOrder(confirmed.getId(), unpaid.getId());
+    }
+
+    /** SCRUM-55 AC4: a booking whose trip was rescheduled can be cancelled with a full refund. */
+    @Test
+    void storesWhenTheTripOfABookingWasRescheduled() {
+        Booking booking = booking(trip(), tourist(), 2, BookingState.CONFIRMED, UNPAID_SINCE);
+        booking.setRescheduledAt(Instant.parse("2026-12-01T09:00:00Z"));
+        em.flush();
+        em.clear();
+
+        assertThat(bookings.findById(booking.getId()).orElseThrow().getRescheduledAt())
+                .isEqualTo(Instant.parse("2026-12-01T09:00:00Z"));
     }
 
     // ----- Helpers -----

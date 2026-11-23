@@ -40,6 +40,7 @@ import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.TripStatus;
 import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
@@ -124,6 +125,28 @@ class BookingServiceTest {
             verify(bookings).save(argThat(saved ->
                     saved.getCode() == null && saved.getTourist() != null && saved.getTrip() == trip
                             && NOW.equals(saved.getCreatedAt())));
+        }
+
+        /** SCRUM-54 AC9: a trip without a vehicle or a driver is not offered to tourists, not even by its id. */
+        @Test
+        void tripWithoutADriverIsNotFound() {
+            Trip trip = trip(VehicleCategory.MOLICEIRO, 10, NOW.plus(Duration.ofHours(2)));
+            trip.setDriver(null);
+
+            assertThatThrownBy(() -> service.book(new BookingRequest(trip.getId(), 2)))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            verify(bookings, never()).save(any());
+        }
+
+        /** SCRUM-54 AC9. */
+        @Test
+        void tripWithoutAVehicleIsNotFound() {
+            Trip trip = trip(VehicleCategory.MOLICEIRO, 10, NOW.plus(Duration.ofHours(2)));
+            trip.setVehicle(null);
+
+            assertThatThrownBy(() -> service.book(new BookingRequest(trip.getId(), 2)))
+                    .isInstanceOf(ResourceNotFoundException.class);
+            verify(bookings, never()).save(any());
         }
 
         @Test
@@ -436,6 +459,7 @@ class BookingServiceTest {
         Trip trip = new Trip();
         ReflectionTestUtils.setField(trip, "id", UUID.randomUUID());
         trip.setVehicle(vehicle);
+        trip.setDriver(new Driver());
         trip.setStatus(scheduled);
         trip.setCapacity(capacity);
         trip.setPrice(PRICE);

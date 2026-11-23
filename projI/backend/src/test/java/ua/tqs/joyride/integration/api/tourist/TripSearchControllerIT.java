@@ -50,6 +50,7 @@ import ua.tqs.joyride.integration.persistence.TestData;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripStatusRepository;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
+import ua.tqs.joyride.repository.operator.DriverRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleTypeRepository;
@@ -98,6 +99,9 @@ class TripSearchControllerIT {
 
     @Autowired
     private VehicleRepository vehicles;
+
+    @Autowired
+    private DriverRepository drivers;
 
     @Autowired
     private VehicleTypeRepository vehicleTypes;
@@ -273,6 +277,22 @@ class TripSearchControllerIT {
             .andExpect(jsonPath("$.bookable").value(true));
     }
 
+    /** SCRUM-54 AC9: a trip without a vehicle or a driver is not listed, and its page is not found either. */
+    @Test
+    void aTripWithoutAVehicleOrADriverIsNotOfferedToTourists() throws Exception {
+        Trip offered = trip(companyA, "Hub Ria", VehicleCategory.MOLICEIRO, "2026-12-01T10:00:00Z", 20);
+        Trip noDriver = trip(companyA, "Hub Ria", VehicleCategory.MOLICEIRO, "2026-12-01T12:00:00Z", 20);
+        noDriver.setDriver(null);
+        Trip noVehicle = trip(companyA, "Hub Ria", VehicleCategory.MOLICEIRO, "2026-12-01T14:00:00Z", 20);
+        noVehicle.setVehicle(null);
+
+        mvc.perform(asTourist(get(TRIPS)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[*].id", contains(offered.getId().toString())));
+        mvc.perform(asTourist(get(TRIPS + "/" + noDriver.getId()))).andExpect(status().isNotFound());
+        mvc.perform(asTourist(get(TRIPS + "/" + noVehicle.getId()))).andExpect(status().isNotFound());
+    }
+
     @Test
     void unknownTripIsNotFound() throws Exception {
         mvc.perform(asTourist(get(TRIPS + "/" + UUID.randomUUID())))
@@ -367,6 +387,7 @@ class TripSearchControllerIT {
         vehicles.save(vehicle);
 
         Trip trip = TestData.trip(company, hub, vehicle);
+        trip.setDriver(drivers.save(TestData.driverWithUniqueLicence(company)));
         trip.setScheduledStart(Instant.parse(start));
         trip.setScheduledEnd(Instant.parse(start).plusSeconds(3600));
         trip.setCapacity(capacity);

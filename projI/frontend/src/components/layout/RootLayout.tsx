@@ -62,7 +62,7 @@ function Header() {
           ))}
           {roles.includes('TOURIST') && <CartButton />}
           {user && <span className="text-sm text-gray-600">{user.name}</span>}
-          <button type="button" className={outlinedButton} onClick={logout}>
+          <button type="button" className={outlinedButton} onClick={() => logout()}>
             Log out
           </button>
         </div>
