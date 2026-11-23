@@ -116,6 +116,27 @@ class TripRepositoryIT {
         assertThat(loaded.getCompany().getId()).isEqualTo(company.getId());
     }
 
+    /** SCRUM-54 AC1, BR3: an operator's list of trips holds only their company's trips, soonest first. */
+    @Test
+    void listsTheTripsOfOneCompanySoonestFirst() {
+        Company company = em.persist(TestData.company());
+        Company other = em.persist(TestData.company());
+        Hub hub = em.persist(TestData.hub(company, null));
+        Hub otherHub = em.persist(TestData.hub(other, null));
+        Trip later = TestData.trip(company, hub, null);
+        later.setScheduledStart(TestData.at(300));
+        later.setScheduledEnd(TestData.at(360));
+        em.persist(later);
+        Trip sooner = em.persist(TestData.trip(company, hub, null));
+        em.persist(TestData.trip(other, otherHub, null));
+        em.flush();
+        em.clear();
+
+        assertThat(trips.findByCompanyIdOrderByScheduledStartAsc(company.getId()))
+                .extracting(Trip::getId)
+                .containsExactly(sooner.getId(), later.getId());
+    }
+
     private Trip tripIn(Company company, Hub hub, Vehicle vehicle, TripState state) {
         Trip trip = TestData.trip(company, hub, vehicle);
         trip.setStatus(tripStatuses.findByStatus(state).orElseThrow());

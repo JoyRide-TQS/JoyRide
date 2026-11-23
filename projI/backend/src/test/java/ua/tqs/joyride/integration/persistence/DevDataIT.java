@@ -78,6 +78,15 @@ class DevDataIT {
                 .contains("Ria Tours", "Costa Nova Rides");
     }
 
+    /** SCRUM-54 AC9: tourists only see trips with a vehicle and a driver, so every development trip has both. */
+    @Test
+    void everyTripHasAVehicleAndADriver() {
+        assertThat(trips.findAll()).isNotEmpty().allSatisfy(trip -> {
+            assertThat(trip.getVehicle()).as(trip.getTitle() + " has a vehicle").isNotNull();
+            assertThat(trip.getDriver()).as(trip.getTitle() + " has a driver").isNotNull();
+        });
+    }
+
     /** SCRUM-60: four trips of three companies on one day, one after another, that fit an itinerary (BR13). */
     @Test
     void hasADayOfTripsThatFormAnItinerary() {
