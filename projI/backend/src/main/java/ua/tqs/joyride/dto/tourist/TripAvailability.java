@@ -9,6 +9,8 @@ public enum TripAvailability {
     AVAILABLE(null),
     /** The company cancelled the trip. */
     CANCELLED("This trip was cancelled."),
+    /** The trip lost its vehicle or its driver, so it is no longer offered to tourists (SCRUM-54 AC9). */
+    NOT_OFFERED("This trip is no longer offered."),
     /** Bookings are closed: the trip started, or leaves in less than 30 minutes (BR12). */
     CLOSED("Bookings for this trip are closed."),
     /** Fewer seats left than the group of the itinerary (BR11). */

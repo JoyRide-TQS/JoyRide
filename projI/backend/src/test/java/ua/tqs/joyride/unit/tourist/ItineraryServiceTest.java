@@ -364,6 +364,40 @@ class ItineraryServiceTest {
             assertAvailability(TripAvailability.CANCELLED);
         }
 
+        /** SCRUM-54 AC9: a trip that lost its driver after it was added is no longer offered. */
+        @Test
+        void aTripThatLostItsDriverIsShownAsNotOffered() {
+            Trip canal = trip("Morning canal", TOMORROW_NINE);
+            draft(2, canal);
+            canal.setDriver(null);
+
+            assertAvailability(TripAvailability.NOT_OFFERED);
+        }
+
+        /** SCRUM-54 AC9: without its vehicle, the trip has no vehicle type either. */
+        @Test
+        void aTripThatLostItsVehicleIsShownAsNotOffered() {
+            Trip canal = trip("Morning canal", TOMORROW_NINE);
+            draft(2, canal);
+            canal.setVehicle(null);
+
+            assertAvailability(TripAvailability.NOT_OFFERED);
+            assertThat(service.getDraft().trips()).singleElement()
+                    .extracting(ItineraryTripResponse::vehicleType).isNull();
+        }
+
+        @Test
+        void bookingIsRefusedWhenATripIsNoLongerOffered() {
+            Trip canal = trip("Morning canal", TOMORROW_NINE);
+            Trip tuktuk = trip("Old town tuktuk", TOMORROW_NINE.plus(Duration.ofHours(2)));
+            Itinerary draft = draft(2, canal, tuktuk);
+            tuktuk.setVehicle(null);
+
+            assertRefused(() -> service.book(), "Old town tuktuk");
+            verify(bookings, never()).save(any());
+            assertThat(draft.getStatus()).isEqualTo(ItineraryState.DRAFT);
+        }
+
         @Test
         void aTripThatStartedOrClosedIsShownAsClosed() {
             Trip soon = trip("Morning canal", NOW.plus(Duration.ofMinutes(29)));

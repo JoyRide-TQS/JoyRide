@@ -141,7 +141,6 @@ public class TripSearchService {
                 .toList();
     }
 
-    /** Seats not held by bookings; never negative. */
     /**
      * SCRUM-54 AC9: tourists only find, open, book or add to an itinerary a trip that has a vehicle and a driver; until
      * then the trip is hidden from them (not found).
@@ -150,6 +149,7 @@ public class TripSearchService {
         return trip.getVehicle() != null && trip.getDriver() != null;
     }
 
+    /** Seats not held by bookings; never negative. */
     public static int seatsLeft(Trip trip, long seatsHeld) {
         return (int) Math.max(0, trip.getCapacity() - seatsHeld);
     }
