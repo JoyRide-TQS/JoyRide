@@ -1,5 +1,6 @@
 import { VehicleTypeIcon } from '../../tourist/icons'
 import type { Vehicle } from '../../../types/operator'
+import { licenceText } from '../../../utils/licence'
 import { STATE_BADGES, STATE_LABELS, vehicleActions, type VehicleAction } from '../../../utils/vehicleStates'
 import { secondaryButton } from '../ui'
 import { EnergyLevel } from './EnergyLevel'
@@ -89,9 +90,4 @@ export function VehicleRow({ vehicle, hubName, typeLabel, energyLabel, pending, 
 
 function seatsText(seats: number): string {
   return seats === 1 ? '1 seat' : `${seats} seats`
-}
-
-/** "Licence D", or "Boat licence": short enough for the table (the form shows the backend's longer labels). */
-function licenceText(category: NonNullable<Vehicle['licenceCategory']>): string {
-  return category === 'BOAT' ? 'Boat licence' : `Licence ${category}`
 }

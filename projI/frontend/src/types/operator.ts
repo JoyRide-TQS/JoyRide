@@ -74,3 +74,23 @@ export interface VehicleOption {
   value: string
   label: string
 }
+
+/**
+ * A driver of the operator's company, as returned by GET /api/v1/drivers (backend: DriverResponse). Drivers have no
+ * account on the platform.
+ */
+export interface Driver {
+  id: string
+  firstName: string
+  lastName: string
+  /** Stored trimmed, in capitals; registered once per company (BR34) */
+  licenceNumber: string
+  licenceCategory: LicenceCategory
+  /** A date, YYYY-MM-DD */
+  licenceExpiry: string
+  /** The licence expired before today (Lisbon time), e.g. since the driver was registered */
+  licenceExpired: boolean
+}
+
+/** A driver to register (backend: DriverRequest). The company is the operator's own. */
+export type DriverInput = Omit<Driver, 'id' | 'licenceExpired'>

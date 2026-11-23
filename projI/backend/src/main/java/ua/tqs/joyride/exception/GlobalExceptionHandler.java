@@ -1,7 +1,10 @@
 package ua.tqs.joyride.exception;
 
 import java.util.LinkedHashMap;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -13,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
@@ -25,6 +29,9 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.exc.InvalidFormatException;
 
 /**
  * Single place where exceptions become HTTP responses, as RFC 9457 problem details
@@ -106,6 +113,50 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ProblemDetail body = problem(HttpStatus.BAD_REQUEST, "Invalid request", "One or more fields are invalid.");
         body.setProperty("errors", errors);
         return handleExceptionInternal(ex, body, headers, HttpStatus.BAD_REQUEST, request);
+    }
+
+    /**
+     * A body that is not valid JSON keeps the standard 400. A field whose value has the wrong type or is outside a
+     * fixed list (e.g. a licence category the platform does not have) is a 400 that names the field, like a Bean
+     * Validation error; for a list, the message gives the accepted values. The value sent is not echoed back.
+     */
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(
+            HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        Optional<InvalidFormatException> invalid = invalidFormat(ex);
+        String field = invalid.map(GlobalExceptionHandler::fieldName).orElse("");
+        if (invalid.isEmpty() || field.isEmpty()) {
+            return super.handleHttpMessageNotReadable(ex, headers, status, request);
+        }
+        ProblemDetail body = problem(HttpStatus.BAD_REQUEST, "Invalid request", "One or more fields are invalid.");
+        body.setProperty("errors", Map.of(field, invalidValueMessage(invalid.get().getTargetType())));
+        return handleExceptionInternal(ex, body, headers, HttpStatus.BAD_REQUEST, request);
+    }
+
+    private static Optional<InvalidFormatException> invalidFormat(Throwable ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof InvalidFormatException invalid) {
+                return Optional.of(invalid);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** "licenceCategory", or "stops.name" for a nested field; empty when the value is not in a named field. */
+    private static String fieldName(InvalidFormatException ex) {
+        return ex.getPath().stream()
+                .map(JacksonException.Reference::getPropertyName)
+                .filter(Objects::nonNull)
+                .collect(Collectors.joining("."));
+    }
+
+    private static String invalidValueMessage(Class<?> targetType) {
+        if (targetType != null && targetType.isEnum()) {
+            return Arrays.stream(targetType.getEnumConstants())
+                    .map(value -> ((Enum<?>) value).name())
+                    .collect(Collectors.joining(", ", "must be one of: ", ""));
+        }
+        return "has an invalid value";
     }
 
     /**
