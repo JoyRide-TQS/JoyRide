@@ -61,6 +61,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.CONFLICT, "Duplicate resource", ex.getMessage());
     }
 
+    /** Keycloak failed while managing accounts (SCRUM-48); its answer is logged, not sent to the client. */
+    @ExceptionHandler(IdentityProviderException.class)
+    public ProblemDetail handleIdentityProvider(IdentityProviderException ex) {
+        LOG.error("Identity provider error: {}", ex.getMessage(), ex.getCause());
+        return problem(HttpStatus.BAD_GATEWAY, "Identity provider unavailable",
+                "The accounts server could not complete the request. Try again later.");
+    }
+
     /** A database constraint (e.g. a unique email) rejected the change. SQL details are not exposed. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail handleDataConflict(DataIntegrityViolationException ex) {
