@@ -5,19 +5,18 @@ import { ApiError } from '../../../services/ApiError'
 import { driverKeys, registerDriver } from '../../../services/drivers'
 import type { Driver, DriverInput } from '../../../types/operator'
 import { todayInLisbon } from '../../../utils/licence'
-import { OptionSelect } from '../OptionSelect'
 import { errorMessage, primaryButton, secondaryButton } from '../ui'
 
 type Field = keyof DriverInput
 
-/** The form's values as typed. */
-type Values = Record<Field, string>
+/** The text fields, as typed; the licence categories are ticked apart. */
+type TextField = Exclude<Field, 'licenceCategories'>
+type Values = Record<TextField, string>
 
 const EMPTY: Values = {
   firstName: '',
   lastName: '',
   licenceNumber: '',
-  licenceCategory: '',
   licenceExpiry: '',
 }
 
@@ -26,13 +25,13 @@ const inputClass =
   'focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500'
 const labelClass = 'block text-sm font-medium text-gray-700'
 
-/** The category select only offers the values the backend listed, so the cast holds; the backend checks it again. */
-function toInput(values: Values): DriverInput {
+/** The checkboxes only offer the values the backend listed, so the cast holds; the backend checks them again. */
+function toInput(values: Values, categories: string[]): DriverInput {
   return {
     firstName: values.firstName.trim(),
     lastName: values.lastName.trim(),
     licenceNumber: values.licenceNumber.trim().toUpperCase(),
-    licenceCategory: values.licenceCategory as DriverInput['licenceCategory'],
+    licenceCategories: categories as DriverInput['licenceCategories'],
     licenceExpiry: values.licenceExpiry,
   }
 }
@@ -44,13 +43,15 @@ interface DriverFormProps {
 
 /**
  * Registers a driver of the operator's company (SCRUM-53). Drivers get no account on JoyRide. The licence categories
- * come from the backend, and the date picker starts at today in Lisbon, as an expired licence is refused (BR34). The
+ * come from the backend, and a driver holds one or more of them (SCRUM-56), and the date picker starts at today in Lisbon, as an expired licence is refused (BR34). The
  * API checks everything: its answer is shown next to the field it is about (400), or above the buttons for a licence
  * number the company already registered (409) or an expired licence (422).
  */
 export function DriverForm({ onCancel, onSaved }: DriverFormProps) {
   const queryClient = useQueryClient()
   const [values, setValues] = useState<Values>(EMPTY)
+  const [categories, setCategories] = useState<string[]>([])
+  const [noCategory, setNoCategory] = useState(false)
   const { licenceCategories } = useVehicleOptions()
   const today = todayInLisbon()
 
@@ -65,16 +66,28 @@ export function DriverForm({ onCancel, onSaved }: DriverFormProps) {
   const fieldErrors = save.error instanceof ApiError ? save.error.fieldErrors : {}
   const formError = save.isError && Object.keys(fieldErrors).length === 0 ? save.error : null
 
-  function set(field: Field, value: string) {
+  function set(field: TextField, value: string) {
     setValues((current) => ({ ...current, [field]: value }))
+  }
+
+  function toggleCategory(category: string, held: boolean) {
+    setNoCategory(false)
+    setCategories((current) => (held ? [...current, category] : current.filter((value) => value !== category)))
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    save.mutate(toInput(values))
+    // A checkbox group can't be "required" in HTML: the form says so itself, and the backend checks it again
+    if (categories.length === 0) {
+      setNoCategory(true)
+      return
+    }
+    save.mutate(toInput(values, categories))
   }
 
-  function fieldProps(field: Field) {
+  const categoryError = noCategory ? 'Tick at least one licence category.' : fieldErrors.licenceCategories
+
+  function fieldProps(field: TextField) {
     const error = fieldErrors[field]
     return {
       id: `driver-${field}`,
@@ -124,25 +137,48 @@ export function DriverForm({ onCancel, onSaved }: DriverFormProps) {
           <FieldError field="licenceNumber" message={fieldErrors.licenceNumber} />
         </div>
         <div>
-          <label htmlFor="driver-licenceCategory" className={labelClass}>
-            Licence category
+          <label htmlFor="driver-licenceExpiry" className={labelClass}>
+            Licence expiry date
           </label>
-          <OptionSelect
-            {...fieldProps('licenceCategory')}
-            options={licenceCategories}
-            placeholder="Choose a licence category"
-          />
-          <FieldError field="licenceCategory" message={fieldErrors.licenceCategory} />
+          <input {...fieldProps('licenceExpiry')} type="date" required min={today} />
+          <FieldError field="licenceExpiry" message={fieldErrors.licenceExpiry} />
         </div>
       </div>
 
-      <div className="sm:w-1/2 sm:pr-2.5">
-        <label htmlFor="driver-licenceExpiry" className={labelClass}>
-          Licence expiry date
-        </label>
-        <input {...fieldProps('licenceExpiry')} type="date" required min={today} />
-        <FieldError field="licenceExpiry" message={fieldErrors.licenceExpiry} />
-      </div>
+      <fieldset
+        aria-invalid={categoryError ? true : undefined}
+        aria-describedby={categoryError ? 'driver-licenceCategories-error' : 'driver-licenceCategories-hint'}
+      >
+        <legend className={labelClass}>Licence categories</legend>
+        <p id="driver-licenceCategories-hint" className="mt-0.5 text-sm text-gray-500">
+          Tick every category on the licence: the driver only drives vehicles that require one of them.
+        </p>
+        {licenceCategories.isPending && <p className="mt-2 text-sm text-gray-500">Loading the categories…</p>}
+        {licenceCategories.isError && (
+          <p className="mt-2 text-sm text-red-700">Could not load the licence categories. Try again later.</p>
+        )}
+        {licenceCategories.data && (
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {licenceCategories.data.map((option) => (
+              <label
+                key={option.value}
+                className="flex cursor-pointer items-center gap-2 border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 has-checked:border-brand-navy has-checked:bg-brand-navy/5"
+              >
+                <input
+                  type="checkbox"
+                  name="licenceCategories"
+                  value={option.value}
+                  checked={categories.includes(option.value)}
+                  onChange={(event) => toggleCategory(option.value, event.target.checked)}
+                  className="h-4 w-4 accent-brand-navy"
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+        )}
+        <FieldError field="licenceCategories" message={categoryError} />
+      </fieldset>
 
       <p className="text-sm text-gray-500">
         Drivers don't get an account on JoyRide: this only records them for your company.

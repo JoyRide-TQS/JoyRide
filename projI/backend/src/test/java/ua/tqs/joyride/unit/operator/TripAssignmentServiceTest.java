@@ -404,7 +404,8 @@ class TripAssignmentServiceTest {
             lowEnergy.setEnergyLevel(new BigDecimal("15"));
             Vehicle inMaintenance = vehicle(myCompany, "MNT-01", VehicleState.UNDER_MAINTENANCE);
             Vehicle busy = vehicle(myCompany, "BSY-01", VehicleState.RESERVED);
-            when(trips.findClashesOfVehicle(eq(busy.getId()), eq(trip.getId()), any(), any()))
+            // lenient: the other candidates are checked too, with their own ids
+            lenient().when(trips.findClashesOfVehicle(eq(busy.getId()), eq(trip.getId()), any(), any()))
                     .thenReturn(List.of(trip(TripState.SCHEDULED)));
             when(vehicles.findByHubIdOrderByCodeAsc(hub.getId()))
                     .thenReturn(List.of(bus, busy, lowEnergy, inMaintenance));
@@ -439,7 +440,8 @@ class TripAssignmentServiceTest {
         void offersOnlyTheDriversThatFit() {
             Driver expired = driver(myCompany, "Old", LocalDate.of(2026, 12, 1), LicenceCategory.D);
             Driver busy = driver(myCompany, "Busy", LocalDate.of(2030, 12, 31), LicenceCategory.D);
-            when(trips.findClashesOfDriver(eq(busy.getId()), eq(trip.getId()), any(), any()))
+            // lenient: the other candidates are checked too, with their own ids
+            lenient().when(trips.findClashesOfDriver(eq(busy.getId()), eq(trip.getId()), any(), any()))
                     .thenReturn(List.of(trip(TripState.SCHEDULED)));
             when(drivers.findByCompanyIdOrderByLnameAscFnameAsc(myCompany.getId()))
                     .thenReturn(List.of(ana, busy, expired));

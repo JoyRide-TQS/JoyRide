@@ -267,7 +267,7 @@ class TripAssignmentControllerIT {
         lowEnergy.setEnergyLevel(new BigDecimal("15"));
         Vehicle tukTuk = vehicle(companyA, hubA, "TUK-01", VehicleState.AVAILABLE);
         tukTuk.setSeatCapacity(6);
-        Vehicle elsewhere = vehicle(companyA, hubs.save(TestData.hub(companyA, null)), "ILH-01",
+        Vehicle elsewhere = vehicle(companyA, otherHubOf(companyA), "ILH-01",
                 VehicleState.AVAILABLE);
         vehicles.saveAll(List.of(lowEnergy, tukTuk));
 
@@ -386,7 +386,7 @@ class TripAssignmentControllerIT {
         vehicles.save(lowEnergy);
         vehicle(companyA, hubA, "MNT-01", VehicleState.UNDER_MAINTENANCE);
         vehicle(companyA, hubA, "AAA-01", VehicleState.AVAILABLE);
-        vehicle(companyA, hubs.save(TestData.hub(companyA, null)), "ILH-01", VehicleState.AVAILABLE);
+        vehicle(companyA, otherHubOf(companyA), "ILH-01", VehicleState.AVAILABLE);
         Hub hubB = hubs.save(TestData.hub(companyB, null));
         vehicle(companyB, hubB, "PRT-01", VehicleState.AVAILABLE);
         driver(companyA, "Old", LocalDate.of(2026, 12, 1), LicenceCategory.D);
@@ -519,6 +519,13 @@ class TripAssignmentControllerIT {
         driver.setLicenceCategories(EnumSet.of(first, others));
         driver.setLicenceExpiry(expiry);
         return drivers.save(driver);
+    }
+
+    /** A second hub of the company: hub names are unique within a company. */
+    private Hub otherHubOf(Company company) {
+        Hub hub = TestData.hub(company, null);
+        hub.setName("Ilhavo Hub");
+        return hubs.save(hub);
     }
 
     private VehicleState stateOf(Vehicle vehicle) {

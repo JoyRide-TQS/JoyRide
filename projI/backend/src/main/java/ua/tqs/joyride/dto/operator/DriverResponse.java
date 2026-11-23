@@ -1,6 +1,7 @@
 package ua.tqs.joyride.dto.operator;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,14 +17,15 @@ public record DriverResponse(
         String firstName,
         String lastName,
         String licenceNumber,
-        LicenceCategory licenceCategory,
+        @Schema(description = "The licence categories the driver holds, in the platform's order")
+        List<LicenceCategory> licenceCategories,
         @Schema(type = "string", format = "date", example = "2030-12-31") LocalDate licenceExpiry,
         @Schema(description = "Whether the licence expired before today (Lisbon time), e.g. since registration")
         boolean licenceExpired) {
 
     public static DriverResponse from(Driver driver, LocalDate today) {
         return new DriverResponse(driver.getId(), driver.getFname(), driver.getLname(), driver.getLicenceNumber(),
-                LicenceCategory.valueOf(driver.getLicenceCategory()), driver.getLicenceExpiry(),
+                driver.getLicenceCategories().stream().sorted().toList(), driver.getLicenceExpiry(),
                 driver.getLicenceExpiry().isBefore(today));
     }
 }

@@ -42,7 +42,7 @@ Feature: Assign a vehicle and a driver to a trip
         And "Company A" has the vehicle "BUS-02" at "Aveiro Hub": <state>, 80% energy, 20 seats, licence D
         When I assign the vehicle "BUS-02" and the driver "Ana Sample" to the trip "Ria at sunset"
         Then the assignment is rejected with a message saying "the vehicle is not available"
-        And the trip "Ria at sunset" has no vehicle and no driver
+        And the trip "Ria at sunset" is still without a vehicle and a driver
         And the vehicle "BUS-02" stays <state>
 
         Examples:
@@ -69,7 +69,7 @@ Feature: Assign a vehicle and a driver to a trip
         And "Company A" has the driver "Rui Sample" with the licences "D", valid until "2030-12-31"
         When I assign the vehicle "BUS-01" and the driver "Rui Sample" to the trip "Ria at sunset"
         Then the assignment is rejected with a message saying "the vehicle is already assigned to an overlapping trip"
-        And the trip "Ria at sunset" has no vehicle and no driver
+        And the trip "Ria at sunset" is still without a vehicle and a driver
 
     # AC3
     Scenario: Energy level too low
@@ -139,7 +139,7 @@ Feature: Assign a vehicle and a driver to a trip
         And the trip "Evening canal" has the state <state>
         When I assign the vehicle "BUS-01" and the driver "Ana Sample" to the trip "Ria at sunset"
         Then the assignment is rejected with a message saying "the driver is already assigned to an overlapping trip"
-        And the trip "Ria at sunset" has no vehicle and no driver
+        And the trip "Ria at sunset" is still without a vehicle and a driver
         And the vehicle "BUS-01" stays AVAILABLE
 
         Examples:
@@ -196,7 +196,7 @@ Feature: Assign a vehicle and a driver to a trip
         And the trip "Ria at sunset" has the state <state>
         When I assign the vehicle "BUS-01" and the driver "Ana Sample" to the trip "Ria at sunset"
         Then the assignment is rejected with a message saying "only scheduled trips can be assigned"
-        And the trip "Ria at sunset" has no vehicle and no driver
+        And the trip "Ria at sunset" is still without a vehicle and a driver
         And the vehicle "BUS-01" stays AVAILABLE
 
         Examples:
@@ -214,7 +214,7 @@ Feature: Assign a vehicle and a driver to a trip
         And I am logged in as an operator of "Company A"
         When I assign the vehicle "<vehicle>" and the driver "<driver>" to the trip "<trip>"
         Then the assignment is denied
-        And the trip "<trip>" has no vehicle and no driver
+        And the trip "<trip>" is still without a vehicle and a driver
 
         Examples:
             | vehicle | driver     | trip          |

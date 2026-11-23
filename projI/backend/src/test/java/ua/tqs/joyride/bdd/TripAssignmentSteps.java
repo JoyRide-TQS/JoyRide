@@ -178,7 +178,7 @@ public class TripAssignmentSteps {
         }
     }
 
-    @Then("the trip {string} has no vehicle and no driver")
+    @Then("the trip {string} is still without a vehicle and a driver")
     public void theTripHasNoVehicleAndNoDriver(String title) {
         Trip trip = trip(title);
         assertThat(trip.getVehicle()).isNull();

@@ -1,9 +1,15 @@
 package ua.tqs.joyride.entity.operator;
 
 import java.time.LocalDate;
+import java.util.HashSet;
+import java.util.Set;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -18,8 +24,12 @@ public class Driver extends BaseEntity {
     @Column(name = "licence_number")
     private String licenceNumber;
 
+    /** The licence categories the driver holds; they drive only vehicles that require one of them (SCRUM-56). */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "driver_licence_category", joinColumns = @JoinColumn(name = "driver_id"))
+    @Enumerated(EnumType.STRING)
     @Column(name = "licence_category")
-    private String licenceCategory;
+    private Set<LicenceCategory> licenceCategories = new HashSet<>();
 
     @Column(name = "licence_expiry")
     private LocalDate licenceExpiry;
@@ -40,12 +50,18 @@ public class Driver extends BaseEntity {
         this.licenceNumber = licenceNumber;
     }
 
-    public String getLicenceCategory() {
-        return licenceCategory;
+    public Set<LicenceCategory> getLicenceCategories() {
+        return licenceCategories;
     }
 
-    public void setLicenceCategory(String licenceCategory) {
-        this.licenceCategory = licenceCategory;
+    /** Replaces the categories, keeping the collection Hibernate tracks. */
+    public void setLicenceCategories(Set<LicenceCategory> licenceCategories) {
+        this.licenceCategories.clear();
+        this.licenceCategories.addAll(licenceCategories);
+    }
+
+    public boolean holdsLicence(LicenceCategory category) {
+        return licenceCategories.contains(category);
     }
 
     public LocalDate getLicenceExpiry() {
