@@ -261,6 +261,24 @@ class CancellationServiceTest {
             assertThat(stateOf(booking)).isEqualTo(BookingState.CONFIRMED);
         }
 
+        /**
+         * CONFIRMED with no online payment behind it (e.g. development data; paying in person is another story,
+         * US17): there is no card to give the money back to, so it is cancelled with no refund.
+         */
+        @Test
+        void aBookingNotPaidOnlineIsCancelledWithNoRefund() {
+            Booking booking = mine(paid("20.00", IN_THREE_DAYS));
+            when(payments.lockSucceededOfBooking(booking.getId())).thenReturn(Optional.empty());
+
+            CancellationResponse response = service.cancelBooking(booking.getId());
+
+            assertThat(response.bookings()).containsExactly(
+                    new CancelledBooking(booking.getId(), BookingState.CANCELLED, 0, BigDecimal.ZERO.setScale(2)));
+            assertThat(stateOf(booking)).isEqualTo(BookingState.CANCELLED);
+            verifyNoInteractions(gateway);
+            verify(refunds, never()).save(any());
+        }
+
         /** Stripe cannot be reached: the error reaches the tourist (502) and no refund is recorded. */
         @Test
         void aGatewayErrorRecordsNoRefund() {

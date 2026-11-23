@@ -95,6 +95,18 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             """)
     List<Booking> lockAllOfItinerary(@Param("itineraryId") UUID itineraryId, @Param("touristId") UUID touristId);
 
+    /**
+     * The bookings a payment pays, locked like {@link #lockByIdAndTourist} and in the same (id) order, and read
+     * afresh: when Stripe reports the payment, a booking cancelled meanwhile is seen as CANCELLED (SCRUM-61).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select b from Payment p join p.bookings b
+            where p.id = :paymentId
+            order by b.id
+            """)
+    List<Booking> lockAllOfPayment(@Param("paymentId") UUID paymentId);
+
     /** BR15: marks EXPIRED every unpaid booking made before this instant. Returns how many expired. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(nativeQuery = true, value = """

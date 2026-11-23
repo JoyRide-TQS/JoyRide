@@ -110,7 +110,7 @@ public class PaymentService {
         if (itinerary.getStatus() != ItineraryState.BOOKED) {
             throw new BusinessRuleException("Book the itinerary before paying it.");
         }
-        List<Booking> itsBookings = bookings.findByItineraryIdAndTouristUserId(itineraryId, touristId);
+        List<Booking> itsBookings = notCancelled(bookings.findByItineraryIdAndTouristUserId(itineraryId, touristId));
         if (itsBookings.isEmpty()) {
             throw new BusinessRuleException("This itinerary has no bookings to pay.");
         }
@@ -156,8 +156,8 @@ public class PaymentService {
     /**
      * Stripe reports the payment succeeded. Its bookings become {@code CONFIRMED}, each with a code, and the amount
      * is split between the companies (BR25). Reported again, nothing changes (BR24). When a booking can no longer be
-     * confirmed (its hold expired, BR15, or another payment already confirmed it), none is: the whole payment is
-     * refunded. An unknown payment is ignored.
+     * confirmed (its hold expired, BR15; another payment already confirmed it; or the tourist cancelled it while
+     * paying, SCRUM-61), none is: the whole payment is refunded. An unknown payment is ignored.
      */
     public void paymentConfirmed(UUID paymentId) {
         Optional<Payment> found = payments.findByIdForUpdate(paymentId);
@@ -169,6 +169,8 @@ public class PaymentService {
         if (payment.getStatus() == PaymentStatus.SUCCEEDED || payment.getStatus() == PaymentStatus.REFUNDED) {
             return;
         }
+        // Read the bookings afresh, locked: one the tourist cancelled meanwhile is seen as CANCELLED (SCRUM-61).
+        bookings.lockAllOfPayment(paymentId);
         Instant now = clock.instant();
         if (payment.getBookings().stream().allMatch(booking -> isWaitingForPayment(booking, now))) {
             confirm(payment);
@@ -231,10 +233,17 @@ public class PaymentService {
                 .map(Itinerary::getId)
                 .collect(Collectors.toSet());
         for (UUID itineraryId : itineraryIds) {
-            if (!paid.containsAll(bookings.findByItineraryIdAndTouristUserId(itineraryId, touristId))) {
+            if (!paid.containsAll(notCancelled(bookings.findByItineraryIdAndTouristUserId(itineraryId, touristId)))) {
                 throw new BusinessRuleException("An itinerary is paid in one step: pay all of its trips together.");
             }
         }
+    }
+
+    /** The trips of an itinerary the tourist did not cancel one by one (SCRUM-61): they are paid together. */
+    private static List<Booking> notCancelled(List<Booking> itsBookings) {
+        return itsBookings.stream()
+                .filter(booking -> booking.getStatus().getStatus() != BookingState.CANCELLED)
+                .toList();
     }
 
     /** A payment of exactly these bookings still waiting for Stripe. */
