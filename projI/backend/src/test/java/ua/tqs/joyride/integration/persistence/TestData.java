@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 import ua.tqs.joyride.entity.Itinerary;
 import ua.tqs.joyride.entity.Trip;
@@ -39,14 +40,20 @@ public final class TestData {
         return user;
     }
 
+    /** A company with a unique name and NIF (both are unique in the database, SCRUM-48). */
     public static Company company() {
         Company company = new Company();
-        company.setName("Test Company");
+        company.setName("Test Company " + UUID.randomUUID());
         company.setEmail("company-" + UUID.randomUUID() + "@example.test");
-        company.setNif("999999990");
+        company.setNif(randomNif());
         company.setStripeAccountId("acct_test_0001");
         company.setActive(true);
         return company;
+    }
+
+    /** A synthetic 9-digit NIF; the same one twice in a run is very unlikely. */
+    public static String randomNif() {
+        return String.format("%09d", ThreadLocalRandom.current().nextInt(1_000_000_000));
     }
 
     public static ServiceOffering service(Company company) {

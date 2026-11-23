@@ -46,9 +46,9 @@ class CompanyRepositoryIT {
 
         Company loaded = companies.findById(company.getId()).orElseThrow();
 
-        assertThat(loaded.getName()).isEqualTo("Test Company");
+        assertThat(loaded.getName()).isEqualTo(company.getName()).startsWith("Test Company");
         assertThat(loaded.getEmail()).isEqualTo(company.getEmail());
-        assertThat(loaded.getNif()).isEqualTo("999999990");
+        assertThat(loaded.getNif()).isEqualTo(company.getNif()).hasSize(9);
         assertThat(loaded.getStripeAccountId()).isEqualTo("acct_test_0001");
         assertThat(loaded.isActive()).isTrue();
     }

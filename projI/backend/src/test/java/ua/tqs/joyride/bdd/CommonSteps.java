@@ -76,6 +76,8 @@ public class CommonSteps {
     private final List<UUID> touristUserIds = new ArrayList<>();
     private final List<UUID> adminUserIds = new ArrayList<>();
     private Company loggedInCompany;
+    /** Keycloak id (the token's {@code sub}) of the logged-in user. */
+    private String loggedInExternalId;
     private Response response;
 
     @SuppressWarnings("java:S107") // one repository per table to clean up after each scenario
@@ -203,6 +205,25 @@ public class CommonSteps {
         return Optional.ofNullable(companiesByName.get(name));
     }
 
+    /**
+     * A JoyRide user the application created during the scenario (e.g. an operator registered by the admin, SCRUM-48),
+     * deleted with its operator profile after the scenario.
+     */
+    public void deleteOperatorUserAfterwards(UUID userId) {
+        operatorUserIds.add(userId);
+    }
+
+    /** The value of the {@code Authorization} header of a user with this Keycloak id, email and role. */
+    public String authorizationOf(String externalId, String email, String role) {
+        Jwt token = KeycloakTokens.accessToken(externalId, email, KeycloakTokens.ADULT_BIRTH_DATE, role);
+        issuedTokens.add(token);
+        return "Bearer " + token.getTokenValue();
+    }
+
+    public String loggedInExternalId() {
+        return loggedInExternalId;
+    }
+
     public Company loggedInCompany() {
         return loggedInCompany;
     }
@@ -234,6 +255,7 @@ public class CommonSteps {
 
     /** Every following request carries an access token for this user, with this role, as Keycloak would issue. */
     private void sendTokenOf(User user, String role) {
+        loggedInExternalId = user.getExternalId();
         Jwt token = issueToken(user, role);
         RestAssured.requestSpecification = new RequestSpecBuilder()
                 .addHeader("Authorization", "Bearer " + token.getTokenValue()).build();

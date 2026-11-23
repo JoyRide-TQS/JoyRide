@@ -229,14 +229,15 @@
     {
       "clientId": "joyride-backend",
       "name": "JoyRide REST API",
-      "description": "Represents the backend: it accepts only access tokens whose audience (aud) is this client. No login flows.",
+      "description": "Represents the backend: it accepts only access tokens whose audience (aud) is this client. No login flows. Its service account manages users for the admin features (secret and roles set by keycloak/create-users.sh).",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
       "standardFlowEnabled": false,
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
-      "serviceAccountsEnabled": false
+      "serviceAccountsEnabled": true
     }
   ],
   "components": {

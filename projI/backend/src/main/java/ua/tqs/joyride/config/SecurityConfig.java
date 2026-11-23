@@ -17,7 +17,7 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
-import ua.tqs.joyride.security.KeycloakRoleConverter;
+import ua.tqs.joyride.security.KeycloakJwtRoleConverter;
 
 /**
  * The API is an OAuth 2 resource server: every request under {@code /api/**} needs a bearer access token
@@ -94,7 +94,7 @@ public class SecurityConfig {
 
     static JwtAuthenticationConverter jwtAuthenticationConverter() {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(new KeycloakRoleConverter());
+        converter.setJwtGrantedAuthoritiesConverter(new KeycloakJwtRoleConverter());
         return converter;
     }
 }

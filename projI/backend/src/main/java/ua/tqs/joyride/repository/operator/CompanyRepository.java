@@ -21,4 +21,17 @@ public interface CompanyRepository extends JpaRepository<Company, UUID> {
             order by c.name, c.id
             """)
     List<CompanyRow> findActiveCompanies();
+
+    /** Every company, by name (SCRUM-48, admin). */
+    List<Company> findAllByOrderByNameAscIdAsc();
+
+    /** SCRUM-48: company names are unique ignoring case. */
+    boolean existsByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCaseAndIdNot(String name, UUID id);
+
+    /** SCRUM-48: NIFs are unique. */
+    boolean existsByNif(String nif);
+
+    boolean existsByNifAndIdNot(String nif, UUID id);
 }

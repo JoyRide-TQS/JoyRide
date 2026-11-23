@@ -33,6 +33,10 @@ services:
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/joyride/protocol/openid-connect/certs
       # Behind the proxy: trust its X-Forwarded-* headers (only from private addresses, such as the Docker network)
       SERVER_FORWARD_HEADERS_STRATEGY: native
+      # Admin features (SCRUM-48): Keycloak's admin API, called inside the Docker network as the service account of
+      # the joyride-backend client (its secret is set in Keycloak by keycloak-init)
+      JOYRIDE_KEYCLOAK_ADMIN_BASEURL: http://keycloak:8080
+      JOYRIDE_BACKEND_CLIENT_SECRET: ${JOYRIDE_BACKEND_CLIENT_SECRET:-}
     # The browser reaches the API through the proxy (/api). This port is only for development tools: `npm run dev`,
     # Swagger UI and curl.
     ports:
@@ -80,8 +84,9 @@ services:
       timeout: 5s
       retries: 15
 
-  # One-shot: creates the first platform admin (JOYRIDE_ADMIN_EMAIL / JOYRIDE_ADMIN_PASSWORD) and, optionally, a
-  # development operator (JOYRIDE_OPERATOR_EMAIL / JOYRIDE_OPERATOR_PASSWORD) if they do not exist
+  # One-shot: sets the secret and roles of the backend's service account (JOYRIDE_BACKEND_CLIENT_SECRET), creates the
+  # first platform admin (JOYRIDE_ADMIN_EMAIL / JOYRIDE_ADMIN_PASSWORD) and, optionally, a development operator
+  # (JOYRIDE_OPERATOR_EMAIL / JOYRIDE_OPERATOR_PASSWORD) if they do not exist
   keycloak-init:
     image: quay.io/keycloak/keycloak:26.4.0
     entrypoint: ["/bin/bash", "/opt/keycloak/init/create-users.sh"]
@@ -93,6 +98,7 @@ services:
       JOYRIDE_ADMIN_PASSWORD: ${JOYRIDE_ADMIN_PASSWORD:-}
       JOYRIDE_OPERATOR_EMAIL: ${JOYRIDE_OPERATOR_EMAIL:-}
       JOYRIDE_OPERATOR_PASSWORD: ${JOYRIDE_OPERATOR_PASSWORD:-}
+      JOYRIDE_BACKEND_CLIENT_SECRET: ${JOYRIDE_BACKEND_CLIENT_SECRET:-}
     volumes:
       - ./keycloak/create-users.sh:/opt/keycloak/init/create-users.sh:ro
     depends_on:
