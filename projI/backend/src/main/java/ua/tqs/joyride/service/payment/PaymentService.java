@@ -259,7 +259,7 @@ public class PaymentService {
         if (state != BookingState.PENDING_PAYMENT) {
             throw new BusinessRuleException("This booking is " + state + ": it is not waiting for payment.");
         }
-        if (isOverdue(booking, now)) {
+        if (BookingService.isOverdue(booking, now)) {
             booking.setStatus(status(BookingState.EXPIRED));
             throw new BusinessRuleException("This booking has expired: its 15 minutes to pay are over.");
         }
@@ -285,7 +285,8 @@ public class PaymentService {
     /** The money is given back whole; bookings past their time to pay are marked EXPIRED (BR15). */
     private void reject(Payment payment, Instant now) {
         for (Booking booking : payment.getBookings()) {
-            if (booking.getStatus().getStatus() == BookingState.PENDING_PAYMENT && isOverdue(booking, now)) {
+            if (booking.getStatus().getStatus() == BookingState.PENDING_PAYMENT
+                    && BookingService.isOverdue(booking, now)) {
                 booking.setStatus(status(BookingState.EXPIRED));
             }
         }
@@ -295,14 +296,11 @@ public class PaymentService {
     }
 
     private static boolean isWaitingForPayment(Booking booking, Instant now) {
-        return booking.getStatus().getStatus() == BookingState.PENDING_PAYMENT && !isOverdue(booking, now);
+        return booking.getStatus().getStatus() == BookingState.PENDING_PAYMENT
+                && !BookingService.isOverdue(booking, now);
     }
 
     // ----- Helpers -----
-
-    private static boolean isOverdue(Booking booking, Instant now) {
-        return booking.getCreatedAt().isBefore(now.minus(BookingService.TIME_TO_PAY));
-    }
 
     private static String newBookingCode() {
         StringBuilder code = new StringBuilder("BK-");

@@ -128,7 +128,7 @@ public class CancellationService {
     /** Checks the booking can be cancelled, gives back what BR16 says, and only then marks it CANCELLED. */
     private CancelledBooking cancel(Booking booking, Instant now) {
         BookingState state = booking.getStatus().getStatus();
-        if (state == BookingState.PENDING_PAYMENT && isOverdue(booking, now)) {
+        if (state == BookingState.PENDING_PAYMENT && BookingService.isOverdue(booking, now)) {
             throw new BusinessRuleException("This booking has expired: its 15 minutes to pay are over.");
         }
         if (state != BookingState.PENDING_PAYMENT && state != BookingState.CONFIRMED) {
@@ -183,17 +183,13 @@ public class CancellationService {
     private static boolean isActive(Booking booking, Instant now) {
         BookingState state = booking.getStatus().getStatus();
         return state == BookingState.CONFIRMED
-                || (state == BookingState.PENDING_PAYMENT && !isOverdue(booking, now));
+                || (state == BookingState.PENDING_PAYMENT && !BookingService.isOverdue(booking, now));
     }
 
     /** The trip is over, or an active booking's trip started. */
     private static boolean isUnderWay(Booking booking, Instant now) {
         return booking.getStatus().getStatus() == BookingState.COMPLETED
                 || (isActive(booking, now) && !now.isBefore(booking.getTrip().getScheduledStart()));
-    }
-
-    private static boolean isOverdue(Booking booking, Instant now) {
-        return booking.getCreatedAt().isBefore(now.minus(BookingService.TIME_TO_PAY));
     }
 
     private static CancellationResponse response(List<CancelledBooking> cancelled) {

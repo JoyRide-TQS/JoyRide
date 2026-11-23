@@ -221,7 +221,11 @@ public class BookingService {
         return now.minus(TIME_TO_PAY);
     }
 
-    private static boolean isOverdue(Booking booking, Instant now) {
+    /**
+     * BR15: the booking's 15 minutes to pay are over at {@code now} (if it is unpaid, it is EXPIRED, even before the
+     * expiry job marks it). Shared by every service that checks it (payments, cancellations).
+     */
+    public static boolean isOverdue(Booking booking, Instant now) {
         return booking.getCreatedAt().isBefore(unpaidSince(now));
     }
 
