@@ -22,5 +22,5 @@ ALTER TABLE driver DROP COLUMN licence_category;
 -- A vehicle is RESERVED while it has a scheduled trip (AC1, AC9); vehicles assigned before keep that rule.
 UPDATE vehicle SET status_id = (SELECT id FROM vehicle_status WHERE status = 'RESERVED')
 WHERE status_id = (SELECT id FROM vehicle_status WHERE status = 'AVAILABLE')
-  AND EXISTS (SELECT 1 FROM trip t JOIN trip_status ts ON ts.id = t.status_id
-              WHERE t.vehicle_id = vehicle.id AND ts.status = 'SCHEDULED');
+    AND EXISTS (SELECT 1 FROM trip t JOIN trip_status ts ON ts.id = t.status_id
+        WHERE t.vehicle_id = vehicle.id AND ts.status = 'SCHEDULED');
