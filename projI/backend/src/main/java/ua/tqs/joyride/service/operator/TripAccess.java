@@ -84,7 +84,8 @@ final class TripAccess {
         return new CompanyTripResponse(trip.getId(), trip.getTitle(), hub.getId(), hub.getName(),
                 TripRoute.fromJson(trip.getRoute()), trip.getScheduledStart(), trip.getScheduledEnd(),
                 Duration.between(trip.getScheduledStart(), trip.getScheduledEnd()).toMinutes(), trip.getCapacity(),
-                trip.getPrice(), trip.getStatus().getStatus(), idOf(trip.getVehicle()), codeOf(trip.getVehicle()),
+                trip.getPrice(), trip.getStatus().getStatus(), trip.getActualStart(), trip.getActualEnd(),
+                idOf(trip.getVehicle()), codeOf(trip.getVehicle()),
                 idOf(trip.getDriver()), nameOf(trip.getDriver()), TripSearchService.isOfferedToTourists(trip));
     }
 

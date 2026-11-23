@@ -121,6 +121,10 @@ export interface CompanyTrip {
   capacity: number
   pricePerSeat: number
   state: TripState
+  /** When the trip actually started; null until it starts (SCRUM-57). Instant, ISO 8601 */
+  actualStart: string | null
+  /** When the trip actually ended; null until it ends (SCRUM-57). Instant, ISO 8601 */
+  actualEnd: string | null
   vehicleId: string | null
   /** The assigned vehicle's code; null until a vehicle is assigned (SCRUM-56) */
   vehicleCode: string | null
@@ -151,4 +155,13 @@ export interface TripInput {
   scheduledEnd: string
   capacity: number
   pricePerSeat: number
+}
+
+/**
+ * A correction of a trip's actual times (backend: TripTimesRequest, SCRUM-57): the start, the end (only of a completed
+ * trip) or both; what is left out stays as it was. Instants, ISO 8601.
+ */
+export interface TripTimesInput {
+  actualStart?: string
+  actualEnd?: string
 }

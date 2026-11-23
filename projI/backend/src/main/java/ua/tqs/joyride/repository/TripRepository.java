@@ -64,4 +64,7 @@ public interface TripRepository extends JpaRepository<Trip, UUID>, TripSearchQue
 
     /** Whether the vehicle has a trip in this state besides this one: a released vehicle stays RESERVED if so. */
     boolean existsByVehicleIdAndStatusStatusAndIdNot(UUID vehicleId, TripState status, UUID tripId);
+
+    /** Whether the driver has a trip in this state besides this one, e.g. another trip in progress (SCRUM-57). */
+    boolean existsByDriverIdAndStatusStatusAndIdNot(UUID driverId, TripState status, UUID tripId);
 }

@@ -9,7 +9,10 @@ import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.tourist.Booking;
 
-/** The texts of the notifications tourists get when a trip they booked changes (SCRUM-55), in Portuguese time. */
+/**
+ * The texts of the notifications tourists get when a trip they booked changes (SCRUM-55) or its times are corrected
+ * (SCRUM-57), in Portuguese time.
+ */
 final class TripNotices {
 
     private static final DateTimeFormatter DAY =
@@ -38,6 +41,16 @@ final class TripNotices {
         NumberFormat euros = NumberFormat.getCurrencyInstance(Locale.of("pt", "PT"));
         return text + " You will get a full refund of " + euros.format(booking.getPrice())
                 + " on the method you paid with.";
+    }
+
+    /** SCRUM-57: the operator corrected when the trip actually started or ended. */
+    static String timesCorrected(Trip trip) {
+        String text = "The times of the trip \"%s\" were corrected by its operator: it started on %s at %s"
+                .formatted(trip.getTitle(), DAY.format(trip.getActualStart()), time(trip.getActualStart()));
+        if (trip.getActualEnd() == null) {
+            return text + " (Portuguese time).";
+        }
+        return text + " and ended at %s (Portuguese time).".formatted(time(trip.getActualEnd()));
     }
 
     private static String time(Instant instant) {

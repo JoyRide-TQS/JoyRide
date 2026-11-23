@@ -7,5 +7,7 @@ public enum NotificationType {
     /** A trip the tourist booked has a new schedule; they may cancel with a full refund */
     TRIP_RESCHEDULED,
     /** A trip the tourist booked was cancelled, and their booking with it */
-    TRIP_CANCELLED
+    TRIP_CANCELLED,
+    /** The operator corrected the actual start or end of a trip the tourist booked (SCRUM-57) */
+    TRIP_TIMES_CORRECTED
 }

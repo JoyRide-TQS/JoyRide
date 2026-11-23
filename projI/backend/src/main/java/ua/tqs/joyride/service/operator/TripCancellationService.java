@@ -56,10 +56,10 @@ public class TripCancellationService {
         this.reservations = reservations;
     }
 
-    /** The state an operator sets on a trip: only CANCELLED; the others follow the trip itself. */
+    /** The state an operator sets on a trip here: only CANCELLED; starting and ending are TripProgressService's. */
     public CompanyTripResponse changeState(UUID id, TripState target) {
         if (target != TripState.CANCELLED) {
-            throw new BusinessRuleException("An operator can only cancel a trip; it starts and ends by itself.");
+            throw new BusinessRuleException("A trip can be cancelled, started or ended, but not made scheduled again.");
         }
         return cancelTrip(id);
     }

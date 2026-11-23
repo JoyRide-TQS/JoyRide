@@ -1,4 +1,4 @@
-import type { CompanyTrip, Driver, TripAssignmentInput, TripInput, Vehicle } from '../types/operator'
+import type { CompanyTrip, Driver, TripAssignmentInput, TripInput, TripTimesInput, Vehicle } from '../types/operator'
 import { api } from './apiClient'
 
 /** Query keys of the operator's trips, for TanStack Query. */
@@ -35,6 +35,30 @@ export function updateCompanyTrip(id: string, trip: TripInput): Promise<CompanyT
  */
 export function cancelCompanyTrip(id: string): Promise<CompanyTrip> {
   return api.put<CompanyTrip>(`/api/v1/company/trips/${encodeURIComponent(id)}/state`, { state: 'CANCELLED' })
+}
+
+/**
+ * PUT /api/v1/company/trips/{id}/state with IN_PROGRESS: starts a scheduled trip that has a vehicle and a driver at
+ * this instant, now or in the past, not before its scheduled start (SCRUM-57). Its vehicle is then in use.
+ */
+export function startCompanyTrip(id: string, at: string): Promise<CompanyTrip> {
+  return api.put<CompanyTrip>(`/api/v1/company/trips/${encodeURIComponent(id)}/state`, { state: 'IN_PROGRESS', at })
+}
+
+/**
+ * PUT /api/v1/company/trips/{id}/state with COMPLETED: ends a trip in progress at this instant, now or in the past,
+ * after its actual start (SCRUM-57). Its vehicle and driver are free again.
+ */
+export function endCompanyTrip(id: string, at: string): Promise<CompanyTrip> {
+  return api.put<CompanyTrip>(`/api/v1/company/trips/${encodeURIComponent(id)}/state`, { state: 'COMPLETED', at })
+}
+
+/**
+ * PUT /api/v1/company/trips/{id}/actual-times: corrects the actual start of a trip in progress, or the start and end of
+ * one that ended less than 24 hours ago (SCRUM-57). The tourists who booked it are notified.
+ */
+export function correctCompanyTripTimes(id: string, times: TripTimesInput): Promise<CompanyTrip> {
+  return api.put<CompanyTrip>(`/api/v1/company/trips/${encodeURIComponent(id)}/actual-times`, times)
 }
 
 /**
