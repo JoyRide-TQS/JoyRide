@@ -22,6 +22,8 @@ import ua.tqs.joyride.entity.tourist.BookingStatus;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripStatusRepository;
+import ua.tqs.joyride.repository.operator.DriverRepository;
+import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
@@ -47,6 +49,8 @@ public class TripProgressService {
     private static final Set<VehicleState> FREE = Set.of(VehicleState.AVAILABLE, VehicleState.RESERVED);
 
     private final TripRepository trips;
+    private final VehicleRepository vehicles;
+    private final DriverRepository drivers;
     private final TripStatusRepository tripStatuses;
     private final BookingRepository bookings;
     private final BookingStatusRepository bookingStatuses;
@@ -55,10 +59,12 @@ public class TripProgressService {
     private final Clock clock;
 
     @SuppressWarnings("java:S107") // the repositories, the vehicles it uses, the user and the clock
-    public TripProgressService(TripRepository trips, TripStatusRepository tripStatuses, BookingRepository bookings,
-            BookingStatusRepository bookingStatuses, VehicleReservations reservations, CurrentUserProvider currentUser,
-            Clock clock) {
+    public TripProgressService(TripRepository trips, VehicleRepository vehicles, DriverRepository drivers,
+            TripStatusRepository tripStatuses, BookingRepository bookings, BookingStatusRepository bookingStatuses,
+            VehicleReservations reservations, CurrentUserProvider currentUser, Clock clock) {
         this.trips = trips;
+        this.vehicles = vehicles;
+        this.drivers = drivers;
         this.tripStatuses = tripStatuses;
         this.bookings = bookings;
         this.bookingStatuses = bookingStatuses;
@@ -67,15 +73,19 @@ public class TripProgressService {
         this.clock = clock;
     }
 
-    /** AC1: the trip started at this time. */
+    /**
+     * AC1: the trip started at this time. The trip, its vehicle and its driver are locked, in the order of a trip
+     * assignment (TripAssignmentService), so two trips can't start with the same vehicle or driver, nor a tourist book
+     * a trip while it starts, and the two never deadlock.
+     */
     public CompanyTripResponse startTrip(UUID id, Instant at) {
-        Trip trip = TripAccess.findOwnTrip(trips, id, TripAccess.operatorCompanyId(currentUser));
+        Trip trip = TripAccess.findOwnTripForUpdate(trips, id, TripAccess.operatorCompanyId(currentUser));
         TripAccess.ensureScheduled(trip, "started");
-        Vehicle vehicle = trip.getVehicle();
-        Driver driver = trip.getDriver();
-        if (vehicle == null || driver == null) {
+        if (trip.getVehicle() == null || trip.getDriver() == null) {
             throw new BusinessRuleException("Only a trip with a vehicle and a driver can be started.");
         }
+        Vehicle vehicle = vehicles.findByIdForUpdate(trip.getVehicle().getId()).orElseThrow();
+        Driver driver = drivers.findByIdForUpdate(trip.getDriver().getId()).orElseThrow();
         if (at == null) {
             throw new BusinessRuleException("Give the actual start of the trip.");
         }
@@ -94,9 +104,9 @@ public class TripProgressService {
         return TripAccess.toResponse(trip);
     }
 
-    /** AC2: the trip ended at this time. */
+    /** AC2: the trip ended at this time. The trip, then its vehicle, are locked while they change. */
     public CompanyTripResponse endTrip(UUID id, Instant at) {
-        Trip trip = TripAccess.findOwnTrip(trips, id, TripAccess.operatorCompanyId(currentUser));
+        Trip trip = TripAccess.findOwnTripForUpdate(trips, id, TripAccess.operatorCompanyId(currentUser));
         if (trip.getStatus().getStatus() != TripState.IN_PROGRESS) {
             throw new BusinessRuleException("Only trips in progress can be ended; this one is "
                     + trip.getStatus().getStatus().name().toLowerCase().replace('_', ' ') + ".");
@@ -110,7 +120,8 @@ public class TripProgressService {
         trip.setStatus(tripStatus(TripState.COMPLETED));
         trip.setActualEnd(at);
         if (trip.getVehicle() != null) {
-            reservations.finishUsing(trip.getVehicle(), trip.getId());
+            Vehicle vehicle = vehicles.findByIdForUpdate(trip.getVehicle().getId()).orElseThrow();
+            reservations.finishUsing(vehicle, trip.getId());
         }
         moveBookings(trip, BookingState.CONFIRMED, BookingState.COMPLETED);
         return TripAccess.toResponse(trip);

@@ -27,8 +27,9 @@ import ua.tqs.joyride.service.tourist.BookingService;
 /**
  * Changing a trip of the operator's company (SCRUM-55). The trip stays SCHEDULED (AC1); its capacity never drops below
  * the seats booked (AC2); the bookings keep their price (AC3). A new schedule keeps the bookings, lets their tourists
- * cancel with a full refund and tells them (AC4), and must leave the assigned vehicle and driver free (AC5). Only the
- * company's own (AC11) scheduled (AC10) trips change.
+ * cancel with a full refund and tells them (AC4), and must leave the assigned vehicle and driver free (AC5). An
+ * assigned vehicle and driver must still fit the changed trip, as when they were assigned (SCRUM-56 AC4, AC5, AC7,
+ * agreed with the PO). Only the company's own (AC11) scheduled (AC10) trips change.
  */
 @Service
 @Transactional
@@ -69,6 +70,9 @@ public class TripChangeService {
         }
         Hub hub = TripAccess.findOwnHub(hubs, request.hubId(), companyId);
         ensureCapacityFitsBookings(trip, request.capacity(), now);
+        TripAssignmentRules.changeProblem(trip, hub, request.capacity(), end).ifPresent(problem -> {
+            throw new BusinessRuleException(problem);
+        });
         if (rescheduled) {
             ensureVehicleAndDriverFree(trip, start, end);
         }

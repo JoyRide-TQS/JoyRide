@@ -52,7 +52,7 @@ public class TripTimesService {
     }
 
     public CompanyTripResponse correctTimes(UUID id, TripTimesRequest request) {
-        Trip trip = TripAccess.findOwnTrip(trips, id, TripAccess.operatorCompanyId(currentUser));
+        Trip trip = TripAccess.findOwnTripForUpdate(trips, id, TripAccess.operatorCompanyId(currentUser));
         TripState state = trip.getStatus().getStatus();
         Instant now = clock.instant();
         ensureCorrectable(trip, state, request, now);

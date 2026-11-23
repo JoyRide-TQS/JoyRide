@@ -53,10 +53,13 @@ import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketStatusRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
+import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
+import ua.tqs.joyride.service.NotificationService;
 import ua.tqs.joyride.service.operator.MaintenanceTicketService;
+import ua.tqs.joyride.service.operator.OutOfServiceTrips;
 
 /**
  * Moving a maintenance ticket through its lifecycle (SCRUM-67): assigning it (the "assigned" box), starting the repair,
@@ -88,6 +91,12 @@ class MaintenanceTicketStateServiceTest {
     private TripRepository trips;
 
     @Mock
+    private BookingRepository bookings;
+
+    @Mock
+    private NotificationService notifications;
+
+    @Mock
     private CurrentUserProvider currentUser;
 
     private MaintenanceTicketService service;
@@ -102,7 +111,8 @@ class MaintenanceTicketStateServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new MaintenanceTicketService(tickets, ticketStatuses, vehicles, vehicleStatuses, trips, currentUser,
+        service = new MaintenanceTicketService(tickets, ticketStatuses, vehicles, vehicleStatuses,
+                new OutOfServiceTrips(trips, bookings, notifications), currentUser,
                 Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
         myCompany = company();
         otherCompany = company();

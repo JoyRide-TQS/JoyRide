@@ -13,11 +13,18 @@ import static org.hamcrest.Matchers.nullValue;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -676,6 +683,59 @@ class MaintenanceTicketControllerIT {
         assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
     }
 
+    // ----- Review: a ticket and a concurrent change of the same vehicle or trip lock in one order -----
+
+    /** Opening a ticket locks the vehicle's trips before the vehicle, as an assignment does: no deadlock, no 500. */
+    @Test
+    void aTicketAndAReassignmentAtTheSameTimeBothSucceed() throws Exception {
+        Driver ana = driver(companyA);
+        setState(bus, VehicleState.RESERVED);
+        Trip sunset = trip("Ria at sunset", Instant.parse("2026-12-02T16:00:00Z"),
+                Instant.parse("2026-12-02T17:30:00Z"), TripState.SCHEDULED, bus, ana);
+        Vehicle tram = vehicle(companyA, hubA, "TRM-01", VehicleState.AVAILABLE);
+
+        List<Integer> statuses = atTheSameTime(
+            () -> open(bus, "Flat tyre", null, "HIGH").statusCode(),
+            () -> given().contentType(ContentType.JSON).body(Map.of("vehicleId", tram.getId().toString()))
+                .when().put("/api/v1/company/trips/" + sunset.getId() + "/assignment").statusCode());
+
+        assertThat(statuses).containsExactly(201, 200);
+        assertThat(trips.findById(sunset.getId()).orElseThrow().getVehicle().getId()).isEqualTo(tram.getId());
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+    }
+
+    /**
+     * Closing the vehicle's last ticket locks the ticket, then the vehicle, before it checks the other tickets
+     * (SCRUM-67; "Back in service" by hand is gone): a ticket opened at the same time keeps the vehicle in maintenance.
+     */
+    @Test
+    void aTicketAndClosingTheLastOneAtTheSameTimeLeaveTheVehicleInMaintenance() throws Exception {
+        setState(bus, VehicleState.UNDER_MAINTENANCE);
+        MaintenanceTicket last = ticket(bus, MaintenanceTicketState.IN_PROGRESS, NOW.plusSeconds(3600));
+
+        List<Integer> statuses = atTheSameTime(
+            () -> open(bus, "Flat tyre", null, "HIGH").statusCode(),
+            () -> close(last, "REPAIRED").statusCode());
+
+        assertThat(statuses).containsExactly(201, 200);
+        assertThat(stateOf(tickets.findById(last.getId()).orElseThrow())).isEqualTo(MaintenanceTicketState.CLOSED);
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+        assertNoOpenTicketOutsideMaintenance();
+    }
+
+    /** Deactivating locks the vehicle too: it never ends INACTIVE with an open ticket. */
+    @Test
+    void aTicketAndADeactivationAtTheSameTimeNeverLeaveAnInactiveVehicleWithAnOpenTicket() throws Exception {
+        List<Integer> statuses = atTheSameTime(
+            () -> open(bus, "Flat tyre", null, "HIGH").statusCode(),
+            () -> changeVehicleState(bus, "INACTIVE"));
+
+        // One of them wins; the other sees the new state and is refused
+        assertThat(statuses).isIn(List.of(201, 422), List.of(422, 200));
+        assertThat(stateOf(bus)).isIn(VehicleState.UNDER_MAINTENANCE, VehicleState.INACTIVE);
+        assertNoOpenTicketOutsideMaintenance();
+    }
+
     // ----- Only operators -----
 
     @Test
@@ -717,6 +777,43 @@ class MaintenanceTicketControllerIT {
 
     private static Response changeState(MaintenanceTicket ticket, Map<String, ?> body) {
         return given().contentType(ContentType.JSON).body(body).when().put(TICKETS + "/" + ticket.getId() + "/state");
+    }
+
+    private static int changeVehicleState(Vehicle vehicle, String state) {
+        return given().contentType(ContentType.JSON).body(Map.of("state", state))
+            .when().put("/api/v1/vehicles/" + vehicle.getId() + "/state").statusCode();
+    }
+
+    /** Both requests are sent at once, from two threads; the HTTP status of each, in the order given. */
+    private static List<Integer> atTheSameTime(Callable<Integer> first, Callable<Integer> second) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch go = new CountDownLatch(1);
+            List<Future<Integer>> results = new ArrayList<>();
+            for (Callable<Integer> request : List.of(first, second)) {
+                results.add(pool.submit(() -> {
+                    go.await();
+                    return request.call();
+                }));
+            }
+            go.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> result : results) {
+                statuses.add(result.get(30, TimeUnit.SECONDS));
+            }
+            return statuses;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** A vehicle with an open ticket is always under maintenance (SCRUM-66). */
+    private void assertNoOpenTicketOutsideMaintenance() {
+        boolean open = tickets.findAll().stream()
+            .anyMatch(ticket -> stateOf(ticket) == MaintenanceTicketState.OPEN);
+        if (open) {
+            assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+        }
     }
 
     private static Response post(Map<String, Object> body) {
