@@ -308,6 +308,39 @@ class PaymentServiceTest {
 
             assertRefusedWithoutCharging(() -> service.payItinerary(itinerary.getId(), CARD));
         }
+
+        /** SCRUM-61: a trip cancelled in the cart is neither charged nor needed; the others are paid in one step. */
+        @Test
+        void paysOnlyTheTripsThatWereNotCancelled() {
+            Itinerary itinerary = myItinerary(ItineraryState.BOOKED);
+            Booking cancelled = cancelled(pending(riaTours, "2.00", NOW));
+            Booking left = pending(tukAveiro, "3.33", NOW);
+            itineraryBookings(itinerary, cancelled, left);
+
+            PaymentResponse response = service.payItinerary(itinerary.getId(), CARD);
+
+            assertThat(response.amount()).isEqualByComparingTo("3.33");
+            assertThat(lastSavedPayment().getBookings()).containsExactly(left);
+            assertThat(cancelled.getStatus().getStatus()).isEqualTo(BookingState.CANCELLED);
+        }
+
+        /** SCRUM-61: every trip was cancelled one by one, so there is nothing to pay. */
+        @Test
+        void anItineraryWhoseTripsWereAllCancelledCannotBePaid() {
+            Itinerary itinerary = myItinerary(ItineraryState.BOOKED);
+            itineraryBookings(itinerary, cancelled(pending(riaTours, "2.00", NOW)),
+                    cancelled(pending(tukAveiro, "3.33", NOW)));
+
+            assertRefusedWithoutCharging(() -> service.payItinerary(itinerary.getId(), CARD));
+        }
+
+        /** SCRUM-61: a cancelled itinerary is no longer BOOKED. */
+        @Test
+        void aCancelledItineraryCannotBePaid() {
+            Itinerary itinerary = myItinerary(ItineraryState.CANCELLED);
+
+            assertRefusedWithoutCharging(() -> service.payItinerary(itinerary.getId(), CARD));
+        }
     }
 
     /** The cart (SCRUM-62): bookings of single trips and whole itineraries, in one payment. */
@@ -366,6 +399,32 @@ class PaymentServiceTest {
 
             assertThat(response.amount()).isEqualByComparingTo("10.00");
             assertThat(lastSavedPayment().getBookings()).containsExactly(canal);
+        }
+
+        /** SCRUM-61: the trips left of an itinerary, without the one cancelled in the cart, are its whole. */
+        @Test
+        void paysTheTripsLeftOfAnItineraryWithoutTheCancelledOne() {
+            List<Booking> itsBookings = itineraryBookings(itinerary(), cancelled(pending(riaTours, "2.00", NOW)),
+                    pending(tukAveiro, "3.33", NOW), pending(costaNovaGo, "1.00", NOW));
+            List<Booking> cart = List.of(itsBookings.get(1), itsBookings.get(2));
+            myBookings(cart);
+
+            PaymentResponse response = service.payBookings(ids(cart), PaymentMethodType.CARD);
+
+            assertThat(response.amount()).isEqualByComparingTo("4.33");
+            assertThat(lastSavedPayment().getBookings()).containsExactlyElementsOf(cart);
+        }
+
+        /** SCRUM-61: a cancelled trip does not count, but the itinerary's other trips still go together (BR25). */
+        @Test
+        void partOfTheTripsLeftOfAnItineraryCannotBePaid() {
+            List<Booking> itsBookings = itineraryBookings(itinerary(), cancelled(pending(riaTours, "2.00", NOW)),
+                    pending(tukAveiro, "3.33", NOW), pending(costaNovaGo, "1.00", NOW));
+            List<Booking> cart = List.of(itsBookings.get(1));
+            myBookings(cart);
+            List<UUID> ids = ids(cart);
+
+            assertRefusedWithoutCharging(() -> service.payBookings(ids, PaymentMethodType.CARD));
         }
 
         /** BR15: one booking past its hold and the cart cannot be paid; nothing is charged. */
@@ -720,6 +779,12 @@ class PaymentServiceTest {
         booking.setPrice(new BigDecimal(price));
         booking.setStatus(status(BookingState.PENDING_PAYMENT));
         booking.setCreatedAt(createdAt);
+        return booking;
+    }
+
+    /** The booking, cancelled by the tourist (SCRUM-61). */
+    private static Booking cancelled(Booking booking) {
+        booking.setStatus(status(BookingState.CANCELLED));
         return booking;
     }
 

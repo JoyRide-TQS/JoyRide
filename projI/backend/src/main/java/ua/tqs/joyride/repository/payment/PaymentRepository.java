@@ -30,4 +30,15 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
     /** A payment of the booking in this state, e.g. one already started and still waiting for Stripe. */
     Optional<Payment> findFirstByBookingsIdAndStatus(UUID bookingId, PaymentStatus status);
+
+    /**
+     * The successful payment that paid the booking, locked until the end of the transaction, so what is refunded of
+     * it is added up one cancellation at a time and never exceeds it (BR27, SCRUM-61).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select p from Payment p join p.bookings b
+            where b.id = :bookingId and p.status = ua.tqs.joyride.entity.payment.PaymentStatus.SUCCEEDED
+            """)
+    Optional<Payment> lockSucceededOfBooking(@Param("bookingId") UUID bookingId);
 }

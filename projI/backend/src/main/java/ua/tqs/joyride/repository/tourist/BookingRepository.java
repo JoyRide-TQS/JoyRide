@@ -7,10 +7,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+
+import jakarta.persistence.LockModeType;
 
 import ua.tqs.joyride.entity.tourist.Booking;
 
@@ -74,6 +77,23 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     /** The bookings made by booking the tourist's itinerary (BR14), paid together (BR25). */
     List<Booking> findByItineraryIdAndTouristUserId(UUID itineraryId, UUID touristUserId);
+
+    /**
+     * The tourist's own booking, locked until the end of the transaction, so two cancellations of it (or a
+     * cancellation and Stripe's report of its payment) happen one after the other: it is refunded once (SCRUM-61).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from Booking b where b.id = :id and b.tourist.userId = :touristId")
+    Optional<Booking> lockByIdAndTourist(@Param("id") UUID id, @Param("touristId") UUID touristId);
+
+    /** The bookings of the tourist's itinerary, locked like {@link #lockByIdAndTourist}, in id order (no deadlock). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select b from Booking b
+            where b.itinerary.id = :itineraryId and b.tourist.userId = :touristId
+            order by b.id
+            """)
+    List<Booking> lockAllOfItinerary(@Param("itineraryId") UUID itineraryId, @Param("touristId") UUID touristId);
 
     /** BR15: marks EXPIRED every unpaid booking made before this instant. Returns how many expired. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
