@@ -3,6 +3,7 @@ package ua.tqs.joyride.unit.operator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -45,6 +47,8 @@ import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripStatusRepository;
+import ua.tqs.joyride.repository.operator.DriverRepository;
+import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.security.CurrentUser;
@@ -72,6 +76,12 @@ class TripProgressServiceTest {
     private TripRepository trips;
 
     @Mock
+    private VehicleRepository vehicles;
+
+    @Mock
+    private DriverRepository drivers;
+
+    @Mock
     private TripStatusRepository tripStatuses;
 
     @Mock
@@ -95,8 +105,8 @@ class TripProgressServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TripProgressService(trips, tripStatuses, bookings, bookingStatuses, reservations, currentUser,
-                Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
+        service = new TripProgressService(trips, vehicles, drivers, tripStatuses, bookings, bookingStatuses,
+                reservations, currentUser, Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
         myCompany = withId(new Company());
         vehicle = vehicle(VehicleState.RESERVED);
         driver = withId(new Driver());
@@ -105,7 +115,9 @@ class TripProgressServiceTest {
         trip = trip(myCompany, TripState.SCHEDULED);
         trip.setVehicle(vehicle);
         trip.setDriver(driver);
-        lenient().when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+        lenient().when(trips.findByIdForUpdate(trip.getId())).thenReturn(Optional.of(trip));
+        lenient().when(vehicles.findByIdForUpdate(vehicle.getId())).thenReturn(Optional.of(vehicle));
+        lenient().when(drivers.findByIdForUpdate(driver.getId())).thenReturn(Optional.of(driver));
         for (TripState state : TripState.values()) {
             lenient().when(tripStatuses.findByStatus(state)).thenReturn(Optional.of(tripStatus(state)));
         }
@@ -117,6 +129,23 @@ class TripProgressServiceTest {
     /** AC1: start a scheduled trip that has a vehicle and a driver. */
     @Nested
     class StartTheTrip {
+
+        /**
+         * The trip, its vehicle and its driver are locked, in the order of a trip assignment: two trips can't start
+         * with the same vehicle or driver, nor a tourist book one while it starts (BookingService locks the trip).
+         */
+        @Test
+        void locksTheTripThenItsVehicleThenItsDriver() {
+            loggedInAsOperatorOf(myCompany);
+
+            service.startTrip(trip.getId(), NOW);
+
+            InOrder order = inOrder(trips, vehicles, drivers);
+            order.verify(trips).findByIdForUpdate(trip.getId());
+            order.verify(vehicles).findByIdForUpdate(vehicle.getId());
+            order.verify(drivers).findByIdForUpdate(driver.getId());
+            verify(trips, never()).findById(any());
+        }
 
         @Test
         void changesTheTripToInProgressWithTheActualStartEntered() {
@@ -373,6 +402,31 @@ class TripProgressServiceTest {
         }
 
         @Test
+        void locksTheTripThenItsVehicle() {
+            loggedInAsOperatorOf(myCompany);
+
+            service.endTrip(trip.getId(), NOW);
+
+            InOrder order = inOrder(trips, vehicles);
+            order.verify(trips).findByIdForUpdate(trip.getId());
+            order.verify(vehicles).findByIdForUpdate(vehicle.getId());
+            verify(trips, never()).findById(any());
+        }
+
+        /** A trip in progress that got there some other way (e.g. a data fix) may have no start recorded. */
+        @Test
+        void refusesATripWithoutAnActualStartRecorded() {
+            loggedInAsOperatorOf(myCompany);
+            trip.setActualStart(null);
+
+            assertThatThrownBy(() -> service.endTrip(trip.getId(), NOW))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessage("The trip has no actual start recorded: give its actual start first.");
+            assertThat(trip.getStatus().getStatus()).isEqualTo(TripState.IN_PROGRESS);
+            assertThat(trip.getActualEnd()).isNull();
+        }
+
+        @Test
         void refusesWithoutATime() {
             loggedInAsOperatorOf(myCompany);
 
@@ -422,7 +476,7 @@ class TripProgressServiceTest {
         void refusesATripThatDoesNotExist() {
             loggedInAsOperatorOf(myCompany);
             UUID missing = UUID.randomUUID();
-            when(trips.findById(missing)).thenReturn(Optional.empty());
+            when(trips.findByIdForUpdate(missing)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.startTrip(missing, NOW)).isInstanceOf(ResourceNotFoundException.class);
             assertThatThrownBy(() -> service.endTrip(missing, NOW)).isInstanceOf(ResourceNotFoundException.class);

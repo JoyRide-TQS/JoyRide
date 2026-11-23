@@ -95,7 +95,20 @@ class TripTimesServiceTest {
                 Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
         myCompany = withId(new Company());
         trip = trip(myCompany);
-        lenient().when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+        lenient().when(trips.findByIdForUpdate(trip.getId())).thenReturn(Optional.of(trip));
+    }
+
+    /** The trip is locked while it is corrected, so two corrections, or a correction and the end, can't interleave. */
+    @Test
+    void locksTheTrip() {
+        loggedInAsOperatorOf(myCompany);
+        trip.getStatus().setStatus(TripState.IN_PROGRESS);
+        trip.setActualStart(STARTED);
+
+        service.correctTimes(trip.getId(), new TripTimesRequest(Instant.parse("2026-12-02T16:02:00Z"), null));
+
+        verify(trips).findByIdForUpdate(trip.getId());
+        verify(trips, never()).findById(any());
     }
 
     /** AC3: the start of a trip in progress; it stays IN_PROGRESS. */
@@ -286,6 +299,40 @@ class TripTimesServiceTest {
             assertTimesUnchanged(STARTED, ENDED);
         }
 
+        /** A completed trip that got there some other way (e.g. a data fix) may have no end or start recorded. */
+        @Test
+        void refusesATripWithoutAnActualEndRecorded() {
+            loggedInAsOperatorOf(myCompany);
+            trip.setActualEnd(null);
+
+            assertThatThrownBy(() -> service.correctTimes(trip.getId(), new TripTimesRequest(null, ENDED)))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessage("The trip has no actual end recorded, so its times can't be corrected.");
+            assertTimesUnchanged(STARTED, null);
+        }
+
+        @Test
+        void refusesAnEndWhenTheTripHasNoActualStartRecorded() {
+            loggedInAsOperatorOf(myCompany);
+            trip.setActualStart(null);
+            Instant correctedEnd = Instant.parse("2026-12-02T17:40:00Z");
+
+            assertThatThrownBy(() -> service.correctTimes(trip.getId(), new TripTimesRequest(null, correctedEnd)))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessage("The trip has no actual start recorded: give its actual start first.");
+            assertTimesUnchanged(null, ENDED);
+        }
+
+        @Test
+        void acceptsTheMissingStartWithTheEnd() {
+            loggedInAsOperatorOf(myCompany);
+            trip.setActualStart(null);
+
+            service.correctTimes(trip.getId(), new TripTimesRequest(STARTED, ENDED));
+
+            assertTimesAre(STARTED, ENDED);
+        }
+
         @Test
         void refusesACorrectionExactlyTwentyFourHoursAfterTheEnd() { // AC6: "less than 24 hours ago"
             TripTimesService later = serviceAt(ENDED.plus(Duration.ofHours(24)));
@@ -406,7 +453,7 @@ class TripTimesServiceTest {
         void refusesATripThatDoesNotExist() {
             loggedInAsOperatorOf(myCompany);
             UUID missing = UUID.randomUUID();
-            when(trips.findById(missing)).thenReturn(Optional.empty());
+            when(trips.findByIdForUpdate(missing)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.correctTimes(missing, new TripTimesRequest(STARTED, null)))
                     .isInstanceOf(ResourceNotFoundException.class);
