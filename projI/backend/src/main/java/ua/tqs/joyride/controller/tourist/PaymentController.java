@@ -1,0 +1,83 @@
+package ua.tqs.joyride.controller.tourist;
+
+import java.util.UUID;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+
+import ua.tqs.joyride.dto.tourist.PaymentRequest;
+import ua.tqs.joyride.dto.tourist.PaymentResponse;
+import ua.tqs.joyride.service.payment.PaymentService;
+
+/**
+ * Online payments of bookings and itineraries (SCRUM-62), by the logged-in tourist. Starting a payment does not
+ * confirm anything: Stripe reports the result through its webhook (BR24).
+ */
+@RestController
+@RequestMapping("/api/v1")
+@PreAuthorize("hasRole('TOURIST')")
+@Tag(name = "Payments", description = "Online payments of bookings and itineraries")
+@ApiResponse(responseCode = "401", description = "Nobody is logged in",
+        content = @Content(mediaType = PaymentController.PROBLEM_JSON,
+                schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(responseCode = "403", description = "Not a tourist",
+        content = @Content(mediaType = PaymentController.PROBLEM_JSON,
+                schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(responseCode = "400", description = "Missing payment method",
+        content = @Content(mediaType = PaymentController.PROBLEM_JSON,
+                schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(responseCode = "422", description = "Cannot be paid (e.g. EXPIRED, BR15); the detail says why",
+        content = @Content(mediaType = PaymentController.PROBLEM_JSON,
+                schema = @Schema(implementation = ProblemDetail.class)))
+@ApiResponse(responseCode = "502", description = "The payment provider did not answer; nothing was charged",
+        content = @Content(mediaType = PaymentController.PROBLEM_JSON,
+                schema = @Schema(implementation = ProblemDetail.class)))
+public class PaymentController {
+
+    static final String PROBLEM_JSON = "application/problem+json";
+
+    private final PaymentService paymentService;
+
+    public PaymentController(PaymentService paymentService) {
+        this.paymentService = paymentService;
+    }
+
+    @PostMapping("/bookings/{id}/payments")
+    @Operation(summary = "Pay my booking online",
+            description = "Starts the payment of a PENDING_PAYMENT booking within its 15 minutes to pay (BR15), with "
+                    + "an online method (CARD or MB_WAY). The web UI completes it with Stripe using clientSecret. "
+                    + "Asked again while the payment waits for Stripe, it answers the same payment.")
+    @ApiResponse(responseCode = "201", description = "The payment, waiting for Stripe")
+    @ApiResponse(responseCode = "404", description = "No such booking among the tourist's own",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    public ResponseEntity<PaymentResponse> payBooking(@PathVariable UUID id,
+            @Valid @RequestBody PaymentRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(paymentService.payBooking(id, request));
+    }
+
+    @PostMapping("/itineraries/{id}/payments")
+    @Operation(summary = "Pay my itinerary online, in one step",
+            description = "One payment for every booking of a BOOKED itinerary (BR25), split by company once Stripe "
+                    + "confirms it. Refused when any of its bookings is no longer waiting for payment.")
+    @ApiResponse(responseCode = "201", description = "The payment, waiting for Stripe")
+    @ApiResponse(responseCode = "404", description = "No such itinerary among the tourist's own",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    public ResponseEntity<PaymentResponse> payItinerary(@PathVariable UUID id,
+            @Valid @RequestBody PaymentRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(paymentService.payItinerary(id, request));
+    }
+}

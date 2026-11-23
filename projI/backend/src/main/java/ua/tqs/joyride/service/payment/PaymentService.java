@@ -10,6 +10,8 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.dto.tourist.PaymentRequest;
 import ua.tqs.joyride.dto.tourist.PaymentResponse;
@@ -39,10 +41,9 @@ import ua.tqs.joyride.service.tourist.BookingService;
  * booking of an itinerary in one step (BR25), within its 15 minutes to pay (BR15). Stripe then reports the result
  * through its webhook: a booking is confirmed only after a successful payment, and a repeated report has no further
  * effect (BR24). A payment reported after the hold expired is rejected and refunded automatically.
- * <p>
- * Becomes a {@code @Service} (with {@code @Transactional}) together with the gateway adapters, so the application
- * always has a {@link PaymentGatewayPort} to give it.
  */
+@Service
+@Transactional
 public class PaymentService {
 
     private static final Logger LOG = LoggerFactory.getLogger(PaymentService.class);
@@ -82,8 +83,10 @@ public class PaymentService {
     /**
      * Starts paying the tourist's own booking online. Refused when the booking is not waiting for payment or its
      * 15 minutes to pay are over (BR15), or the method is not an online one. A payment of the booking already
-     * started (and not failed) is reused, so a second click never charges twice.
+     * started (and not failed) is reused, so a second click never charges twice. A refusal does not roll back:
+     * a booking found past its hold stays EXPIRED (nothing else is written before the checks pass).
      */
+    @Transactional(noRollbackFor = BusinessRuleException.class)
     public PaymentResponse payBooking(UUID bookingId, PaymentRequest request) {
         ensureOnline(request.method());
         UUID touristId = touristId();
@@ -93,6 +96,7 @@ public class PaymentService {
     }
 
     /** Starts paying every booking of the tourist's own booked itinerary in one payment (BR25); all or nothing. */
+    @Transactional(noRollbackFor = BusinessRuleException.class)
     public PaymentResponse payItinerary(UUID itineraryId, PaymentRequest request) {
         ensureOnline(request.method());
         UUID touristId = touristId();

@@ -46,6 +46,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Business rule violated", ex.getMessage());
     }
 
+    /** A webhook that cannot be proved to come from Stripe (SCRUM-62). */
+    @ExceptionHandler(InvalidWebhookException.class)
+    public ProblemDetail handleInvalidWebhook(InvalidWebhookException ex) {
+        LOG.warn("Webhook refused: {}", ex.getMessage());
+        return problem(HttpStatus.BAD_REQUEST, "Invalid webhook", ex.getMessage());
+    }
+
+    /** Stripe could not be reached or refused the request; its details are logged, not sent to the client. */
+    @ExceptionHandler(PaymentGatewayException.class)
+    public ProblemDetail handlePaymentGateway(PaymentGatewayException ex) {
+        LOG.error("Payment gateway error: {}", ex.getMessage(), ex);
+        return problem(HttpStatus.BAD_GATEWAY, "Payment provider unavailable",
+                "The payment could not be started; nothing was charged. Try again in a moment.");
+    }
+
     @ExceptionHandler(AuthenticationRequiredException.class)
     public ProblemDetail handleUnauthenticated(AuthenticationRequiredException ex) {
         return problem(HttpStatus.UNAUTHORIZED, "Authentication required", ex.getMessage());
