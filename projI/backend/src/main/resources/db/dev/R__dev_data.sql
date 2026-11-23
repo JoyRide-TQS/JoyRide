@@ -133,9 +133,9 @@ UPDATE vehicle SET energy_level = 85.00
 WHERE id::text LIKE 'd0000000-0000-4000-8000-00000000b%' AND energy_level IS NULL;
 UPDATE vehicle SET status_id = (SELECT id FROM vehicle_status WHERE status = 'RESERVED')
 WHERE id::text LIKE 'd0000000-0000-4000-8000-00000000b%'
-  AND status_id = (SELECT id FROM vehicle_status WHERE status = 'AVAILABLE')
-  AND EXISTS (SELECT 1 FROM trip t JOIN trip_status ts ON ts.id = t.status_id
-              WHERE t.vehicle_id = vehicle.id AND ts.status = 'SCHEDULED');
+    AND status_id = (SELECT id FROM vehicle_status WHERE status = 'AVAILABLE')
+    AND EXISTS (SELECT 1 FROM trip t JOIN trip_status ts ON ts.id = t.status_id
+        WHERE t.vehicle_id = vehicle.id AND ts.status = 'SCHEDULED');
 
 -- ---------------------------------------------------------------------------
 -- Bookings (no tourist: seats taken by "other people"): one trip full, others almost full.
