@@ -9,11 +9,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 
-import ua.tqs.joyride.security.KeycloakRoleConverter;
+import ua.tqs.joyride.security.KeycloakJwtRoleConverter;
 
-class KeycloakRoleConverterTest {
+class KeycloakJwtRoleConverterTest {
 
-    private final KeycloakRoleConverter converter = new KeycloakRoleConverter();
+    private final KeycloakJwtRoleConverter converter = new KeycloakJwtRoleConverter();
 
     @Test
     void realmRolesBecomePrefixedAuthorities() {

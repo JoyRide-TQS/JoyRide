@@ -1,5 +1,5 @@
 -- DEVELOPMENT DATA ONLY: loaded by the "dev" profile (application-dev.properties), never in CI or production.
--- Synthetic companies, hubs, vehicles, trips and bookings for trying the web UI (e.g. the trip search, SCRUM-58).
+-- Synthetic companies, hubs, vehicles, drivers, trips and bookings for trying the web UI (e.g. the trip search, SCRUM-58).
 --
 -- Re-applied on every start: Flyway re-runs a repeatable migration whenever its checksum changes, and the
 -- placeholder below changes on every run (applied at ${flyway:timestamp}). Rows have fixed ids, so re-running
@@ -53,15 +53,29 @@ ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, energy_type = EXCLUDED.ener
     licence_category = EXCLUDED.licence_category, seat_capacity = EXCLUDED.seat_capacity, description = EXCLUDED.description, hub_id = EXCLUDED.hub_id, type_id = EXCLUDED.type_id;
 
 -- ---------------------------------------------------------------------------
+-- Drivers (SCRUM-53), each with the licence of the vehicles they drive. Tourists only see trips with a vehicle and
+-- a driver (SCRUM-54 AC9), so every trip below gets the driver of its vehicle.
+-- ---------------------------------------------------------------------------
+INSERT INTO driver (id, fname, lname, licence_number, licence_category, licence_expiry, company_id) VALUES
+    ('d0000000-0000-4000-8000-00000000e001', 'Rita',  'Example', 'RT-000001', 'BOAT', DATE '2031-06-30', 'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-00000000e002', 'Bruno', 'Sample',  'RT-000002', 'B',    DATE '2030-03-31', 'd0000000-0000-4000-8000-00000000c001'),
+    ('d0000000-0000-4000-8000-00000000e003', 'Carla', 'Example', 'CN-000001', 'B',    DATE '2029-09-30', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-00000000e004', 'Nuno',  'Sample',  'CN-000002', 'D',    DATE '2032-01-31', 'd0000000-0000-4000-8000-00000000c002'),
+    ('d0000000-0000-4000-8000-00000000e005', 'Duarte', 'Example', 'DK-000001', 'B',   DATE '2030-12-31', 'd0000000-0000-4000-8000-00000000c003')
+ON CONFLICT (id) DO UPDATE SET fname = EXCLUDED.fname, lname = EXCLUDED.lname,
+    licence_number = EXCLUDED.licence_number, licence_category = EXCLUDED.licence_category,
+    licence_expiry = EXCLUDED.licence_expiry, company_id = EXCLUDED.company_id;
+
+-- ---------------------------------------------------------------------------
 -- Trips, over the next two weeks. Besides the normal ones: one cancelled and one leaving in 20 minutes (both not
 -- offered, BR12), and some full or almost full (see the bookings below). In 4 days, 4 trips from 3 companies follow
 -- each other with at least 15 minutes between them, to try building an itinerary (SCRUM-60, BR13): the market
 -- train 09:00, the tuk-tuk 11:00, the kart 14:00 (2 seats: a bigger group is refused) and the moliceiro 17:00.
 -- ---------------------------------------------------------------------------
 INSERT INTO trip (id, title, scheduled_start, scheduled_end, capacity, price, status_id, actual_start, actual_end,
-    hub_id, vehicle_id, company_id)
+    hub_id, vehicle_id, driver_id, company_id)
 SELECT v.id::uuid, v.title, v.start_at, v.start_at + v.minutes * INTERVAL '1 minute', v.capacity, v.price, s.id,
-    NULL, NULL, v.hub::uuid, v.vehicle::uuid, v.company::uuid
+    NULL, NULL, v.hub::uuid, v.vehicle::uuid, d.driver::uuid, v.company::uuid
 FROM (VALUES
     -- Ria Tours
     ('d0000000-0000-4000-8000-000000001001', 'Ria by boat: the canals of Aveiro',           date_trunc('hour', now()) + INTERVAL '3 hours', 45,  20, 15.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a001', 'd0000000-0000-4000-8000-00000000b001', 'd0000000-0000-4000-8000-00000000c001'),
@@ -88,9 +102,19 @@ FROM (VALUES
     ('d0000000-0000-4000-8000-000000003004', 'Last-minute kart lap',                        now() + INTERVAL '20 minutes',                   20,  2,  12.00, 'SCHEDULED', 'd0000000-0000-4000-8000-00000000a005', 'd0000000-0000-4000-8000-00000000b006', 'd0000000-0000-4000-8000-00000000c003')
 ) AS v(id, title, start_at, minutes, capacity, price, status, hub, vehicle, company)
 JOIN trip_status s ON s.status = v.status
+-- The driver of each vehicle (see the drivers above)
+JOIN (VALUES
+    ('d0000000-0000-4000-8000-00000000b001', 'd0000000-0000-4000-8000-00000000e001'),
+    ('d0000000-0000-4000-8000-00000000b002', 'd0000000-0000-4000-8000-00000000e001'),
+    ('d0000000-0000-4000-8000-00000000b003', 'd0000000-0000-4000-8000-00000000e002'),
+    ('d0000000-0000-4000-8000-00000000b004', 'd0000000-0000-4000-8000-00000000e003'),
+    ('d0000000-0000-4000-8000-00000000b005', 'd0000000-0000-4000-8000-00000000e004'),
+    ('d0000000-0000-4000-8000-00000000b006', 'd0000000-0000-4000-8000-00000000e005'),
+    ('d0000000-0000-4000-8000-00000000b007', 'd0000000-0000-4000-8000-00000000e005')
+) AS d(vehicle, driver) ON d.vehicle = v.vehicle
 ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, scheduled_start = EXCLUDED.scheduled_start,
     scheduled_end = EXCLUDED.scheduled_end, capacity = EXCLUDED.capacity, price = EXCLUDED.price,
-    status_id = EXCLUDED.status_id, actual_start = NULL, actual_end = NULL;
+    status_id = EXCLUDED.status_id, actual_start = NULL, actual_end = NULL, driver_id = EXCLUDED.driver_id;
 
 -- ---------------------------------------------------------------------------
 -- Bookings (no tourist: seats taken by "other people"): one trip full, others almost full.

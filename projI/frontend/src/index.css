@@ -152,3 +152,33 @@
     transform: translateX(100%);
   }
 }
+
+/* The error pages' illustration: the pin, barrier or sign floats gently (only with motion-safe) */
+@keyframes error-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/* A numbered stop of a trip's route on the map (RouteMap): a navy disc with the stop's number */
+.route-stop-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid white;
+  border-radius: 9999px;
+  background: var(--color-brand-navy);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+  color: white;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.route-stop-marker.route-stop-marker--ends {
+  background: var(--color-brand-orange);
+}

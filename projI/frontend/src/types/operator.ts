@@ -74,3 +74,67 @@ export interface VehicleOption {
   value: string
   label: string
 }
+
+/**
+ * A driver of the operator's company, as returned by GET /api/v1/drivers (backend: DriverResponse). Drivers have no
+ * account on the platform.
+ */
+export interface Driver {
+  id: string
+  firstName: string
+  lastName: string
+  /** Stored trimmed, in capitals; registered once per company (BR34) */
+  licenceNumber: string
+  licenceCategory: LicenceCategory
+  /** A date, YYYY-MM-DD */
+  licenceExpiry: string
+  /** The licence expired before today (Lisbon time), e.g. since the driver was registered */
+  licenceExpired: boolean
+}
+
+/** A driver to register (backend: DriverRequest). The company is the operator's own. */
+export type DriverInput = Omit<Driver, 'id' | 'licenceExpired'>
+
+/** The states of a trip (backend: TripState). */
+export type TripState = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+
+/** A stop of a trip's route: a named point on the map (backend: RouteStopDto). */
+export interface RouteStop {
+  name: string
+  latitude: number
+  longitude: number
+}
+
+/** A trip of the operator's company, as returned by GET /api/v1/company/trips (backend: CompanyTripResponse). */
+export interface CompanyTrip {
+  id: string
+  title: string
+  hubId: string
+  hubName: string
+  /** The stops in order: the first is the departure point, the last the arrival point */
+  route: RouteStop[]
+  /** Instants, ISO 8601 */
+  scheduledStart: string
+  scheduledEnd: string
+  durationMinutes: number
+  capacity: number
+  pricePerSeat: number
+  state: TripState
+  vehicleId: string | null
+  driverId: string | null
+  /** Tourists only find and book a trip once it has a vehicle and a driver (SCRUM-54 AC9) */
+  visibleToTourists: boolean
+}
+
+/** A trip to create (backend: TripRequest). The company is the operator's own; the trip starts SCHEDULED. */
+export interface TripInput {
+  title: string
+  hubId: string
+  /** At least a departure point and an arrival point */
+  route: RouteStop[]
+  /** Instants, ISO 8601; the end after the start, the start not in the past */
+  scheduledStart: string
+  scheduledEnd: string
+  capacity: number
+  pricePerSeat: number
+}

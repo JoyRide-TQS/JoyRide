@@ -1,10 +1,11 @@
-import { useState, type ChangeEvent, type FormEvent, type SelectHTMLAttributes } from 'react'
-import { useMutation, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useVehicleOptions } from '../../../hooks/useVehicleOptions'
 import { ApiError } from '../../../services/ApiError'
 import { registerVehicle, updateVehicle, vehicleKeys } from '../../../services/vehicles'
-import type { Hub, Vehicle, VehicleInput, VehicleOption } from '../../../types/operator'
+import type { Hub, Vehicle, VehicleInput } from '../../../types/operator'
 import { LOCKED_STATES, STATE_LABELS } from '../../../utils/vehicleStates'
+import { OptionSelect } from '../OptionSelect'
 import { errorMessage, primaryButton, secondaryButton } from '../ui'
 
 type Field = keyof VehicleInput
@@ -253,36 +254,6 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
         </button>
       </div>
     </form>
-  )
-}
-
-interface OptionSelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'value'> {
-  value: string
-  options: UseQueryResult<VehicleOption[]>
-  placeholder: string
-}
-
-/**
- * A required select of a list the backend gives (types, energy types, licence categories). While the list loads, or
- * if it can't be loaded, the select says so and can't be used; the vehicle's own value always stays shown.
- */
-function OptionSelect({ options, placeholder, disabled, ...props }: OptionSelectProps) {
-  const choices = options.data ?? []
-  const status = options.isPending ? 'Loading…' : options.isError ? 'Could not load the choices' : placeholder
-  return (
-    <select {...props} required disabled={disabled || !options.data}>
-      <option value="" disabled>
-        {status}
-      </option>
-      {choices.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-      {props.value && !choices.some((option) => option.value === props.value) && (
-        <option value={props.value}>{props.value}</option>
-      )}
-    </select>
   )
 }
 

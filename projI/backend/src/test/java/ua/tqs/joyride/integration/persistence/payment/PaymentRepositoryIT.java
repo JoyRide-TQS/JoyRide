@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -43,6 +44,22 @@ class PaymentRepositoryIT {
 
     @Autowired
     private TestEntityManager em;
+
+    /** SCRUM-55 AC7, AC8: a cancelled trip refunds only the bookings paid online. */
+    @Test
+    void tellsWhetherABookingWasPaidWithSomeMethods() {
+        Set<PaymentMethodType> online = Set.of(PaymentMethodType.CARD, PaymentMethodType.MB_WAY);
+        Booking byCard = paidBooking(PaymentMethodType.CARD);
+        Booking inCash = paidBooking(PaymentMethodType.CASH);
+        Booking unpaid = paidBooking(null);
+        em.flush();
+        em.clear();
+
+        assertThat(allocations.isPaidWith(byCard.getId(), online)).isTrue();
+        assertThat(allocations.isPaidWith(inCash.getId(), online)).isFalse();
+        assertThat(allocations.isPaidWith(unpaid.getId(), online)).isFalse();
+        assertThat(allocations.isPaidWith(inCash.getId(), Set.of(PaymentMethodType.CASH))).isTrue();
+    }
 
     @Test
     void savesAPaymentAndItsAllocationToACompany() {
@@ -177,5 +194,31 @@ class PaymentRepositoryIT {
         payment.setCreatedAt(TestData.NOW);
         payment.getBookings().addAll(List.of(paid));
         return payment;
+    }
+
+    /** A booking, paid with this method; not paid at all without one. */
+    private Booking paidBooking(PaymentMethodType method) {
+        Tourist tourist = new Tourist();
+        tourist.setUser(em.persist(TestData.user()));
+        em.persist(tourist);
+        Company company = em.persist(TestData.company());
+        Booking booking = new Booking();
+        booking.setTourist(tourist);
+        booking.setPrice(new BigDecimal("30.00"));
+        em.persist(booking);
+        if (method != null) {
+            Payment payment = new Payment();
+            payment.setMethod(paymentMethods.findByMethod(method).orElseThrow());
+            payment.setAmount(new BigDecimal("30.00"));
+            payment.setTourist(tourist);
+            em.persist(payment);
+            PaymentAlloc allocation = new PaymentAlloc();
+            allocation.setAmount(new BigDecimal("30.00"));
+            allocation.setPayment(payment);
+            allocation.setBooking(booking);
+            allocation.setCompany(company);
+            em.persist(allocation);
+        }
+        return booking;
     }
 }

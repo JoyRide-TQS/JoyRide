@@ -4,11 +4,11 @@ import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Duration;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -30,8 +30,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.utility.MountableFile;
+
+import com.jayway.jsonpath.JsonPath;
 
 import io.restassured.http.ContentType;
 
@@ -47,6 +47,7 @@ import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.OperatorRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
+import ua.tqs.joyride.support.KeycloakTestServer;
 
 /**
  * The real Keycloak, started with the realm the platform uses ({@code projI/keycloak/joyride-realm.json}):
@@ -57,10 +58,10 @@ import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
 @Import(TestcontainersConfiguration.class)
 class KeycloakIT {
 
-    private static final String REALM = "joyride";
-    private static final String ADMIN_USER = "admin";
+    private static final String REALM = KeycloakTestServer.REALM;
+    private static final String ADMIN_USER = KeycloakTestServer.ADMIN_USER;
     /** Generated for each run; the container is thrown away afterwards. */
-    private static final String ADMIN_PASSWORD = UUID.randomUUID().toString();
+    private static final String ADMIN_PASSWORD = KeycloakTestServer.ADMIN_PASSWORD;
     /**
      * Test-only client created in the container, so the test can log in without a browser.
      * Like joyride-frontend, its tokens are issued for the API (audience joyride-backend).
@@ -69,18 +70,8 @@ class KeycloakIT {
     /** Test-only client whose tokens are not issued for the API (no joyride-backend audience). */
     private static final String OTHER_CLIENT = "joyride-it-other";
 
-    static final GenericContainer<?> KEYCLOAK = new GenericContainer<>("quay.io/keycloak/keycloak:26.4.0")
-        .withCommand("start-dev", "--import-realm")
-        .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", ADMIN_USER)
-        .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", ADMIN_PASSWORD)
-        .withCopyFileToContainer(MountableFile.forHostPath("../keycloak/joyride-realm.json"),
-            "/opt/keycloak/data/import/joyride-realm.json")
-        .withExposedPorts(8080)
-        .waitingFor(Wait.forHttp("/realms/" + REALM).forPort(8080).withStartupTimeout(Duration.ofMinutes(3)));
-
-    static {
-        KEYCLOAK.start();
-    }
+    /** Shared with the other tests that need Keycloak; configured as in Docker Compose (create-users.sh). */
+    static final GenericContainer<?> KEYCLOAK = KeycloakTestServer.container();
 
     @Autowired
     private MockMvc mvc;
@@ -106,12 +97,17 @@ class KeycloakIT {
     /** Company created by a test, removed afterwards with its vehicles and the link of its operator. */
     private Company company;
     private UUID operatorUserId;
+    /** Token of the admin of the SCRUM-48 tests, created the first time a test needs one. */
+    private String adminAccessToken;
 
     @DynamicPropertySource
     static void keycloakProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri", () -> realmUrl());
         registry.add("spring.security.oauth2.resourceserver.jwt.jwk-set-uri",
             () -> realmUrl() + "/protocol/openid-connect/certs");
+        // Admin features (SCRUM-48): the backend's service account, configured by create-users.sh
+        registry.add("joyride.keycloak.admin.base-url", KeycloakTestServer::baseUrl);
+        registry.add("joyride.keycloak.admin.client-secret", () -> KeycloakTestServer.BACKEND_CLIENT_SECRET);
     }
 
     @BeforeAll
@@ -277,6 +273,138 @@ class KeycloakIT {
             .andExpect(status().isForbidden());
 
         assertThat(stateOf(vehicleId)).isEqualTo(VehicleState.AVAILABLE);
+    }
+
+    /**
+     * SCRUM-48 with the real Keycloak: the admin registers a company with its first operator; the operator must
+     * change the temporary password, then logs in and manages their company's hubs.
+     */
+    @Test
+    void operatorRegisteredByTheAdminChangesTheTemporaryPasswordAndManagesTheirCompany() throws Exception {
+        String operatorEmail = "it.registered." + UUID.randomUUID() + "@example.test";
+        String temporaryPassword = UUID.randomUUID().toString();
+
+        String companyId = registerCompany(operatorEmail, temporaryPassword);
+
+        // Keycloak accepts the temporary password but asks for a new one first (required action UPDATE_PASSWORD)
+        assertThat(loginError(operatorEmail, temporaryPassword)).isEqualTo("Account is not fully set up");
+        String password = changePassword(operatorEmail);
+        String token = login(operatorEmail, password);
+        mvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.roles", contains("OPERATOR")));
+        mvc.perform(get("/api/v1/hubs").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+            .andExpect(status().isOk());
+        assertThat(operators.findById(operatorUserId).orElseThrow().getCompany().getId().toString())
+            .isEqualTo(companyId);
+    }
+
+    /** SCRUM-48: the operators of a deactivated company cannot log in; they can again once it is reactivated. */
+    @Test
+    void operatorsOfADeactivatedCompanyCannotLogIn() throws Exception {
+        String operatorEmail = "it.deactivated." + UUID.randomUUID() + "@example.test";
+        String companyId = registerCompany(operatorEmail, UUID.randomUUID().toString());
+        String password = changePassword(operatorEmail);
+
+        mvc.perform(asAdmin(put("/api/v1/companies/" + companyId + "/status"), "{\"active\": false}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.active").value(false));
+        assertThat(loginError(operatorEmail, password)).isEqualTo("Account disabled");
+
+        mvc.perform(asAdmin(put("/api/v1/companies/" + companyId + "/status"), "{\"active\": true}"))
+            .andExpect(status().isOk());
+        assertThat(login(operatorEmail, password)).isNotBlank();
+    }
+
+    /** SCRUM-48: the admin makes a tourist an admin, then deactivates the account, which can no longer log in. */
+    @Test
+    void adminChangesTheRoleOfAnAccountAndDeactivatesIt() throws Exception {
+        String email = "it.promoted." + UUID.randomUUID() + "@example.test";
+        String password = UUID.randomUUID().toString();
+        createUser(email, password, "1990-03-01");
+        String accountId = userId(email);
+
+        mvc.perform(asAdmin(put("/api/v1/accounts/" + accountId + "/roles"), "{\"roles\": [\"ADMIN\"]}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.roles", contains("ADMIN")));
+        mvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + login(email, password)))
+            .andExpect(jsonPath("$.roles", contains("ADMIN")));
+
+        mvc.perform(asAdmin(put("/api/v1/accounts/" + accountId + "/status"), "{\"enabled\": false}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.enabled").value(false));
+        assertThat(loginError(email, password)).isEqualTo("Account disabled");
+    }
+
+    /** SCRUM-48: an operator registered with an email that is already taken: nothing is created. */
+    @Test
+    void companyWithATakenOperatorEmailIsNotCreated() throws Exception {
+        String takenEmail = "it.taken." + UUID.randomUUID() + "@example.test";
+        createUser(takenEmail, UUID.randomUUID().toString(), "1990-03-01");
+        String name = "IT Company " + UUID.randomUUID();
+        long before = companies.count();
+
+        mvc.perform(asAdmin(post("/api/v1/companies"), companyJson(name, takenEmail, UUID.randomUUID().toString())))
+            .andExpect(status().isConflict());
+
+        assertThat(companies.count()).isEqualTo(before);
+    }
+
+    /** POST /api/v1/companies as the admin; remembers the company and its operator for the clean-up. */
+    private String registerCompany(String operatorEmail, String temporaryPassword) throws Exception {
+        String name = "IT Company " + UUID.randomUUID();
+        String body = mvc.perform(asAdmin(post("/api/v1/companies"), companyJson(name, operatorEmail, temporaryPassword)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.name").value(name))
+            .andReturn().getResponse().getContentAsString();
+        String companyId = JsonPath.read(body, "$.id");
+        company = companies.findById(UUID.fromString(companyId)).orElseThrow();
+        operatorUserId = users.findByExternalId(userId(operatorEmail)).orElseThrow().getId();
+        return companyId;
+    }
+
+    private static String companyJson(String name, String operatorEmail, String temporaryPassword) {
+        return """
+            {"name": "%s", "email": "company@example.test", "nif": "%s",
+            "operator": {"email": "%s", "firstName": "Test", "lastName": "Operator", "temporaryPassword": "%s"}}
+            """.formatted(name, TestData.randomNif(), operatorEmail, temporaryPassword);
+    }
+
+    /** The operator chooses a new password on Keycloak's page; here, through the admin API. */
+    private static String changePassword(String email) {
+        String password = UUID.randomUUID().toString();
+        given().auth().oauth2(adminToken()).contentType(ContentType.JSON)
+            .body(Map.of("type", "password", "value", password, "temporary", false))
+            .put(adminUrl() + "/users/" + userId(email) + "/reset-password")
+            .then().statusCode(204);
+        return password;
+    }
+
+    /** A request with the token of a new JoyRide admin (role ADMIN only, as create-users.sh makes them). */
+    private MockHttpServletRequestBuilder asAdmin(MockHttpServletRequestBuilder request, String json) {
+        if (adminAccessToken == null) {
+            String email = "it.admin." + UUID.randomUUID() + "@example.test";
+            String password = UUID.randomUUID().toString();
+            createUser(email, password, null);
+            setRealmRoles(userId(email), "ADMIN", "default-roles-joyride");
+            adminAccessToken = login(email, password);
+        }
+        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + adminAccessToken)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(json);
+    }
+
+    /** Keycloak's reason for refusing a login (error_description), e.g. "Account disabled". */
+    private static String loginError(String email, String password) {
+        return given().contentType(ContentType.URLENC)
+            .formParam("grant_type", "password")
+            .formParam("client_id", TEST_CLIENT)
+            .formParam("scope", "openid")
+            .formParam("username", email)
+            .formParam("password", password)
+            .post(realmUrl() + "/protocol/openid-connect/token")
+            .then().statusCode(400)
+            .extract().path("error_description");
     }
 
     /** The web UI calls GET /users/me right after login, which creates the JoyRide account and its profiles. */

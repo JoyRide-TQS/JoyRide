@@ -158,6 +158,15 @@ class ItineraryControllerIT {
             .andExpect(jsonPath("$.errors.tripId").exists());
     }
 
+    /** SCRUM-54 AC9: a trip without a driver is not offered to tourists, not even by its id. */
+    @Test
+    void tripWithoutADriverIsNotFound() throws Exception {
+        start(me, 2);
+        fixtures.removeDriver(tuktuk);
+
+        addTrip(me, tuktuk).andExpect(status().isNotFound());
+    }
+
     /** A broken rule (here BR13) is a 422 whose detail gives the reason. */
     @Test
     void brokenRuleIsUnprocessableWithItsReason() throws Exception {

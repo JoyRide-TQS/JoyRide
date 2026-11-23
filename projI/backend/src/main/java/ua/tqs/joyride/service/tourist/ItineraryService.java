@@ -17,6 +17,7 @@ import ua.tqs.joyride.entity.Itinerary;
 import ua.tqs.joyride.entity.ItineraryState;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
+import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
@@ -94,7 +95,7 @@ public class ItineraryService {
                 try {
                     bookingService.ensureSeatsAvailable(trip, touristId, seats, now);
                 } catch (BusinessRuleException e) {
-                    throw new BusinessRuleException(named(trip, e));
+                    throw new BusinessRuleException(named(trip, e.getMessage()));
                 }
             }
         }
@@ -151,10 +152,13 @@ public class ItineraryService {
                 .toList();
 
         for (Trip trip : locked) {
+            if (!TripSearchService.isOfferedToTourists(trip)) {
+                throw new BusinessRuleException(named(trip, TripAvailability.NOT_OFFERED.reason()));
+            }
             try {
                 bookingService.ensureCanBook(trip, touristId, draft.getSeats(), now);
             } catch (BusinessRuleException e) {
-                throw new BusinessRuleException(named(trip, e));
+                throw new BusinessRuleException(named(trip, e.getMessage()));
             }
         }
         for (Trip trip : locked) {
@@ -185,6 +189,9 @@ public class ItineraryService {
         if (trip.getStatus().getStatus() == TripState.CANCELLED) {
             return TripAvailability.CANCELLED;
         }
+        if (!TripSearchService.isOfferedToTourists(trip)) {
+            return TripAvailability.NOT_OFFERED;
+        }
         if (!BookingService.isBookable(trip, now)) {
             return TripAvailability.CLOSED;
         }
@@ -205,8 +212,10 @@ public class ItineraryService {
                 .orElseThrow(() -> new ResourceNotFoundException("You are not building an itinerary."));
     }
 
+    /** A trip to add to the draft: only one offered to tourists (SCRUM-54 AC9), as for booking it alone. */
     private Trip findTrip(UUID tripId) {
         return trips.findById(tripId)
+                .filter(TripSearchService::isOfferedToTourists)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip " + tripId + " not found."));
     }
 
@@ -217,8 +226,8 @@ public class ItineraryService {
                 .orElseThrow(() -> new ResourceNotFoundException("Trip " + tripId + " is not in your itinerary."));
     }
 
-    private static String named(Trip trip, BusinessRuleException e) {
-        return "\"%s\": %s".formatted(trip.getTitle(), e.getMessage());
+    private static String named(Trip trip, String reason) {
+        return "\"%s\": %s".formatted(trip.getTitle(), reason);
     }
 
     private ItineraryResponse toResponse(Itinerary itinerary) {
@@ -236,11 +245,12 @@ public class ItineraryService {
                 pricePerPerson.multiply(BigDecimal.valueOf(itinerary.getSeats())), bookable, tripResponses);
     }
 
+    /** The vehicle type is null once the trip has lost its vehicle (shown as {@link TripAvailability#NOT_OFFERED}). */
     private ItineraryTripResponse toResponse(Trip trip, Itinerary itinerary, Instant now) {
         int seatsLeft = bookingService.seatsLeft(trip, now);
         TripAvailability availability = availability(trip, itinerary, seatsLeft, now);
-        return new ItineraryTripResponse(trip.getId(), trip.getTitle(), trip.getCompany().getName(),
-                trip.getVehicle().getType().getType(), trip.getHub().getName(), trip.getScheduledStart(),
-                trip.getScheduledEnd(), trip.getPrice(), seatsLeft, availability, availability.reason());
+        VehicleCategory vehicleType = trip.getVehicle() == null ? null : trip.getVehicle().getType().getType();
+        return new ItineraryTripResponse(trip.getId(), trip.getTitle(), trip.getCompany().getName(), vehicleType,
+                trip.getHub().getName(), trip.getScheduledStart(), trip.getScheduledEnd(), trip.getPrice(), seatsLeft, availability, availability.reason());
     }
 }

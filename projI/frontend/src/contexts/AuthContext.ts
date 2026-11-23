@@ -27,7 +27,8 @@ export interface AuthState {
   login: (redirectPath?: string, options?: AuthPageOptions) => void
   /** Opens Keycloak's sign-up page. */
   register: (redirectPath?: string, options?: AuthPageOptions) => void
-  logout: () => void
+  /** Logs out of Keycloak; comes back to redirectPath (default: the home page), e.g. /login to switch account. */
+  logout: (redirectPath?: string) => void
 }
 
 export interface AuthPageOptions {

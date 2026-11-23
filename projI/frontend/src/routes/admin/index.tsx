@@ -1,6 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { AdminHomePage } from '../../pages/admin/AdminHomePage'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
+/** The admin's area opens on its first page, the companies. */
 export const Route = createFileRoute('/admin/')({
-  component: AdminHomePage,
+  beforeLoad: () => {
+    throw redirect({ to: '/admin/companies', replace: true })
+  },
 })

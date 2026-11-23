@@ -21,7 +21,8 @@ import ua.tqs.joyride.repository.tourist.BookingRepository;
 class TripSearchQueriesImpl implements TripSearchQueries {
 
     /**
-     * Trips that can still be booked (BR12: scheduled and not started), with their company, hub and vehicle type, and
+     * Trips that can still be booked (BR12: scheduled and not started) and are offered to tourists (SCRUM-54 AC9: with
+     * a vehicle, joined below, and a driver), with their company, hub and vehicle type, and
      * the seats their bookings hold (the same rule as for booking, {@link BookingRepository#HOLDS_SEATS}).
      */
     private static final String AVAILABLE_TRIPS = """
@@ -35,6 +36,7 @@ class TripSearchQueriesImpl implements TripSearchQueries {
             join fetch t.vehicle v
             join fetch v.type vt
             where t.status.status = ua.tqs.joyride.entity.TripState.SCHEDULED
+                and t.driver is not null
                 and t.actualStart is null
                 and t.scheduledStart >= :notBefore
             """;

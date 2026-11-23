@@ -21,12 +21,15 @@ import io.cucumber.spring.CucumberContextConfiguration;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.config.ClockConfig;
+import ua.tqs.joyride.support.InMemoryAccountDirectory;
 import ua.tqs.joyride.support.MutableClock;
+import ua.tqs.joyride.support.RecordingPaymentGatewayConfiguration;
 
 /**
  * Spring context shared by all scenarios: the real application on a random port (for REST Assured; MockMvc
  * works too) with PostgreSQL (Testcontainers).
- * Keycloak is not started: {@link IssuedTokens} plays its part, handing out access tokens with the same claims.
+ * Keycloak is not started: {@link IssuedTokens} plays its part, handing out access tokens with the same claims, and
+ * {@link InMemoryAccountDirectory} keeps the accounts the admin manages.
  */
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -35,7 +38,7 @@ import ua.tqs.joyride.support.MutableClock;
 })
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, CucumberSpringConfiguration.KeycloakStub.class,
-    CucumberSpringConfiguration.AdminArea.class})
+    CucumberSpringConfiguration.AdminArea.class, RecordingPaymentGatewayConfiguration.class})
 public class CucumberSpringConfiguration {
 
     /** "Now" in every scenario, unless the scenario says otherwise; tests never depend on the real date. */
@@ -77,6 +80,13 @@ public class CucumberSpringConfiguration {
         @Bean
         JwtDecoder jwtDecoder(IssuedTokens issuedTokens) {
             return issuedTokens::decode;
+        }
+
+        /** Keycloak's accounts, for the admin features (SCRUM-48). */
+        @Bean
+        @Primary
+        InMemoryAccountDirectory accountDirectory() {
+            return new InMemoryAccountDirectory();
         }
 
         /** The application's "now": fixed at {@link #NOW}; scenarios can move it ("Given it is ..."). */

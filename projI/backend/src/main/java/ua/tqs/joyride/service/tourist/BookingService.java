@@ -62,6 +62,9 @@ public class BookingService {
         UUID touristId = touristId();
         Instant now = clock.instant();
         Trip trip = lockTrip(request.tripId());
+        if (!TripSearchService.isOfferedToTourists(trip)) {
+            throw tripNotFound(request.tripId());
+        }
         ensureCanBook(trip, touristId, request.seats(), now);
         return toResponse(bookings.save(newBooking(trip, touristId, request.seats(), now)));
     }
@@ -127,8 +130,11 @@ public class BookingService {
      * Not found when it does not exist.
      */
     public Trip lockTrip(UUID tripId) {
-        return trips.findByIdForUpdate(tripId)
-                .orElseThrow(() -> new ResourceNotFoundException("Trip " + tripId + " not found."));
+        return trips.findByIdForUpdate(tripId).orElseThrow(() -> tripNotFound(tripId));
+    }
+
+    private static ResourceNotFoundException tripNotFound(UUID tripId) {
+        return new ResourceNotFoundException("Trip " + tripId + " not found.");
     }
 
     /**
