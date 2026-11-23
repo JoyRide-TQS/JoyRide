@@ -32,14 +32,24 @@ public final class TripTimeRules {
         }
     }
 
+    /** The end is after the start; a trip that reached its state some other way may have no start recorded. */
     public static void ensureEndAfterStart(Instant actualStart, Instant actualEnd) {
+        if (actualStart == null) {
+            throw new BusinessRuleException("The trip has no actual start recorded: give its actual start first.");
+        }
         if (!actualEnd.isAfter(actualStart)) {
             throw new BusinessRuleException("The actual end must be after the actual start.");
         }
     }
 
-    /** AC6: a trip that ended 24 hours ago or more keeps its times. */
+    /**
+     * AC6: a trip that ended 24 hours ago or more keeps its times. Without a recorded end the period can't be known, so
+     * the times are not corrected.
+     */
     public static void ensureCorrectionPeriodOpen(Instant actualEnd, Instant now) {
+        if (actualEnd == null) {
+            throw new BusinessRuleException("The trip has no actual end recorded, so its times can't be corrected.");
+        }
         if (!now.isBefore(actualEnd.plus(CORRECTION_PERIOD))) {
             throw new BusinessRuleException("The correction period has ended: a trip's times can only be corrected "
                     + "up to 24 hours after it ended.");

@@ -10,10 +10,16 @@ import static org.hamcrest.Matchers.nullValue;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -485,7 +491,84 @@ class TripProgressControllerIT {
         correct(missing, "2026-12-02T16:02:00Z", null).then().statusCode(404);
     }
 
+    // ----- Review: the trip, its vehicle and its driver are locked, so concurrent starts can't share them -----
+
+    @Test
+    void twoTripsWithTheSameVehicleCannotStartAtTheSameTime() throws Exception {
+        Trip other = trip("Canal walk", START, END, TripState.SCHEDULED, vehicle, driver("Rui", "Sample", "AV-000002"));
+
+        List<Integer> statuses = startAtTheSameTime(trip, other);
+
+        assertThat(statuses).containsExactlyInAnyOrder(200, 422);
+        assertThat(List.of(stateOf(reload(trip)), stateOf(reload(other))))
+            .containsExactlyInAnyOrder(TripState.IN_PROGRESS, TripState.SCHEDULED);
+        assertThat(stateOf(vehicle)).isEqualTo(VehicleState.IN_USE);
+    }
+
+    @Test
+    void twoTripsWithTheSameDriverCannotStartAtTheSameTime() throws Exception {
+        Trip other = trip("Canal walk", START, END, TripState.SCHEDULED, vehicle("BUS-02", VehicleState.RESERVED),
+                driver);
+
+        List<Integer> statuses = startAtTheSameTime(trip, other);
+
+        assertThat(statuses).containsExactlyInAnyOrder(200, 422);
+        assertThat(List.of(stateOf(reload(trip)), stateOf(reload(other))))
+            .containsExactlyInAnyOrder(TripState.IN_PROGRESS, TripState.SCHEDULED);
+    }
+
+    // ----- Review: a trip that reached its state some other way may lack a time; a reason, not a server error -----
+
+    @Test
+    void refusesToEndATripInProgressWithoutAnActualStart() {
+        startedAt(trip, STARTED);
+        Trip saved = reload(trip);
+        saved.setActualStart(null);
+        trips.save(saved);
+
+        changeState(trip, "COMPLETED", NOW.toString()).then().statusCode(422).contentType(PROBLEM_JSON)
+            .body("detail", equalTo("The trip has no actual start recorded: give its actual start first."));
+
+        assertThat(stateOf(reload(trip))).isEqualTo(TripState.IN_PROGRESS);
+        assertThat(stateOf(vehicle)).isEqualTo(VehicleState.IN_USE);
+    }
+
+    @Test
+    void refusesToCorrectACompletedTripWithoutAnActualEnd() {
+        Trip done = completed("Canal walk", "2026-12-02T15:00:00Z", "2026-12-02T15:50:00Z");
+        done.setActualEnd(null);
+        trips.save(done);
+
+        correct(done, "2026-12-02T15:05:00Z", null).then().statusCode(422).contentType(PROBLEM_JSON)
+            .body("detail", equalTo("The trip has no actual end recorded, so its times can't be corrected."));
+
+        assertThat(reload(done).getActualStart()).isEqualTo(Instant.parse("2026-12-02T15:00:00Z"));
+    }
+
     // ----- Requests -----
+
+    /** Both trips are started at once, from two threads; the HTTP status of each request. */
+    private static List<Integer> startAtTheSameTime(Trip first, Trip second) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch go = new CountDownLatch(1);
+            List<Future<Integer>> results = new ArrayList<>();
+            for (Trip target : List.of(first, second)) {
+                results.add(pool.submit(() -> {
+                    go.await();
+                    return changeState(target, "IN_PROGRESS", STARTED.toString()).statusCode();
+                }));
+            }
+            go.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> result : results) {
+                statuses.add(result.get(30, TimeUnit.SECONDS));
+            }
+            return statuses;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 
     private static Response changeState(Trip target, String state, String at) {
         return given().contentType(ContentType.JSON).body(Map.of("state", state, "at", at))

@@ -133,4 +133,30 @@ class TripTimeRulesTest {
                     .hasMessageContaining("The correction period has ended");
         }
     }
+
+    /**
+     * A trip that reached IN_PROGRESS or COMPLETED some other way (BDD steps, a data fix, the future simulator) may
+     * have no actual start or end recorded: the operator gets a reason, not a server error.
+     */
+    @Nested
+    class MissingTimes {
+
+        @Test
+        void anEndWithoutARecordedStartIsRefused() {
+            Instant end = Instant.parse("2026-12-02T17:35:00Z");
+
+            assertThatThrownBy(() -> TripTimeRules.ensureEndAfterStart(null, end))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessage("The trip has no actual start recorded: give its actual start first.");
+        }
+
+        @Test
+        void aCorrectionWithoutARecordedEndIsRefused() {
+            Instant now = Instant.parse("2026-12-03T09:00:00Z");
+
+            assertThatThrownBy(() -> TripTimeRules.ensureCorrectionPeriodOpen(null, now))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessage("The trip has no actual end recorded, so its times can't be corrected.");
+        }
+    }
 }

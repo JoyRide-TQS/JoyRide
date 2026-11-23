@@ -9,6 +9,7 @@ import static ua.tqs.joyride.entity.operator.VehicleState.UNDER_MAINTENANCE;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -16,15 +17,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.dto.operator.VehicleResponse;
-import ua.tqs.joyride.entity.Trip;
-import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
-import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
@@ -68,15 +66,15 @@ public class VehicleService {
     private final VehicleStatusRepository statuses;
     private final MaintenanceTicketRepository tickets;
     private final CurrentUserProvider currentUser;
-    private final TripRepository trips;
+    private final OutOfServiceTrips outOfServiceTrips;
 
     public VehicleService(VehicleRepository vehicles, VehicleStatusRepository statuses,
-            MaintenanceTicketRepository tickets, CurrentUserProvider currentUser, TripRepository trips) {
+            MaintenanceTicketRepository tickets, CurrentUserProvider currentUser, OutOfServiceTrips outOfServiceTrips) {
         this.vehicles = vehicles;
         this.statuses = statuses;
         this.tickets = tickets;
         this.currentUser = currentUser;
-        this.trips = trips;
+        this.outOfServiceTrips = outOfServiceTrips;
     }
 
     @Transactional(readOnly = true)
@@ -91,24 +89,24 @@ public class VehicleService {
         return VehicleResponse.from(findOwnVehicle(id, operatorCompanyId()));
     }
 
+    /**
+     * The vehicle stays locked until the end of the transaction, so a trip assignment can't give it a trip it would not
+     * leave. Taking it out of service first locks its scheduled trips, in the order of a trip assignment (trip, then
+     * vehicle; TripAssignmentService), so the two never deadlock.
+     */
     public VehicleResponse changeState(UUID id, VehicleState target) {
-        Vehicle vehicle = findOwnVehicle(id, operatorCompanyId());
+        UUID companyId = operatorCompanyId();
+        boolean outOfService = OUT_OF_SERVICE.contains(target);
+        if (outOfService) {
+            outOfServiceTrips.lock(id);
+        }
+        Vehicle vehicle = ownVehicle(vehicles.findByIdForUpdate(id), id, companyId);
         ensureOperatorMayChange(vehicle, vehicle.getStatus().getStatus(), target);
         vehicle.setStatus(statuses.findByStatus(target).orElseThrow());
-        if (OUT_OF_SERVICE.contains(target)) {
-            takeOffItsScheduledTrips(vehicle);
+        if (outOfService) {
+            outOfServiceTrips.takeOff(vehicle);
         }
         return VehicleResponse.from(vehicle);
-    }
-
-    /**
-     * SCRUM-56: a vehicle out of service no longer runs its scheduled trips. They keep their driver and wait for another
-     * vehicle; meanwhile tourists don't see them (SCRUM-54 AC9).
-     */
-    private void takeOffItsScheduledTrips(Vehicle vehicle) {
-        for (Trip trip : trips.findByVehicleIdAndStatusStatus(vehicle.getId(), TripState.SCHEDULED)) {
-            trip.setVehicle(null);
-        }
     }
 
     /** The rules, in the order the product owner set: retired, in use, system states, then the lifecycle. */
@@ -160,8 +158,11 @@ public class VehicleService {
 
     /** BR3: the vehicle must exist and belong to the operator's company. */
     private Vehicle findOwnVehicle(UUID id, UUID companyId) {
-        Vehicle vehicle = vehicles.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Vehicle " + id + " not found."));
+        return ownVehicle(vehicles.findById(id), id, companyId);
+    }
+
+    private static Vehicle ownVehicle(Optional<Vehicle> found, UUID id, UUID companyId) {
+        Vehicle vehicle = found.orElseThrow(() -> new ResourceNotFoundException("Vehicle " + id + " not found."));
         if (!vehicle.getCompany().getId().equals(companyId)) {
             throw new ForbiddenException("The vehicle belongs to another company.");
         }

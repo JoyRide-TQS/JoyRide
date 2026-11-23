@@ -12,8 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.dto.operator.MaintenanceTicketRequest;
 import ua.tqs.joyride.dto.operator.MaintenanceTicketResponse;
-import ua.tqs.joyride.entity.Trip;
-import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.operator.MaintenanceTicket;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.Vehicle;
@@ -21,7 +19,6 @@ import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
-import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketStatusRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
@@ -51,26 +48,31 @@ public class MaintenanceTicketService {
     private final MaintenanceTicketStatusRepository ticketStatuses;
     private final VehicleRepository vehicles;
     private final VehicleStatusRepository vehicleStatuses;
-    private final TripRepository trips;
+    private final OutOfServiceTrips outOfServiceTrips;
     private final CurrentUserProvider currentUser;
     private final Clock clock;
 
     @SuppressWarnings("java:S107") // the repositories of the tables a ticket touches, the current user and the clock
     public MaintenanceTicketService(MaintenanceTicketRepository tickets,
             MaintenanceTicketStatusRepository ticketStatuses, VehicleRepository vehicles,
-            VehicleStatusRepository vehicleStatuses, TripRepository trips, CurrentUserProvider currentUser,
-            Clock clock) {
+            VehicleStatusRepository vehicleStatuses, OutOfServiceTrips outOfServiceTrips,
+            CurrentUserProvider currentUser, Clock clock) {
         this.tickets = tickets;
         this.ticketStatuses = ticketStatuses;
         this.vehicles = vehicles;
         this.vehicleStatuses = vehicleStatuses;
-        this.trips = trips;
+        this.outOfServiceTrips = outOfServiceTrips;
         this.currentUser = currentUser;
         this.clock = clock;
     }
 
+    /**
+     * The vehicle's scheduled trips are locked, then the vehicle, in the order of a trip assignment, so the two never
+     * deadlock; the trips that lose the vehicle tell their tourists (OutOfServiceTrips, SCRUM-56).
+     */
     public MaintenanceTicketResponse open(MaintenanceTicketRequest request) {
         UUID companyId = operatorCompanyId();
+        outOfServiceTrips.lock(request.vehicleId());
         Vehicle vehicle = findOwnVehicleForUpdate(request.vehicleId(), companyId);
         VehicleState state = vehicle.getStatus().getStatus();
         if (!TICKET_STATES.contains(state)) {
@@ -79,7 +81,7 @@ public class MaintenanceTicketService {
         }
         if (state != VehicleState.UNDER_MAINTENANCE) {
             vehicle.setStatus(vehicleStatuses.findByStatus(VehicleState.UNDER_MAINTENANCE).orElseThrow());
-            takeOffItsScheduledTrips(vehicle);
+            outOfServiceTrips.takeOff(vehicle);
         }
 
         Instant now = clock.instant();
@@ -104,13 +106,6 @@ public class MaintenanceTicketService {
         return tickets.findByCompanyIdAndStatusStatusInOrderBySlaDeadlineAsc(companyId, wanted).stream()
                 .map(ticket -> MaintenanceTicketResponse.from(ticket, now))
                 .toList();
-    }
-
-    /** A vehicle in maintenance no longer runs its scheduled trips; they keep their driver (SCRUM-56). */
-    private void takeOffItsScheduledTrips(Vehicle vehicle) {
-        for (Trip trip : trips.findByVehicleIdAndStatusStatus(vehicle.getId(), TripState.SCHEDULED)) {
-            trip.setVehicle(null);
-        }
     }
 
     private UUID operatorCompanyId() {

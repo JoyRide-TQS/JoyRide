@@ -1,5 +1,5 @@
 /** What a notification is about (backend: NotificationType). */
-export type NotificationType = 'TRIP_RESCHEDULED' | 'TRIP_CANCELLED'
+export type NotificationType = 'TRIP_RESCHEDULED' | 'TRIP_CANCELLED' | 'TRIP_TIMES_CORRECTED' | 'TRIP_VEHICLE_WITHDRAWN'
 
 /** A notification of the logged-in user, as returned by GET /api/v1/notifications (backend: NotificationResponse). */
 export interface AppNotification {

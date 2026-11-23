@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,6 +30,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -35,6 +38,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.operator.MaintenanceTicketRequest;
 import ua.tqs.joyride.dto.operator.MaintenanceTicketResponse;
+import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.operator.Company;
@@ -46,6 +50,8 @@ import ua.tqs.joyride.entity.operator.MaintenanceTicketStatus;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.entity.operator.VehicleStatus;
+import ua.tqs.joyride.entity.tourist.Booking;
+import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
@@ -54,10 +60,13 @@ import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketStatusRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
+import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
+import ua.tqs.joyride.service.NotificationService;
 import ua.tqs.joyride.service.operator.MaintenanceTicketService;
+import ua.tqs.joyride.service.operator.OutOfServiceTrips;
 
 /**
  * Opening a maintenance ticket with an SLA deadline (SCRUM-66): the ticket is OPEN, linked to the vehicle and the
@@ -89,6 +98,12 @@ class MaintenanceTicketServiceTest {
     private TripRepository trips;
 
     @Mock
+    private BookingRepository bookings;
+
+    @Mock
+    private NotificationService notifications;
+
+    @Mock
     private CurrentUserProvider currentUser;
 
     private MaintenanceTicketService service;
@@ -101,7 +116,8 @@ class MaintenanceTicketServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new MaintenanceTicketService(tickets, ticketStatuses, vehicles, vehicleStatuses, trips, currentUser,
+        service = new MaintenanceTicketService(tickets, ticketStatuses, vehicles, vehicleStatuses,
+                new OutOfServiceTrips(trips, bookings, notifications), currentUser,
                 Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
         myCompany = company();
         otherCompany = company();
@@ -178,6 +194,20 @@ class MaintenanceTicketServiceTest {
             verify(vehicles).findByIdForUpdate(vehicle.getId());
         }
 
+        /** The order of a trip assignment (trip, then vehicle), so the two never deadlock (SCRUM-56). */
+        @Test
+        void locksTheVehiclesTripsBeforeTheVehicle() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
+
+            service.open(request(vehicle, MaintenancePriority.LOW));
+
+            InOrder order = inOrder(trips, vehicles);
+            order.verify(trips).findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED);
+            order.verify(vehicles).findByIdForUpdate(vehicle.getId());
+            order.verify(trips).findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED);
+        }
+
         @Test
         void acceptsATicketWithoutADescription() { // AC8: only the title and the priority are required
             loggedInAsOperatorOf(myCompany);
@@ -233,7 +263,7 @@ class MaintenanceTicketServiceTest {
             Driver driver = new Driver();
             Trip first = tripWith(vehicle, driver);
             Trip second = tripWith(vehicle, null);
-            when(trips.findByVehicleIdAndStatusStatus(vehicle.getId(), TripState.SCHEDULED))
+            when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
                     .thenReturn(List.of(first, second));
 
             service.open(request(vehicle, MaintenancePriority.HIGH));
@@ -248,10 +278,35 @@ class MaintenanceTicketServiceTest {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, VehicleState.INACTIVE);
 
+            Trip trip = tripWith(vehicle, null);
+            lenient().when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
+                    .thenReturn(List.of(trip));
+
             assertThatThrownBy(() -> service.open(request(vehicle, MaintenancePriority.HIGH)))
                     .isInstanceOf(BusinessRuleException.class);
 
-            verify(trips, never()).findByVehicleIdAndStatusStatus(any(), any());
+            assertThat(trip.getVehicle()).isSameAs(vehicle);
+            verify(notifications, never()).notifyTourist(any(), any(), any());
+        }
+
+        /** SCRUM-56, agreed with the PO: the tourists who booked the trips are told; their bookings stay. */
+        @Test
+        void tellsTheTouristsWhoBookedTheTrips() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
+            Trip trip = tripWith(vehicle, null);
+            trip.setTitle("Ria at sunset");
+            trip.setScheduledStart(Instant.parse("2026-12-02T16:00:00Z"));
+            Booking booked = new Booking();
+            when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
+                    .thenReturn(List.of(trip));
+            when(bookings.findByTripIdAndStatusStatusIn(trip.getId(),
+                    List.of(BookingState.PENDING_PAYMENT, BookingState.CONFIRMED))).thenReturn(List.of(booked));
+
+            service.open(request(vehicle, MaintenancePriority.HIGH));
+
+            verify(notifications).notifyTourist(eq(booked), eq(NotificationType.TRIP_VEHICLE_WITHDRAWN),
+                    contains("Ria at sunset"));
         }
     }
 
