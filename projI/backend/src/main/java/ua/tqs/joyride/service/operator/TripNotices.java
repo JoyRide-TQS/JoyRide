@@ -53,6 +53,16 @@ final class TripNotices {
         return text + " and ended at %s (Portuguese time).".formatted(time(trip.getActualEnd()));
     }
 
+    /**
+     * SCRUM-56, agreed with the PO: the trip's vehicle was taken out of service; the booking stays as it is while the
+     * operator assigns another one.
+     */
+    static String vehicleWithdrawn(Trip trip) {
+        return ("The vehicle of the trip \"%s\" on %s at %s was taken out of service. Your booking stays as it is "
+                + "while the operator assigns another vehicle.")
+                .formatted(trip.getTitle(), DAY.format(trip.getScheduledStart()), time(trip.getScheduledStart()));
+    }
+
     private static String time(Instant instant) {
         return TIME.format(instant);
     }

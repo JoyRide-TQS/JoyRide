@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
@@ -27,11 +29,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.dto.operator.VehicleResponse;
+import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.operator.Company;
@@ -39,6 +43,8 @@ import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.Vehicle;
+import ua.tqs.joyride.entity.tourist.Booking;
+import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.entity.operator.VehicleStatus;
@@ -47,12 +53,15 @@ import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.TripRepository;
+import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
 import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
+import ua.tqs.joyride.service.NotificationService;
+import ua.tqs.joyride.service.operator.OutOfServiceTrips;
 import ua.tqs.joyride.service.operator.VehicleService;
 
 /**
@@ -87,6 +96,12 @@ class VehicleServiceTest {
     @Mock
     private TripRepository trips;
 
+    @Mock
+    private BookingRepository bookings;
+
+    @Mock
+    private NotificationService notifications;
+
     private VehicleService service;
 
     private Company myCompany;
@@ -95,7 +110,8 @@ class VehicleServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new VehicleService(vehicles, statuses, tickets, currentUser, trips);
+        service = new VehicleService(vehicles, statuses, tickets, currentUser,
+                new OutOfServiceTrips(trips, bookings, notifications));
         myCompany = company();
         otherCompany = company();
         for (VehicleState state : VehicleState.values()) {
@@ -127,7 +143,7 @@ class VehicleServiceTest {
             Driver driver = new Driver();
             Trip first = tripWith(vehicle, driver);
             Trip second = tripWith(vehicle, null);
-            when(trips.findByVehicleIdAndStatusStatus(vehicle.getId(), TripState.SCHEDULED))
+            when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
                     .thenReturn(List.of(first, second));
 
             VehicleResponse changed = service.changeState(vehicle.getId(), to);
@@ -144,7 +160,8 @@ class VehicleServiceTest {
             Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
             vehicle.setRepairable(false);
             Trip trip = tripWith(vehicle, null);
-            when(trips.findByVehicleIdAndStatusStatus(vehicle.getId(), TripState.SCHEDULED)).thenReturn(List.of(trip));
+            when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
+                    .thenReturn(List.of(trip));
 
             service.changeState(vehicle.getId(), VehicleState.RETIRED);
 
@@ -158,18 +175,101 @@ class VehicleServiceTest {
 
             service.changeState(vehicle.getId(), VehicleState.AVAILABLE);
 
-            verify(trips, never()).findByVehicleIdAndStatusStatus(any(), any());
+            verify(trips, never()).findByVehicleIdAndStatusForUpdate(any(), any());
         }
 
         @Test
         void aRefusedChangeLeavesTheTripsAlone() {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
+            Trip trip = tripWith(vehicle, null);
+            lenient().when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
+                    .thenReturn(List.of(trip));
 
             assertThatThrownBy(() -> service.changeState(vehicle.getId(), VehicleState.INACTIVE))
                     .isInstanceOf(BusinessRuleException.class);
 
-            verify(trips, never()).findByVehicleIdAndStatusStatus(any(), any());
+            assertThat(trip.getVehicle()).isSameAs(vehicle);
+        }
+
+        /**
+         * The trips are locked before the vehicle, in the order of a trip assignment (trip, then vehicle), so the two
+         * never deadlock; and they are read again once the vehicle is locked.
+         */
+        @Test
+        void locksTheTripsThenTheVehicle() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.AVAILABLE);
+
+            service.changeState(vehicle.getId(), VehicleState.INACTIVE);
+
+            InOrder order = inOrder(trips, vehicles);
+            order.verify(trips).findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED);
+            order.verify(vehicles).findByIdForUpdate(vehicle.getId());
+            order.verify(trips).findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED);
+            verify(vehicles, never()).findById(any());
+        }
+
+        @Test
+        void aTripAssignedWhileTheChangeWaitedForTheVehicleLeavesItToo() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
+            Trip earlier = tripWith(vehicle, null);
+            Trip justAssigned = tripWith(vehicle, null);
+            when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
+                    .thenReturn(List.of(earlier))
+                    .thenReturn(List.of(earlier, justAssigned));
+
+            service.changeState(vehicle.getId(), VehicleState.UNDER_MAINTENANCE);
+
+            assertThat(earlier.getVehicle()).isNull();
+            assertThat(justAssigned.getVehicle()).isNull();
+        }
+
+        /** Agreed with the PO: the tourists who booked the trips are told; their bookings stay as they are. */
+        @Test
+        void tellsTheTouristsWhoBookedTheTrips() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
+            Trip trip = tripWith(vehicle, null);
+            trip.setTitle("Ria at sunset");
+            trip.setScheduledStart(Instant.parse("2026-12-02T16:00:00Z"));
+            Booking paid = new Booking();
+            Booking unpaid = new Booking();
+            when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
+                    .thenReturn(List.of(trip));
+            when(bookings.findByTripIdAndStatusStatusIn(trip.getId(),
+                    List.of(BookingState.PENDING_PAYMENT, BookingState.CONFIRMED))).thenReturn(List.of(paid, unpaid));
+
+            service.changeState(vehicle.getId(), VehicleState.UNDER_MAINTENANCE);
+
+            String message = "The vehicle of the trip \"Ria at sunset\" on Wed 2 Dec at 16:00 was taken out of "
+                    + "service. Your booking stays as it is while the operator assigns another vehicle.";
+            verify(notifications).notifyTourist(paid, NotificationType.TRIP_VEHICLE_WITHDRAWN, message);
+            verify(notifications).notifyTourist(unpaid, NotificationType.TRIP_VEHICLE_WITHDRAWN, message);
+            verify(bookings, never()).save(any());
+        }
+
+        @Test
+        void aRefusedChangeTellsNobody() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
+
+            assertThatThrownBy(() -> service.changeState(vehicle.getId(), VehicleState.INACTIVE))
+                    .isInstanceOf(BusinessRuleException.class);
+
+            verify(notifications, never()).notifyTourist(any(), any(), any());
+        }
+
+        @Test
+        void aChangeBackInServiceOnlyLocksTheVehicle() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.INACTIVE);
+
+            service.changeState(vehicle.getId(), VehicleState.AVAILABLE);
+
+            verify(vehicles).findByIdForUpdate(vehicle.getId());
+            verify(trips, never()).findByVehicleIdAndStatusForUpdate(any(), any());
         }
 
         private static Trip tripWith(Vehicle vehicle, Driver driver) {
@@ -401,7 +501,7 @@ class VehicleServiceTest {
         void refusesAVehicleThatDoesNotExist() {
             loggedInAsOperatorOf(myCompany);
             UUID missing = UUID.randomUUID();
-            when(vehicles.findById(missing)).thenReturn(Optional.empty());
+            when(vehicles.findByIdForUpdate(missing)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.changeState(missing, VehicleState.INACTIVE))
                     .isInstanceOf(ResourceNotFoundException.class);
@@ -493,7 +593,7 @@ class VehicleServiceTest {
                 .thenReturn(new CurrentUser(USER_ID, company.getId(), Set.of(Role.OPERATOR)));
     }
 
-    /** A vehicle the repository finds by id, with the seeded status of the given state. */
+    /** A vehicle the repository finds by id, locked or not, with the seeded status of the given state. */
     private Vehicle vehicleOf(Company company, VehicleState state) {
         Hub hub = new Hub();
         ReflectionTestUtils.setField(hub, "id", UUID.randomUUID());
@@ -509,6 +609,7 @@ class VehicleServiceTest {
         vehicle.setCompany(company);
         vehicle.setStatus(seededStatuses.get(state));
         lenient().when(vehicles.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+        lenient().when(vehicles.findByIdForUpdate(vehicle.getId())).thenReturn(Optional.of(vehicle));
         return vehicle;
     }
 

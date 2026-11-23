@@ -62,6 +62,18 @@ public interface TripRepository extends JpaRepository<Trip, UUID>, TripSearchQue
     @EntityGraph(attributePaths = "driver")
     List<Trip> findByVehicleIdAndStatusStatus(UUID vehicleId, TripState status);
 
+    /**
+     * The trips of a vehicle in one state, by id, locked until the end of the transaction ({@code SELECT ... FOR
+     * UPDATE}). A vehicle taken out of service locks its trips before itself, in the order of a trip assignment (trip,
+     * then vehicle), so the two never deadlock. The state is matched in a subquery so that only trip rows are locked,
+     * never the shared trip_status row.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Trip t where t.vehicle.id = :vehicleId "
+            + "and t.status.id in (select s.id from TripStatus s where s.status = :status) order by t.id")
+    List<Trip> findByVehicleIdAndStatusForUpdate(@Param("vehicleId") UUID vehicleId,
+            @Param("status") TripState status);
+
     /** Whether the vehicle has a trip in this state besides this one: a released vehicle stays RESERVED if so. */
     boolean existsByVehicleIdAndStatusStatusAndIdNot(UUID vehicleId, TripState status, UUID tripId);
 

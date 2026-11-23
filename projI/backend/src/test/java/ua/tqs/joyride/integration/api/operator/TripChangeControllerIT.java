@@ -10,6 +10,7 @@ import static org.hamcrest.Matchers.nullValue;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +47,7 @@ import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.Vehicle;
+import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentAlloc;
@@ -63,6 +65,7 @@ import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.DriverRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
+import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
 import ua.tqs.joyride.repository.operator.VehicleTypeRepository;
 import ua.tqs.joyride.repository.payment.PaymentAllocRepository;
 import ua.tqs.joyride.repository.payment.PaymentMethodRepository;
@@ -161,6 +164,9 @@ class TripChangeControllerIT {
 
     @Autowired
     private NotificationRepository notifications;
+
+    @Autowired
+    private VehicleStatusRepository vehicleStatuses;
 
     private Company companyA;
     private Company companyB;
@@ -306,6 +312,63 @@ class TripChangeControllerIT {
         assign(other, vehicle, driver(companyA, "Rui", "Sample", "AV-000002"));
 
         change(changes("2026-12-02T19:00:00Z", "2026-12-02T20:00:00Z", 20, "15.00")).then().statusCode(200);
+    }
+
+    // ----- SCRUM-56 AC4, AC5, AC7: the assigned vehicle and driver must still fit (agreed with the PO) -----
+
+    @Test
+    void refusesAChangeTheAssignedVehicleOrDriverNoLongerFits() {
+        Driver driver = driver(companyA, "Ana", "Sample", "AV-000001");
+        driver.setLicenceExpiry(LocalDate.of(2026, 12, 2));
+        drivers.save(driver);
+        assign(trip, vehicle(companyA, "BUS-01"), driver);
+        Map<String, Object> otherHub = changes(START.toString(), END.toString(), 20, "15.00");
+        Hub ilhavo = TestData.hub(companyA, null);
+        ilhavo.setName("Ilhavo Hub");
+        otherHub.put("hubId", hubs.save(ilhavo).getId().toString());
+
+        change(changes(START.toString(), END.toString(), 21, "15.00"))
+            .then().statusCode(422).contentType(PROBLEM_JSON)
+            .body("detail", equalTo("The vehicle does not have enough seats: BUS-01 has 20, and the trip takes 21."));
+        change(otherHub)
+            .then().statusCode(422)
+            .body("detail", equalTo(
+                    "The vehicle is not at the trip's departure hub: BUS-01 is not kept at Ilhavo Hub."));
+        change(changes(START.toString(), "2026-12-03T10:00:00Z", 20, "15.00"))
+            .then().statusCode(422).body("detail", containsString("expires on 2026-12-02"));
+
+        Trip saved = trips.findById(trip.getId()).orElseThrow();
+        assertThat(saved.getCapacity()).isEqualTo(20);
+        assertThat(saved.getHub().getId()).isEqualTo(hubA.getId());
+        assertThat(saved.getScheduledEnd()).isEqualTo(END);
+    }
+
+    // ----- SCRUM-56, agreed with the PO: a vehicle out of service leaves its trips and their tourists are told -----
+
+    @Test
+    void aVehicleSentToMaintenanceKeepsTheBookingsAndTellsTheirTourists() {
+        Vehicle vehicle = vehicle(companyA, "BUS-01");
+        vehicle.setStatus(vehicleStatuses.findByStatus(VehicleState.RESERVED).orElseThrow());
+        vehicles.save(vehicle);
+        assign(trip, vehicle, driver(companyA, "Ana", "Sample", "AV-000001"));
+        Tourist tourist = tourist();
+        Booking booked = booking(trip, tourist, 2, BookingState.CONFIRMED);
+        Tourist cancelledTourist = tourist();
+        booking(trip, cancelledTourist, 1, BookingState.CANCELLED);
+
+        given().contentType(ContentType.JSON).body(Map.of("state", "UNDER_MAINTENANCE"))
+            .when().put("/api/v1/vehicles/" + vehicle.getId() + "/state")
+            .then().statusCode(200);
+
+        assertThat(trips.findById(trip.getId()).orElseThrow().getVehicle()).isNull();
+        assertThat(stateOf(bookings.findById(booked.getId()).orElseThrow())).isEqualTo(BookingState.CONFIRMED);
+        assertThat(notifications.findByUserIdOrderByCreatedAtDesc(tourist.getUserId())).singleElement()
+            .satisfies(notification -> {
+                assertThat(notification.getType()).isEqualTo(NotificationType.TRIP_VEHICLE_WITHDRAWN);
+                assertThat(notification.getTrip().getId()).isEqualTo(trip.getId());
+                assertThat(notification.getMessage()).contains("Ria at sunset", "taken out of service");
+            });
+        assertThat(notifications.findByUserIdOrderByCreatedAtDesc(cancelledTourist.getUserId())).isEmpty();
     }
 
     // ----- AC6: cancel -----

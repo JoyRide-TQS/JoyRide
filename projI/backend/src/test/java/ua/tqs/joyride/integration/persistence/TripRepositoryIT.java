@@ -105,6 +105,26 @@ class TripRepositoryIT {
     }
 
     @Test
+    void locksTheTripsOfAVehicleInOneState() { // SCRUM-56: a vehicle taken out of service locks its trips first
+        Company company = em.persist(TestData.company());
+        Hub hub = em.persist(TestData.hub(company, null));
+        Vehicle vehicle = em.persist(TestData.vehicle(company, hub));
+        Vehicle otherVehicle = em.persist(TestData.vehicle(company, hub));
+        Trip first = em.persist(tripIn(company, hub, vehicle, TripState.SCHEDULED));
+        Trip second = em.persist(tripIn(company, hub, vehicle, TripState.SCHEDULED));
+        em.persist(tripIn(company, hub, vehicle, TripState.COMPLETED));
+        em.persist(tripIn(company, hub, otherVehicle, TripState.SCHEDULED));
+        em.flush();
+        em.clear();
+
+        List<Trip> locked = trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED);
+
+        assertThat(locked).extracting(Trip::getId)
+                // PostgreSQL orders UUIDs byte by byte, unlike Java's UUID.compareTo, so only the set is checked
+                .containsExactlyInAnyOrder(first.getId(), second.getId());
+    }
+
+    @Test
     void savesAndLoadsAnItineraryCreatedByAUser() {
         Company company = em.persist(TestData.company());
         User creator = em.persist(TestData.user());

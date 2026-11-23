@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { BellIcon, CalendarIcon, CloseIcon } from '../../components/tourist/icons'
+import { BellIcon, CalendarIcon, ClockIcon, CloseIcon, VehicleIcon } from '../../components/tourist/icons'
 import { apiErrorMessage } from '../../services/ApiError'
 import { listNotifications, notificationKeys } from '../../services/notifications'
 import type { AppNotification, NotificationType } from '../../types/notification'
@@ -9,11 +9,21 @@ import { formatDay, formatTime } from '../../utils/tripFormat'
 const KINDS: Record<NotificationType, { title: string; icon: typeof CalendarIcon; colours: string }> = {
   TRIP_RESCHEDULED: { title: 'Trip rescheduled', icon: CalendarIcon, colours: 'bg-brand-yellow/30 text-brand-navy' },
   TRIP_CANCELLED: { title: 'Trip cancelled', icon: CloseIcon, colours: 'bg-red-100 text-red-700' },
+  // SCRUM-57: the operator corrected when the trip actually started or ended
+  TRIP_TIMES_CORRECTED: { title: 'Trip times corrected', icon: ClockIcon, colours: 'bg-gray-100 text-brand-navy' },
+  // SCRUM-56: the trip's vehicle was taken out of service; the booking stays while another one is assigned
+  TRIP_VEHICLE_WITHDRAWN: {
+    title: 'Vehicle taken out of service',
+    icon: VehicleIcon,
+    colours: 'bg-brand-orange/20 text-brand-navy',
+  },
 }
 
 /**
  * What the platform told the tourist (SCRUM-55), newest first: a trip they booked was rescheduled (they may cancel
- * with a full refund) or cancelled (with the refund, if they paid online). A rescheduled trip links to its page.
+ * with a full refund) or cancelled (with the refund, if they paid online), its actual times were corrected (SCRUM-57),
+ * or its vehicle was taken out of service and the operator will assign another (SCRUM-56). A rescheduled trip links
+ * to its page.
  */
 export function NotificationsPage() {
   const notifications = useQuery({
