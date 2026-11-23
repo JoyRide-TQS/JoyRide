@@ -4,6 +4,7 @@
 #   lint              formatting rules of .editorconfig (editorconfig-checker)
 #   build             unit tests (Surefire) and integration tests (Failsafe, Testcontainers),
 #                     JaCoCo coverage check, SonarQube analysis and quality gate
+#                     (pull requests and main only: SonarCloud analyses no other branch)
 #   dependency-check  OWASP Dependency-Check on the Maven dependencies (fails on CVSS >= 7)
 #   container-scan    builds the backend Docker image and scans it with Trivy (fails on HIGH/CRITICAL)
 # Push to dev or main only (a manual run only does a dry run of it):
@@ -96,7 +97,11 @@ jobs:
 
       # SonarQube: static analysis (bugs, code smells, security hotspots) and coverage
       # from the JaCoCo XML report. Waits for the quality gate and fails the job when it fails.
+      # Pull requests and main only: the SonarCloud plan analyses no other branch ("not allowed to
+      # access data from non main branches"), and a push to dev comes from a pull request whose
+      # quality gate already passed.
       - name: SonarQube analysis and quality gate
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
