@@ -2,7 +2,9 @@ import { useState, type FormEvent } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AccountProfileForm, AccountRolesForm, CreateAccountForm } from '../../components/admin/AccountForms'
 import { inputClass } from '../../components/admin/FormField'
+import { Initial } from '../../components/admin/Initial'
 import { StatusBadge } from '../../components/admin/StatusBadge'
+import { dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
 import { Dialog } from '../../components/operator/Dialog'
 import { EmptyState, LoadError, Notice, PageHeader } from '../../components/operator/PageParts'
 import { errorMessage, primaryButton, secondaryButton } from '../../components/operator/ui'
@@ -119,9 +121,9 @@ export function AccountsPage() {
         )}
         {accounts.data && accounts.data.items.length > 0 && (
           <>
-            <div className="mt-6 overflow-x-auto border border-gray-200 bg-white">
+            <div className={tableCard}>
               <table className="w-full min-w-[60rem] text-left text-sm">
-                <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold tracking-wide text-brand-navy uppercase">
+                <thead className={tableHead}>
                   <tr>
                     <th scope="col" className="px-5 py-3">Account</th>
                     <th scope="col" className="px-5 py-3">Roles</th>
@@ -134,10 +136,15 @@ export function AccountsPage() {
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {accounts.data.items.map((account) => (
-                    <tr key={account.id} className={account.enabled ? undefined : 'text-gray-500'}>
+                    <tr key={account.id} className={`${tableRow} ${account.enabled ? '' : 'text-gray-500'}`}>
                       <td className="px-5 py-4">
-                        <span className="block font-semibold text-brand-navy">{nameOf(account)}</span>
-                        <span className="block text-gray-500">{account.email}</span>
+                        <div className="flex items-center gap-3">
+                          <Initial name={nameOf(account)} />
+                          <span>
+                            <span className="block font-semibold text-brand-navy">{nameOf(account)}</span>
+                            <span className="block text-gray-500">{account.email}</span>
+                          </span>
+                        </div>
                       </td>
                       <td className="px-5 py-4">
                         <span className="flex flex-wrap gap-1.5">
@@ -155,15 +162,15 @@ export function AccountsPage() {
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex flex-wrap justify-end gap-2">
-                          <button type="button" className={secondaryButton} aria-label={`Edit ${nameOf(account)}`}
+                          <button type="button" className={rowButton} aria-label={`Edit ${nameOf(account)}`}
                             onClick={() => setOpen({ kind: 'profile', account })}>
                             Edit
                           </button>
-                          <button type="button" className={secondaryButton} aria-label={`Roles of ${nameOf(account)}`}
+                          <button type="button" className={rowButton} aria-label={`Roles of ${nameOf(account)}`}
                             onClick={() => setOpen({ kind: 'roles', account })}>
                             Roles
                           </button>
-                          <button type="button" className={secondaryButton}
+                          <button type="button" className={account.enabled ? dangerRowButton : rowButton}
                             aria-label={`${account.enabled ? 'Deactivate' : 'Activate'} ${nameOf(account)}`}
                             onClick={() => setOpen({ kind: 'status', account })}>
                             {account.enabled ? 'Deactivate' : 'Activate'}

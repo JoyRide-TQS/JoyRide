@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CompanyForm } from '../../components/admin/CompanyForm'
+import { Initial } from '../../components/admin/Initial'
 import { StatusBadge } from '../../components/admin/StatusBadge'
+import { dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
 import { Dialog } from '../../components/operator/Dialog'
 import { EmptyState, LoadError, Notice, PageHeader } from '../../components/operator/PageParts'
 import { errorMessage, primaryButton, secondaryButton } from '../../components/operator/ui'
@@ -74,9 +76,9 @@ export function CompaniesPage() {
           <EmptyState title="No companies yet" text="Register the first company and its operator." />
         )}
         {companies.data && companies.data.length > 0 && (
-          <div className="mt-6 overflow-x-auto border border-gray-200 bg-white">
+          <div className={tableCard}>
             <table className="w-full min-w-[48rem] text-left text-sm">
-              <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold tracking-wide text-brand-navy uppercase">
+              <thead className={tableHead}>
                 <tr>
                   <th scope="col" className="px-5 py-3">Company</th>
                   <th scope="col" className="px-5 py-3">NIF</th>
@@ -88,12 +90,17 @@ export function CompaniesPage() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {companies.data.map((company) => (
-                  <tr key={company.id} className={company.active ? undefined : 'text-gray-500'}>
+                  <tr key={company.id} className={`${tableRow} ${company.active ? '' : 'text-gray-500'}`}>
                     <td className="px-5 py-4">
-                      <span className="block font-semibold text-brand-navy">{company.name}</span>
-                      <span className="block text-gray-500">{company.email}</span>
+                      <div className="flex items-center gap-3">
+                        <Initial name={company.name} />
+                        <span>
+                          <span className="block font-semibold text-brand-navy">{company.name}</span>
+                          <span className="block text-gray-500">{company.email}</span>
+                        </span>
+                      </div>
                     </td>
-                    <td className="px-5 py-4 font-mono text-gray-600">{company.nif}</td>
+                    <td className="px-5 py-4 text-gray-600 tabular-nums">{company.nif}</td>
                     <td className="px-5 py-4">
                       <StatusBadge active={company.active} />
                     </td>
@@ -101,7 +108,7 @@ export function CompaniesPage() {
                       <div className="flex flex-wrap justify-end gap-2">
                         <button
                           type="button"
-                          className={secondaryButton}
+                          className={rowButton}
                           aria-label={`Edit ${company.name}`}
                           onClick={() => setOpen({ kind: 'edit', company })}
                         >
@@ -109,7 +116,7 @@ export function CompaniesPage() {
                         </button>
                         <button
                           type="button"
-                          className={secondaryButton}
+                          className={company.active ? dangerRowButton : rowButton}
                           aria-label={`${company.active ? 'Deactivate' : 'Activate'} ${company.name}`}
                           onClick={() => setOpen({ kind: 'status', company })}
                         >
