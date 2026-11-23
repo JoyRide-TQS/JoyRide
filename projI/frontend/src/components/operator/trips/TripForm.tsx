@@ -2,7 +2,7 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ApiError } from '../../../services/ApiError'
-import { companyTripKeys, createCompanyTrip } from '../../../services/companyTrips'
+import { companyTripKeys, createCompanyTrip, updateCompanyTrip } from '../../../services/companyTrips'
 import type { CompanyTrip, Hub, TripInput } from '../../../types/operator'
 import { fromLisbonLocal, toLisbonLocal } from '../../../utils/lisbonTime'
 import { formatDuration } from '../../../utils/tripFormat'
@@ -33,6 +33,18 @@ const API_FIELDS: Record<TextField, keyof TripInput> = {
   pricePerSeat: 'pricePerSeat',
 }
 
+/** The form's values of a trip to edit; its times as Lisbon wall-clock times. */
+function toValues(trip: CompanyTrip): Values {
+  return {
+    title: trip.title,
+    hubId: trip.hubId,
+    start: toLisbonLocal(new Date(trip.scheduledStart)),
+    end: toLisbonLocal(new Date(trip.scheduledEnd)),
+    capacity: String(trip.capacity),
+    pricePerSeat: trip.pricePerSeat.toFixed(2),
+  }
+}
+
 function toInput(values: Values, stops: EditableStop[]): TripInput {
   return {
     title: values.title.trim(),
@@ -49,22 +61,29 @@ function toInput(values: Values, stops: EditableStop[]): TripInput {
 interface TripFormProps {
   /** The company's hubs, to choose where the trip leaves from */
   hubs: Hub[]
+  /** The trip to change (SCRUM-55); without it the form creates a new trip */
+  trip?: CompanyTrip
   onCancel: () => void
   onSaved: (trip: CompanyTrip) => void
 }
 
 /**
- * Creates a pre-planned trip of the operator's company (SCRUM-54): its title, departure hub, route (stops placed on
- * the map, the hub first), schedule in Portuguese time with its duration, seats and price per seat. The trip starts
- * SCHEDULED, and tourists only see it once it has a vehicle and a driver. The API checks everything: its answer is
- * shown next to the field it is about (400), or above the buttons (an invalid schedule, 422; a hub of another
- * company, 403).
+ * Creates a pre-planned trip of the operator's company (SCRUM-54), or changes a scheduled one (SCRUM-55): its title,
+ * departure hub, route (stops placed on the map, the hub first), schedule in Portuguese time with its duration, seats
+ * and price per seat. A new trip starts SCHEDULED, and tourists only see it once it has a vehicle and a driver; a new
+ * schedule notifies the tourists who booked. The API checks everything: its answer is shown next to the field it is
+ * about (400), or above the buttons (an invalid schedule, seats below those booked, a vehicle or driver busy at the
+ * new time: 422; a hub of another company: 403).
  */
-export function TripForm({ hubs, onCancel, onSaved }: TripFormProps) {
+export function TripForm({ hubs, trip, onCancel, onSaved }: TripFormProps) {
   const queryClient = useQueryClient()
-  const [values, setValues] = useState<Values>(EMPTY)
-  const [stops, setStops] = useState<EditableStop[]>([])
-  const nextKey = useRef(1)
+  const [values, setValues] = useState<Values>(() => (trip ? toValues(trip) : EMPTY))
+  const [stops, setStops] = useState<EditableStop[]>(() =>
+    (trip?.route ?? []).map((stop, index) => ({ ...stop, key: index + 1 })),
+  )
+  const nextKey = useRef((trip?.route.length ?? 0) + 1)
+  // The trip's values when the form opened, to tell whether its schedule changed
+  const [original] = useState(() => (trip ? toValues(trip) : null))
   // The stop whose name is being looked up from the map, filled in if the operator hasn't typed one
   const namingStop = useRef<number | null>(null)
   const geocoding = useGeocoding({
@@ -78,7 +97,7 @@ export function TripForm({ hubs, onCancel, onSaved }: TripFormProps) {
   })
 
   const save = useMutation({
-    mutationFn: createCompanyTrip,
+    mutationFn: (input: TripInput) => (trip ? updateCompanyTrip(trip.id, input) : createCompanyTrip(input)),
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: companyTripKeys.all })
       onSaved(saved)
@@ -92,6 +111,9 @@ export function TripForm({ hubs, onCancel, onSaved }: TripFormProps) {
   const end = fromLisbonLocal(values.end)
   const minutes = start && end ? Math.round((end.getTime() - start.getTime()) / 60_000) : null
   const now = toLisbonLocal(new Date())
+  // An edited trip may keep a start that has passed (it hasn't started); only a new schedule must be in the future
+  const rescheduled = original === null || values.start !== original.start || values.end !== original.end
+  const minStart = rescheduled ? now : undefined
 
   function set(field: TextField, value: string) {
     setValues((current) => ({ ...current, [field]: value }))
@@ -208,14 +230,14 @@ export function TripForm({ hubs, onCancel, onSaved }: TripFormProps) {
           <label htmlFor="trip-start" className={labelClass}>
             Starts
           </label>
-          <input {...fieldProps('start')} type="datetime-local" required min={now} />
+          <input {...fieldProps('start')} type="datetime-local" required min={minStart} />
           <FieldError id="trip-start-error" message={fieldErrors.scheduledStart} />
         </div>
         <div>
           <label htmlFor="trip-end" className={labelClass}>
             Ends
           </label>
-          <input {...fieldProps('end')} type="datetime-local" required min={values.start || now} />
+          <input {...fieldProps('end')} type="datetime-local" required min={values.start || minStart} />
           <FieldError id="trip-end-error" message={fieldErrors.scheduledEnd} />
         </div>
       </div>
@@ -249,13 +271,25 @@ export function TripForm({ hubs, onCancel, onSaved }: TripFormProps) {
         </div>
       </div>
 
-      <p className="text-sm text-gray-500">
-        The trip is scheduled once created. Tourists only see it once it has a vehicle and a driver.
-      </p>
+      {trip ? (
+        <p className="text-sm text-gray-500">
+          Bookings keep the price they were made at, and the seats can't go below those already booked.
+          {rescheduled && (
+            <span className="font-medium text-brand-navy">
+              {' '}
+              The tourists who booked will be told about the new schedule, and may cancel with a full refund.
+            </span>
+          )}
+        </p>
+      ) : (
+        <p className="text-sm text-gray-500">
+          The trip is scheduled once created. Tourists only see it once it has a vehicle and a driver.
+        </p>
+      )}
 
       {formError && (
         <p role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {errorMessage(formError, 'Could not create the trip. Check your connection and try again.')}
+          {errorMessage(formError, 'Could not save the trip. Check your connection and try again.')}
         </p>
       )}
 
@@ -264,7 +298,7 @@ export function TripForm({ hubs, onCancel, onSaved }: TripFormProps) {
           Cancel
         </button>
         <button type="submit" disabled={save.isPending} className={primaryButton}>
-          {save.isPending ? 'Creating…' : 'Create trip'}
+          {save.isPending ? 'Saving…' : trip ? 'Save changes' : 'Create trip'}
         </button>
       </div>
     </form>

@@ -1,10 +1,17 @@
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { BackLink, DetailRow, DetailsError, LoadingDetails } from '../../components/operator/DetailParts'
+import { Dialog } from '../../components/operator/Dialog'
+import { LoadError, Notice } from '../../components/operator/PageParts'
+import { CancelTripDialog } from '../../components/operator/trips/CancelTripDialog'
 import { RoutePreview } from '../../components/operator/trips/RoutePreview'
+import { TripForm } from '../../components/operator/trips/TripForm'
+import { secondaryButton } from '../../components/operator/ui'
 import { CourseList, StateTag, VisibilityTag } from '../../components/operator/trips/TripParts'
 import { companyTripKeys, getCompanyTrip } from '../../services/companyTrips'
 import { driverKeys, listDrivers } from '../../services/drivers'
+import { hubKeys, listHubs } from '../../services/hubs'
 import { listVehicles, vehicleKeys } from '../../services/vehicles'
 import type { CompanyTrip } from '../../types/operator'
 import { visibilityReason } from '../../utils/companyTrip'
@@ -15,7 +22,7 @@ const route = getRouteApi('/operator/trips_/$tripId')
 /**
  * A trip of the operator's company on its own page (SCRUM-54), opened from the list of trips: its course on a map
  * and stop by stop, its schedule in Portuguese time, seats and price, and its vehicle and driver, which decide
- * whether tourists see it (AC9).
+ * whether tourists see it (AC9). A scheduled trip can be edited or cancelled from here (SCRUM-55).
  */
 export function TripDetailsPage() {
   const { tripId } = route.useParams()
@@ -32,6 +39,12 @@ export function TripDetailsPage() {
 }
 
 function TripView({ trip }: { trip: CompanyTrip }) {
+  const [editing, setEditing] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const hubs = useQuery({ queryKey: hubKeys.all, queryFn: ({ signal }) => listHubs(signal) })
+  // Only a scheduled trip can be changed or cancelled (SCRUM-55 AC10)
+  const changeable = trip.state === 'SCHEDULED'
   // Only to name the assigned vehicle and driver; their ids show if the lists can't be loaded
   const vehicles = useQuery({ queryKey: vehicleKeys.all, queryFn: ({ signal }) => listVehicles(signal) })
   const drivers = useQuery({ queryKey: driverKeys.all, queryFn: ({ signal }) => listDrivers(signal) })
@@ -42,11 +55,45 @@ function TripView({ trip }: { trip: CompanyTrip }) {
 
   return (
     <article className="mt-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <StateTag state={trip.state} />
-        <VisibilityTag trip={trip} />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <StateTag state={trip.state} />
+            <VisibilityTag trip={trip} />
+          </div>
+          <h1 className="mt-3 text-3xl leading-tight font-bold text-brand-navy sm:text-4xl">{trip.title}</h1>
+        </div>
+        {changeable && (
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              className={secondaryButton}
+              onClick={() => {
+                setMessage(null)
+                setEditing(true)
+              }}
+              disabled={hubs.isPending}
+            >
+              Edit trip
+            </button>
+            <button
+              type="button"
+              className={`${secondaryButton} border-red-300 text-red-700 hover:bg-red-50`}
+              onClick={() => {
+                setMessage(null)
+                setCancelling(true)
+              }}
+            >
+              Cancel trip
+            </button>
+          </div>
+        )}
       </div>
-      <h1 className="mt-3 text-3xl leading-tight font-bold text-brand-navy sm:text-4xl">{trip.title}</h1>
+      {message && (
+        <Notice tone="success" onDismiss={() => setMessage(null)}>
+          {message}
+        </Notice>
+      )}
       <p className="mt-2 text-gray-600">
         From{' '}
         <Link
@@ -127,6 +174,38 @@ function TripView({ trip }: { trip: CompanyTrip }) {
           </section>
         </aside>
       </div>
+
+      <Dialog open={editing} size="lg" title={`Edit ${trip.title}`} onClose={() => setEditing(false)}>
+        {editing && hubs.isError && (
+          <LoadError title="Could not load your hubs" error={hubs.error} onRetry={() => void hubs.refetch()} />
+        )}
+        {editing && hubs.data && (
+          <TripForm
+            hubs={hubs.data}
+            trip={trip}
+            onCancel={() => setEditing(false)}
+            onSaved={(saved) => {
+              const moved = saved.scheduledStart !== trip.scheduledStart || saved.scheduledEnd !== trip.scheduledEnd
+              setMessage(
+                moved
+                  ? `${saved.title} was updated. The tourists who booked it were told about the new schedule.`
+                  : `${saved.title} was updated.`,
+              )
+              setEditing(false)
+            }}
+          />
+        )}
+      </Dialog>
+
+      <CancelTripDialog
+        trip={trip}
+        open={cancelling}
+        onClose={() => setCancelling(false)}
+        onCancelled={(cancelled) => {
+          setMessage(`${cancelled.title} was cancelled. Its bookings were cancelled and the tourists notified.`)
+          setCancelling(false)
+        }}
+      />
     </article>
   )
 }
