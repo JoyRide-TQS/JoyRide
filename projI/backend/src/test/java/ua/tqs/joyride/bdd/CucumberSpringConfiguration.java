@@ -29,7 +29,10 @@ import ua.tqs.joyride.support.MutableClock;
  * Keycloak is not started: {@link IssuedTokens} plays its part, handing out access tokens with the same claims.
  */
 @CucumberContextConfiguration
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+    "joyride.payments.gateway=fake",
+    "joyride.payments.stripe.webhook-secret=" + CucumberSpringConfiguration.STRIPE_WEBHOOK_SECRET
+})
 @AutoConfigureMockMvc
 @Import({TestcontainersConfiguration.class, CucumberSpringConfiguration.KeycloakStub.class,
     CucumberSpringConfiguration.AdminArea.class})
@@ -37,6 +40,12 @@ public class CucumberSpringConfiguration {
 
     /** "Now" in every scenario, unless the scenario says otherwise; tests never depend on the real date. */
     public static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
+
+    /**
+     * Webhook secret of the scenarios, with which they sign the Stripe events they send (SCRUM-62). Made up for the
+     * tests: not a Stripe secret, and no request reaches Stripe (the payment gateway is the fake one).
+     */
+    public static final String STRIPE_WEBHOOK_SECRET = "whsec_cucumber_test_only";
 
     /** Access tokens "issued by Keycloak" during the scenarios, by token value. */
     public static class IssuedTokens {
