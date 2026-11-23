@@ -7,8 +7,8 @@ import { RoutePreview } from './RoutePreview'
 import { StateTag, VisibilityTag } from './TripParts'
 
 /**
- * One trip of the company (SCRUM-54), at a glance: a map of its course, when it runs, its state and whether tourists
- * see it yet (AC9). The whole card opens the trip's page, with everything else.
+ * One trip of the company (SCRUM-54), at a glance: a map of its course, when it runs, its state, whether tourists
+ * see it yet (AC9), and its vehicle and driver (SCRUM-56). The whole card opens the trip's page, with everything else.
  */
 export function TripCard({ trip }: { trip: CompanyTrip }) {
   const course = trip.route.map((stop) => stop.name).join(' → ')
@@ -29,6 +29,13 @@ export function TripCard({ trip }: { trip: CompanyTrip }) {
         <p className="mt-auto flex items-center gap-2 pt-3 text-sm text-gray-600">
           <CalendarIcon className="h-4 w-4 shrink-0" />
           <span>{scheduleText(trip)}</span>
+        </p>
+        <p className="mt-1 text-sm text-gray-600">
+          <span className="sr-only">Vehicle: </span>
+          {trip.vehicleCode ?? <span className="text-gray-400">No vehicle</span>}
+          <span aria-hidden="true"> · </span>
+          <span className="sr-only">Driver: </span>
+          {trip.driverName ?? <span className="text-gray-400">No driver</span>}
         </p>
       </div>
     </article>

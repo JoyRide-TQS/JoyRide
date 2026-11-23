@@ -1,6 +1,6 @@
 # JoyRide
 
-[![CI](https://github.com/tiagofcvale/JoyRide/actions/workflows/ci.yml/badge.svg)](https://github.com/tiagofcvale/JoyRide/actions/workflows/ci.yml)
+[![CI](https://github.com/JoyRide-TQS/JoyRide/actions/workflows/ci.yml/badge.svg)](https://github.com/JoyRide-TQS/JoyRide/actions/workflows/ci.yml)
 
 **JoyRide** is a platform where tourists book and pay for tourist services in one place, and where companies manage their trips, payments and fleet.
 
@@ -23,7 +23,7 @@ It is built for tourists who want to plan their trip easily, and for companies t
 | Jira backlog | [SCRUM board](https://joyride-tqs.atlassian.net/jira/software/projects/SCRUM/boards/1) |
 | Related repositories | None |
 | API documentation | [Swagger UI (local)](http://localhost:8080/swagger-ui.html) |
-| Static analysis dashboard | _To be added_ (SonarQube) |
+| Static analysis dashboard | [SonarQube Cloud](https://sonarcloud.io/project/overview?id=JoyRide-TQS_JoyRide) |
 | Observability dashboard | _To be added_ |
 | Deployed application | _To be added_ |
 

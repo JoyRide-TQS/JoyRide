@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.util.EnumSet;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -97,7 +98,7 @@ public final class TestData {
     public static Driver driver(Company company) {
         Driver driver = new Driver();
         driver.setLicenceNumber("TEST-000001");
-        driver.setLicenceCategory("B");
+        driver.setLicenceCategories(EnumSet.of(LicenceCategory.B));
         driver.setLicenceExpiry(LocalDate.of(2030, 12, 31));
         driver.setFname("Test");
         driver.setLname("Driver");

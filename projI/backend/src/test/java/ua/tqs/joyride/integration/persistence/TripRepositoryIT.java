@@ -20,6 +20,7 @@ import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.LicenceCategory;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.repository.ItineraryRepository;
 import ua.tqs.joyride.repository.TripRepository;
@@ -100,7 +101,7 @@ class TripRepositoryIT {
 
         assertThat(found).extracting(Trip::getId).containsExactly(scheduled.getId());
         assertThat(found.get(0).getCapacity()).isEqualTo(20);
-        assertThat(found.get(0).getDriver().getLicenceCategory()).isEqualTo("B");
+        assertThat(found.get(0).getDriver().getLicenceCategories()).containsExactly(LicenceCategory.B);
     }
 
     @Test
@@ -181,6 +182,26 @@ class TripRepositoryIT {
         assertThat(trips.findClashesOfDriver(driver.getId(), trip.getId(), slot("16:00"), slot("17:30")))
                 .extracting(Trip::getId)
                 .containsExactly(overlapping.getId());
+    }
+
+    @Test
+    void tellsWhetherAVehicleHasAnotherTripInOneState() { // SCRUM-56: a released vehicle stays RESERVED if so
+        Company company = em.persist(TestData.company());
+        Hub hub = em.persist(TestData.hub(company, null));
+        Vehicle vehicle = em.persist(vehicleCoded(company, hub, "BUS-01"));
+        Vehicle alone = em.persist(vehicleCoded(company, hub, "BUS-02"));
+        Trip trip = em.persist(tripIn(company, hub, vehicle, TripState.SCHEDULED));
+        Trip other = em.persist(tripIn(company, hub, vehicle, TripState.SCHEDULED));
+        Trip onlyOne = em.persist(tripIn(company, hub, alone, TripState.SCHEDULED));
+        em.persist(tripIn(company, hub, alone, TripState.CANCELLED));
+        em.flush();
+
+        assertThat(trips.existsByVehicleIdAndStatusStatusAndIdNot(vehicle.getId(), TripState.SCHEDULED, trip.getId()))
+                .isTrue();
+        assertThat(trips.existsByVehicleIdAndStatusStatusAndIdNot(vehicle.getId(), TripState.SCHEDULED, other.getId()))
+                .isTrue();
+        assertThat(trips.existsByVehicleIdAndStatusStatusAndIdNot(alone.getId(), TripState.SCHEDULED, onlyOne.getId()))
+                .isFalse();
     }
 
     /** An instant on 2026-12-02, at this time of day in UTC. */

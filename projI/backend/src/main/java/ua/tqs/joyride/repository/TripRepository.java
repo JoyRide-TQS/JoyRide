@@ -51,11 +51,17 @@ public interface TripRepository extends JpaRepository<Trip, UUID>, TripSearchQue
     List<Trip> findClashesOfDriver(@Param("driverId") UUID driverId, @Param("tripId") UUID tripId,
             @Param("start") Instant start, @Param("end") Instant end);
 
-    /** The trips of a company (BR3), soonest first, with their hubs loaded in the same query (SCRUM-54). */
-    @EntityGraph(attributePaths = "hub")
+    /**
+     * The trips of a company (BR3), soonest first, with their hubs (SCRUM-54), vehicles and drivers (SCRUM-56) loaded
+     * in the same query.
+     */
+    @EntityGraph(attributePaths = {"hub", "vehicle", "driver"})
     List<Trip> findByCompanyIdOrderByScheduledStartAsc(UUID companyId);
 
     /** The trips of a vehicle in one state, with their drivers loaded in the same query. */
     @EntityGraph(attributePaths = "driver")
     List<Trip> findByVehicleIdAndStatusStatus(UUID vehicleId, TripState status);
+
+    /** Whether the vehicle has a trip in this state besides this one: a released vehicle stays RESERVED if so. */
+    boolean existsByVehicleIdAndStatusStatusAndIdNot(UUID vehicleId, TripState status, UUID tripId);
 }

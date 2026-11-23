@@ -28,8 +28,12 @@ public record CompanyTripResponse(
         TripState state,
         @Schema(description = "Null until a vehicle is assigned")
         UUID vehicleId,
+        @Schema(description = "The assigned vehicle's code; null until a vehicle is assigned (SCRUM-56)")
+        String vehicleCode,
         @Schema(description = "Null until a driver is assigned")
         UUID driverId,
+        @Schema(description = "The assigned driver's first and last name; null until a driver is assigned (SCRUM-56)")
+        String driverName,
         @Schema(description = "Whether tourists can find and book it: only once it has a vehicle and a driver")
         boolean visibleToTourists) {
 }

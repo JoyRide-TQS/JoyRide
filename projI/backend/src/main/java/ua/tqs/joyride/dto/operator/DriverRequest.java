@@ -1,9 +1,11 @@
 package ua.tqs.joyride.dto.operator;
 
 import java.time.LocalDate;
+import java.util.Set;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -24,8 +26,9 @@ public record DriverRequest(
                 + "case, so 'av-123456' is the same number")
         @NotBlank @Size(max = 255) String licenceNumber,
 
-        @Schema(example = "D", description = "One of the platform's licence categories")
-        @NotNull LicenceCategory licenceCategory,
+        @Schema(example = "[\"B\", \"D\"]", description = "The platform's licence categories the driver holds, "
+                + "at least one; the driver drives only vehicles that require one of them (SCRUM-56)")
+        @NotEmpty Set<@NotNull LicenceCategory> licenceCategories,
 
         @Schema(type = "string", format = "date", example = "2030-12-31",
                 description = "Must not be in the past (BR34); a licence that expires today is still valid")

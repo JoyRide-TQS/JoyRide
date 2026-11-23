@@ -8,7 +8,9 @@ import ua.tqs.joyride.dto.operator.CompanyTripResponse;
 import ua.tqs.joyride.entity.BaseEntity;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
+import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
@@ -82,8 +84,16 @@ final class TripAccess {
         return new CompanyTripResponse(trip.getId(), trip.getTitle(), hub.getId(), hub.getName(),
                 TripRoute.fromJson(trip.getRoute()), trip.getScheduledStart(), trip.getScheduledEnd(),
                 Duration.between(trip.getScheduledStart(), trip.getScheduledEnd()).toMinutes(), trip.getCapacity(),
-                trip.getPrice(), trip.getStatus().getStatus(), idOf(trip.getVehicle()), idOf(trip.getDriver()),
-                TripSearchService.isOfferedToTourists(trip));
+                trip.getPrice(), trip.getStatus().getStatus(), idOf(trip.getVehicle()), codeOf(trip.getVehicle()),
+                idOf(trip.getDriver()), nameOf(trip.getDriver()), TripSearchService.isOfferedToTourists(trip));
+    }
+
+    private static String codeOf(Vehicle vehicle) {
+        return vehicle == null ? null : vehicle.getCode();
+    }
+
+    private static String nameOf(Driver driver) {
+        return driver == null ? null : driver.getFname() + " " + driver.getLname();
     }
 
     private static UUID idOf(BaseEntity entity) {

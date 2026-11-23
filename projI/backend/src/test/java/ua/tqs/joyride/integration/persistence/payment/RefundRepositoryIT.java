@@ -31,8 +31,9 @@ import ua.tqs.joyride.repository.payment.PaymentMethodRepository;
 import ua.tqs.joyride.repository.payment.RefundRepository;
 
 /**
- * Refunds of cancelled bookings (SCRUM-61, V10): what is given back of a payment, added up (BR27), and what the table
- * itself refuses: a second refund of the same booking, and a refund of nothing (or a percentage outside 1-100).
+ * Refunds of cancelled bookings (SCRUM-61, migration booking_cancellation): what is given back of a payment, added up
+ * (BR27), and what the table itself refuses: a second refund of the same booking, and a refund of nothing (or a
+ * percentage outside 1-100).
  */
 @DataJpaTest
 @Import(TestcontainersConfiguration.class)

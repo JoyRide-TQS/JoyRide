@@ -9,6 +9,7 @@ import ua.tqs.joyride.dto.operator.CompanyTripResponse;
 import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
+import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.entity.tourist.BookingStatus;
@@ -23,8 +24,9 @@ import ua.tqs.joyride.service.payment.BookingRefunds;
 
 /**
  * Cancelling a trip of the operator's company (SCRUM-55). The trip becomes CANCELLED, so tourists no longer find it,
- * and frees its vehicle and driver (AC6). Its bookings are cancelled: those paid online are refunded in full (AC7), the
- * others are not (AC8), and every tourist is told. Only this trip's bookings change, even inside an itinerary (AC9).
+ * and frees its vehicle and driver (AC6); the vehicle is AVAILABLE again unless it has other scheduled trips
+ * (SCRUM-56). Its bookings are cancelled: those paid online are refunded in full (AC7), the others are not (AC8), and
+ * every tourist is told. Only this trip's bookings change, even inside an itinerary (AC9).
  * Only the company's own (AC11) scheduled (AC10) trips are cancelled.
  */
 @Service
@@ -38,10 +40,12 @@ public class TripCancellationService {
     private final BookingRefunds refunds;
     private final NotificationService notifications;
     private final CurrentUserProvider currentUser;
+    private final VehicleReservations reservations;
 
+    @SuppressWarnings("java:S107") // the repositories, refunds, notifications, the user and the vehicles it frees
     public TripCancellationService(TripRepository trips, TripStatusRepository tripStatuses,
             BookingRepository bookings, BookingStatusRepository bookingStatuses, BookingRefunds refunds,
-            NotificationService notifications, CurrentUserProvider currentUser) {
+            NotificationService notifications, CurrentUserProvider currentUser, VehicleReservations reservations) {
         this.trips = trips;
         this.tripStatuses = tripStatuses;
         this.bookings = bookings;
@@ -49,6 +53,7 @@ public class TripCancellationService {
         this.refunds = refunds;
         this.notifications = notifications;
         this.currentUser = currentUser;
+        this.reservations = reservations;
     }
 
     /** The state an operator sets on a trip: only CANCELLED; the others follow the trip itself. */
@@ -65,8 +70,12 @@ public class TripCancellationService {
 
         trip.setStatus(tripStatuses.findByStatus(TripState.CANCELLED)
                 .orElseThrow(() -> new IllegalStateException("The trip status CANCELLED is missing.")));
+        Vehicle vehicle = trip.getVehicle();
         trip.setVehicle(null);
         trip.setDriver(null);
+        if (vehicle != null) {
+            reservations.release(vehicle, trip.getId()); // SCRUM-56: available again, unless it has other trips
+        }
         cancelTheBookings(trip);
         return TripAccess.toResponse(trip);
     }

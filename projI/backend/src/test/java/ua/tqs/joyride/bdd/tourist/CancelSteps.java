@@ -48,8 +48,8 @@ import ua.tqs.joyride.support.StripeWebhooks;
  * A cancellation is {@code {"bookings": [{"id", "status", "refundPercent", "refundAmount"}], "totalRefund"}}. A paid
  * booking is refunded by BR16 (100% from 24h before the trip, 50% from 2h, nothing after), rounded down to the cent;
  * an unpaid one is not refunded. Refunds are read from the {@code refund} table (one row per refunded booking,
- * V10), as the tourist does not see them; a 0% refund saves no row. Saved data is deleted by
- * {@link #deleteCancellations()} and {@link ua.tqs.joyride.bdd.CommonSteps#tearDown()}.
+ * migration {@code booking_cancellation}), as the tourist does not see them; a 0% refund saves no row. Saved data is
+ * deleted by {@link #deleteCancellations()} and {@link ua.tqs.joyride.bdd.CommonSteps#tearDown()}.
  */
 public class CancelSteps {
 

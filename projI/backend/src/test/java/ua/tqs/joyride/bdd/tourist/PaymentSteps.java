@@ -261,9 +261,9 @@ public class PaymentSteps {
 
     /**
      * Stripe took the money but the booking was not confirmed, so all of it goes back automatically: the payment is
-     * stored as {@code REFUNDED} (column {@code payment.status}, V8), for its whole amount. That the refund is asked
-     * of the gateway is checked by the unit tests of the Payments service (mocked {@code PaymentGatewayPort}) and the
-     * adapter's integration tests.
+     * stored as {@code REFUNDED} (column {@code payment.status}, migration {@code online_payments}), for its whole
+     * amount. That the refund is asked of the gateway is checked by the unit tests of the Payments service (mocked
+     * {@code PaymentGatewayPort}) and the adapter's integration tests.
      */
     @Then("the payment is refunded")
     public void thePaymentIsRefunded() {
