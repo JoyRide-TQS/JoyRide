@@ -1,22 +1,16 @@
 package ua.tqs.joyride.bdd.tourist;
 
 import static io.restassured.RestAssured.given;
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
-import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -34,6 +28,7 @@ import ua.tqs.joyride.bdd.CucumberSpringConfiguration;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.support.MutableClock;
+import ua.tqs.joyride.support.StripeWebhooks;
 
 /**
  * Steps of tourist/pay_booking_online.feature (SCRUM-62). They drive the REST API, like the web UI will, and play
@@ -177,7 +172,7 @@ public class PaymentSteps {
         if (paymentId == null) {
             payTheBooking();
         }
-        webhookResponses.add(sendWebhook(event("payment_intent.succeeded", "succeeded")));
+        webhookResponses.add(sendWebhook(event(StripeWebhooks.PAYMENT_SUCCEEDED)));
         assertStatus2xx(webhookResponses.getLast());
     }
 
@@ -185,7 +180,7 @@ public class PaymentSteps {
     @When("the payment fails")
     public void thePaymentFails() {
         payTheBooking();
-        Response response = sendWebhook(event("payment_intent.payment_failed", "requires_payment_method"));
+        Response response = sendWebhook(event(StripeWebhooks.PAYMENT_FAILED));
         assertStatus2xx(response);
     }
 
@@ -193,7 +188,7 @@ public class PaymentSteps {
     @When("Stripe send(s) the same webhook twice")
     public void stripeSendsTheSameWebhookTwice() {
         payTheBooking();
-        String event = event("payment_intent.succeeded", "succeeded");
+        String event = event(StripeWebhooks.PAYMENT_SUCCEEDED);
         webhookResponses.add(sendWebhook(event));
         codeAfterFirstWebhook = bookingCode(bookingId);
         webhookResponses.add(sendWebhook(event));
@@ -341,64 +336,27 @@ public class PaymentSteps {
         assertThat(paymentId).as("payment id").isNotBlank();
     }
 
-    /**
-     * A Stripe event about the PaymentIntent of the current payment, with a new event id. Amounts are in cents, as
-     * Stripe sends them.
-     */
-    private String event(String type, String intentStatus) {
-        return """
-                {
-                  "id": "evt_test_%s",
-                  "object": "event",
-                  "type": "%s",
-                  "livemode": false,
-                  "created": %d,
-                  "data": {
-                    "object": {
-                      "id": "pi_test_%s",
-                      "object": "payment_intent",
-                      "amount": %d,
-                      "currency": "eur",
-                      "status": "%s",
-                      "metadata": {
-                        "paymentId": "%s"
-                      }
-                    }
-                  }
-                }
-                """.formatted(UUID.randomUUID().toString().replace("-", ""), type, Instant.now().getEpochSecond(),
-                paymentId.replace("-", ""), paymentAmount.movePointRight(2).intValueExact(), intentStatus, paymentId);
+    /** A Stripe event about the PaymentIntent of the current payment, with a new event id. */
+    private String event(String type) {
+        return StripeWebhooks.paymentIntentEvent(type, paymentId, paymentAmount.movePointRight(2).longValueExact());
     }
 
-    /** Posts the event as Stripe does: signed, and without the tourist's access token. */
+    /**
+     * Posts the event as Stripe does: signed with the webhook secret, and without the tourist's access token. The
+     * signature's timestamp is the real time, not the scenario's clock: the Stripe SDK refuses events signed more
+     * than five minutes from the system time.
+     */
     private static Response sendWebhook(String event) {
         RequestSpecification loggedIn = RestAssured.requestSpecification;
         RestAssured.requestSpecification = null;
         try {
             return given().contentType(ContentType.JSON)
-                    .header("Stripe-Signature", signature(event))
+                    .header("Stripe-Signature",
+                            StripeWebhooks.signature(event, CucumberSpringConfiguration.STRIPE_WEBHOOK_SECRET))
                     .body(event)
                     .when().post(WEBHOOK);
         } finally {
             RestAssured.requestSpecification = loggedIn;
-        }
-    }
-
-    /**
-     * Stripe's signature: {@code t=<timestamp>,v1=<HMAC-SHA256 of "<timestamp>.<payload>" with the webhook secret>}.
-     * The timestamp is the real time, not the scenario's clock: the Stripe SDK refuses events signed more than five
-     * minutes from the system time.
-     */
-    private static String signature(String payload) {
-        long timestamp = Instant.now().getEpochSecond();
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(CucumberSpringConfiguration.STRIPE_WEBHOOK_SECRET.getBytes(UTF_8),
-                    "HmacSHA256"));
-            byte[] signed = mac.doFinal((timestamp + "." + payload).getBytes(UTF_8));
-            return "t=" + timestamp + ",v1=" + HexFormat.of().formatHex(signed);
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
         }
     }
 

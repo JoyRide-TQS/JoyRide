@@ -39,6 +39,8 @@
     <springdoc.version>3.2.0</springdoc.version>
     <!-- Stripe's Java SDK (SCRUM-62): PaymentIntents, refunds and webhook signatures -->
     <stripe-java.version>34.1.0</stripe-java.version>
+    <!-- Stands in for Stripe's API in the adapter's integration tests -->
+    <wiremock.version>3.13.2</wiremock.version>
     <!-- Overrides the Swagger UI bundled by springdoc (5.34.0). 5.34.1 ships DOMPurify 3.4.17, which fixes
       CVE-2026-116802, CVE-2026-116803 and CVE-2026-116804 (CVSS 10.0). Also read by
       springdoc.swagger-ui.version in application.properties; remove both when springdoc bundles >= 5.34.1. -->
@@ -196,6 +198,12 @@
     </dependency>
 
     <!-- HTTP calls against the running app in integration/BDD tests -->
+    <dependency>
+      <groupId>org.wiremock</groupId>
+      <artifactId>wiremock-standalone</artifactId>
+      <version>${wiremock.version}</version>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>io.rest-assured</groupId>
       <artifactId>rest-assured</artifactId>

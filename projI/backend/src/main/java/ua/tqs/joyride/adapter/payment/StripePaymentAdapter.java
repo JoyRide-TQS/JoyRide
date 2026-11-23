@@ -33,8 +33,6 @@ public class StripePaymentAdapter implements PaymentGatewayPort {
     public static final String PAYMENT_ID_METADATA = "paymentId";
 
     private static final String CURRENCY = "eur";
-    private static final int CONNECT_TIMEOUT_MS = 5_000;
-    private static final int READ_TIMEOUT_MS = 10_000;
     private static final int NETWORK_RETRIES = 2;
 
     private final StripeClient stripe;
@@ -47,8 +45,8 @@ public class StripePaymentAdapter implements PaymentGatewayPort {
         }
         StripeClient.StripeClientBuilder builder = StripeClient.builder()
                 .setApiKey(apiKey)
-                .setConnectTimeout(CONNECT_TIMEOUT_MS)
-                .setReadTimeout(READ_TIMEOUT_MS)
+                .setConnectTimeout(Math.toIntExact(properties.connectTimeout().toMillis()))
+                .setReadTimeout(Math.toIntExact(properties.readTimeout().toMillis()))
                 .setMaxNetworkRetries(NETWORK_RETRIES);
         if (properties.apiBase() != null && !properties.apiBase().isBlank()) {
             builder.setApiBase(properties.apiBase());
