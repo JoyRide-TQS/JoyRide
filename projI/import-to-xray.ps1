@@ -110,6 +110,24 @@ function Get-ActiveSprint($JiraHeaders) {
     return $sprints[0]
 }
 
+# Dry-run: confirma que o filtro do board inclui Test Executions (senao nao aparecem no sprint)
+function Test-BoardShowsTestExecutions($JiraHeaders) {
+    $jql = [uri]::EscapeDataString("issuetype = ""Test Execution""")
+    try {
+        $resp = Invoke-RestMethod -Method Get -Headers $JiraHeaders `
+            -Uri "$JiraBaseUrl/rest/agile/1.0/board/$BoardId/issue?jql=$jql&maxResults=1&fields=summary"
+    } catch {
+        Write-Warn "[dry-run] Nao consegui ler as issues do board $BoardId ($($_.Exception.Message))."
+        return
+    }
+    $issues = @($resp.issues | Where-Object { $_ })
+    if ($issues.Count -gt 0) {
+        Write-Host "[dry-run] O board $BoardId mostra Test Executions (por exemplo $($issues[0].key))."
+    } else {
+        Write-Warn "[dry-run] O board $BoardId nao mostra nenhuma Test Execution: o filtro do board pode nao incluir esse tipo, e a Test Execution nao aparecera no sprint."
+    }
+}
+
 function Move-IssueToSprint($JiraHeaders, $Sprint, [string]$IssueKey) {
     $body = ConvertTo-Json -InputObject @{ issues = @($IssueKey) } -Compress
     try {
@@ -221,6 +239,10 @@ if (-not $OnlyFeatures) {
     if ($DryRun) {
         Write-Host "[dry-run] info.json que seria enviado:`n$info"
         if ($sprint) { Write-Host "[dry-run] A Test Execution seria movida para o sprint '$($sprint.name)' (id $($sprint.id))." }
+        if ($jiraHeaders) { Test-BoardShowsTestExecutions $jiraHeaders }
+        if ($env:GITHUB_STEP_SUMMARY) {
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Xray (dry-run): criaria a Test Execution '$summary'; nada foi criado."
+        }
         Write-Host "[dry-run] Nada foi criado nem alterado no Xray ou no Jira." -ForegroundColor Green
         return
     }

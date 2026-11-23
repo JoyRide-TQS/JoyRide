@@ -6,7 +6,7 @@
 #                     JaCoCo coverage check, SonarQube analysis and quality gate
 #   dependency-check  OWASP Dependency-Check on the Maven dependencies (fails on CVSS >= 7)
 #   container-scan    builds the backend Docker image and scans it with Trivy (fails on HIGH/CRITICAL)
-# Push to dev or main only:
+# Push to dev or main only (a manual run only does a dry run of it):
 #   xray-import       Cucumber results imported into Xray, in the active Jira sprint (never fails the run)
 # Push to main or manual run only:
 #   e2e               Playwright end-to-end tests of the web UI against the Docker Compose stack
@@ -121,12 +121,14 @@ jobs:
   # Push to dev or main only: one Test Execution per push (each merged pull request), none for pull
   # requests (whose runs from forks have no secrets). It also runs when tests failed, so that the
   # failures reach Xray. Xray or Jira being down leaves a warning and never fails the run.
+  # A manual run (workflow_dispatch) only does a dry run: it checks the secrets, the active sprint
+  # and the Test of each scenario, and creates nothing in Xray or Jira.
   xray-import:
     name: Import Cucumber results into Xray
     needs: build
     if: >-
-      !cancelled() && github.event_name == 'push' &&
-      (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')
+      !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' &&
+      (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -164,7 +166,8 @@ jobs:
             exit 0
           }
           ./projI/import-to-xray.ps1 -OnlyResults -CucumberJson $results.FullName -ProjectKey $env:XRAY_PROJECT_KEY `
-            -JiraBaseUrl $env:JIRA_BASE_URL -BoardId $env:JIRA_BOARD_ID -SummaryPrefix "CI #$env:GITHUB_RUN_NUMBER"
+            -JiraBaseUrl $env:JIRA_BASE_URL -BoardId $env:JIRA_BOARD_ID -SummaryPrefix "CI #$env:GITHUB_RUN_NUMBER" `
+            -DryRun:($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch')
 
       - name: Warn that the results did not reach Xray
         if: steps.reports.outcome == 'failure' || steps.xray.outcome == 'failure'
