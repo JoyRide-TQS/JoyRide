@@ -318,6 +318,11 @@ public class PaymentSteps {
 
     // ----- Helpers -----
 
+    /** The booking of "a PENDING_PAYMENT booking", for other steps of the same scenario (e.g. cancelling it). */
+    String bookingId() {
+        return bookingId;
+    }
+
     /** The tourist starts the online payment of the booking; it must be accepted. */
     private void payTheBooking() {
         Response payment = startPayment(BOOKINGS + "/" + bookingId + "/payments");
@@ -344,9 +349,9 @@ public class PaymentSteps {
     /**
      * Posts the event as Stripe does: signed with the webhook secret, and without the tourist's access token. The
      * signature's timestamp is the real time, not the scenario's clock: the Stripe SDK refuses events signed more
-     * than five minutes from the system time.
+     * than five minutes from the system time. Also used by {@link CancelSteps} to pay the bookings it cancels.
      */
-    private static Response sendWebhook(String event) {
+    static Response sendWebhook(String event) {
         RequestSpecification loggedIn = RestAssured.requestSpecification;
         RestAssured.requestSpecification = null;
         try {
