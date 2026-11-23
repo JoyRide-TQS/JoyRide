@@ -1,9 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
 import { CartItemCard } from '../../components/tourist/cart/CartItemCard'
 import { EmptyCart } from '../../components/tourist/cart/EmptyCart'
 import { OrderSummary } from '../../components/tourist/cart/OrderSummary'
-import { ClockIcon } from '../../components/tourist/icons'
+import { RemoveFromCartDialog } from '../../components/tourist/cart/RemoveFromCartDialog'
+import { useCartRemoval } from '../../components/tourist/cart/useCartRemoval'
+import { ClockIcon, CloseIcon } from '../../components/tourist/icons'
+import { Toast } from '../../components/tourist/Toast'
 import { useCart } from '../../hooks/useCart'
 import { apiErrorMessage } from '../../services/ApiError'
 import { cartKeys, payCart, paymentKeys } from '../../services/cart'
@@ -12,7 +16,8 @@ import { bookingIdsOf } from '../../utils/cart'
 /**
  * The tourist's cart (SCRUM-62): their unpaid bookings, each single trip as an item and each itinerary as one item
  * (paid in one step, BR25), with the total and Checkout, which pays everything in one payment. Items leave the cart
- * when their 15 minutes to pay are over (BR15).
+ * when their 15 minutes to pay are over (BR15), or when the tourist removes them with × (SCRUM-61): a single trip, a
+ * whole itinerary or one trip of it, cancelled after the tourist confirms.
  */
 export function CartPage() {
   const cart = useCart()
@@ -27,6 +32,7 @@ export function CartPage() {
     // e.g. an item expired meanwhile: show the cart as it is now
     onError: () => void queryClient.invalidateQueries({ queryKey: cartKeys.all }),
   })
+  const removal = useCartRemoval()
   const empty = cart.loaded && cart.items.length === 0
 
   return (
@@ -51,14 +57,11 @@ export function CartPage() {
           {empty && <EmptyCart />}
           {cart.items.length > 0 && (
             <>
-              <p className="flex items-center gap-3 border-l-4 border-brand-orange bg-brand-yellow/15 px-4 py-3 text-sm text-gray-800">
-                <ClockIcon className="h-5 w-5 shrink-0 text-brand-navy" />
-                Your seats are held for 15 minutes after booking. Items you do not pay by then leave the cart.
-              </p>
-              <ul className="mt-4 space-y-4">
+              <HoldNotice />
+              <ul className="space-y-4">
                 {cart.items.map((item) => (
                   <li key={item.key}>
-                    <CartItemCard item={item} now={cart.now} />
+                    <CartItemCard item={item} now={cart.now} onRemove={removal.ask} removing={removal.removing} />
                   </li>
                 ))}
               </ul>
@@ -76,8 +79,62 @@ export function CartPage() {
           />
         </aside>
       </div>
+
+      <RemoveFromCartDialog
+        removal={removal.asking}
+        removing={removal.removing}
+        onConfirm={removal.confirm}
+        onClose={removal.dismiss}
+      />
+      {removal.toast && <Toast key={removal.toast.id} message={removal.toast.message} onClose={removal.closeToast} />}
     </div>
   )
+}
+
+/** Remembered for the browser tab, so the notice does not come back on every visit to the cart. */
+const HOLD_NOTICE_CLOSED = 'joyride.cart.holdNoticeClosed'
+
+/** BR15, said once: unpaid items leave the cart after 15 minutes. The tourist can close it. */
+function HoldNotice() {
+  const [closed, setClosed] = useState(() => readFlag(HOLD_NOTICE_CLOSED))
+  if (closed) return null
+
+  function close() {
+    setClosed(true)
+    writeFlag(HOLD_NOTICE_CLOSED)
+  }
+
+  return (
+    <div className="mb-4 flex items-center gap-3 border-l-4 border-brand-orange bg-brand-yellow/15 py-3 pr-2 pl-4 text-sm text-gray-800">
+      <ClockIcon className="h-5 w-5 shrink-0 text-brand-navy" />
+      <p className="flex-1">Your seats are held for 15 minutes after booking. Items you do not pay by then leave the cart.</p>
+      <button
+        type="button"
+        onClick={close}
+        aria-label="Close this notice"
+        className="flex h-8 w-8 shrink-0 items-center justify-center text-gray-500 hover:bg-brand-yellow/30 hover:text-brand-navy"
+      >
+        <CloseIcon className="h-4 w-4" />
+      </button>
+    </div>
+  )
+}
+
+/** sessionStorage can be unavailable (e.g. blocked site data): the notice then just shows again. */
+function readFlag(key: string): boolean {
+  try {
+    return sessionStorage.getItem(key) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function writeFlag(key: string) {
+  try {
+    sessionStorage.setItem(key, 'true')
+  } catch {
+    // Not remembered: closed until the page is opened again
+  }
 }
 
 function LoadingCart() {

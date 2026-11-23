@@ -1,22 +1,47 @@
 import type { BookingDetails } from '../../../types/booking'
 import type { CartItem } from '../../../utils/cart'
 import { formatDay, formatPrice, formatTime, seatsLabel, vehicleLabel } from '../../../utils/tripFormat'
-import { CalendarIcon, SeatIcon, VehicleTypeIcon } from '../icons'
+import { CalendarIcon, CloseIcon, SeatIcon, VehicleTypeIcon } from '../icons'
 import { PayBy } from './PayBy'
+import type { CartRemoval } from './useCartRemoval'
 
-/** An item of the cart: a single trip, or an itinerary shown as one item with its trips inside. */
-export function CartItemCard({ item, now }: { item: CartItem; now: number }) {
+interface CartItemCardProps {
+  item: CartItem
+  now: number
+  /** × was clicked: asks to take this out of the cart (SCRUM-61) */
+  onRemove: (removal: CartRemoval) => void
+  /** A removal is on its way: the × are disabled */
+  removing: boolean
+}
+
+/**
+ * An item of the cart: a single trip, or an itinerary shown as one item with its trips inside. Each has × to take it
+ * out of the cart (SCRUM-61): the single trip, the whole itinerary, or one trip of the itinerary.
+ */
+export function CartItemCard({ item, now, onRemove, removing }: CartItemCardProps) {
   return item.kind === 'trip' ? (
-    <SingleTrip booking={item.booking} now={now} />
+    <SingleTrip
+      booking={item.booking}
+      now={now}
+      onRemove={() => onRemove({ kind: 'trip', booking: item.booking })}
+      removing={removing}
+    />
   ) : (
-    <ItineraryItem item={item} now={now} />
+    <ItineraryItem item={item} now={now} onRemove={onRemove} removing={removing} />
   )
 }
 
-function SingleTrip({ booking, now }: { booking: BookingDetails; now: number }) {
+interface SingleTripProps {
+  booking: BookingDetails
+  now: number
+  onRemove: () => void
+  removing: boolean
+}
+
+function SingleTrip({ booking, now, onRemove, removing }: SingleTripProps) {
   const { trip } = booking
   return (
-    <article className="flex gap-4 border border-gray-200 bg-white p-5">
+    <article className="relative flex gap-4 border border-gray-200 bg-white p-5 pr-14">
       <VehicleBadge type={trip.vehicleType} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
@@ -40,15 +65,26 @@ function SingleTrip({ booking, now }: { booking: BookingDetails; now: number }) 
           <PayBy expiresAt={booking.expiresAt} now={now} />
         </div>
       </div>
+      <RemoveButton label={`Remove ${trip.title} from the cart`} onClick={onRemove} disabled={removing} corner />
     </article>
   )
 }
 
-/** One item for the whole itinerary: paid in one step, but each trip keeps its own company and price (BR25). */
-function ItineraryItem({ item, now }: { item: Extract<CartItem, { kind: 'itinerary' }>; now: number }) {
+interface ItineraryItemProps {
+  item: Extract<CartItem, { kind: 'itinerary' }>
+  now: number
+  onRemove: (removal: CartRemoval) => void
+  removing: boolean
+}
+
+/**
+ * One item for the whole itinerary: paid in one step, but each trip keeps its own company and price (BR25). × on the
+ * item removes the whole itinerary; × on a trip removes only that trip, and the others are still paid together.
+ */
+function ItineraryItem({ item, now, onRemove, removing }: ItineraryItemProps) {
   const tripCount = item.bookings.length
   return (
-    <article className="border border-gray-200 bg-white p-5">
+    <article className="relative border border-gray-200 bg-white p-5 pr-14">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div>
           <p className="text-xs font-semibold tracking-widest text-brand-orange uppercase">Itinerary</p>
@@ -71,14 +107,53 @@ function ItineraryItem({ item, now }: { item: Extract<CartItem, { kind: 'itinera
                 {booking.trip.companyName} · {vehicleLabel(booking.trip.vehicleType)}
               </p>
             </div>
-            <p className="shrink-0 text-sm font-semibold text-gray-800">{formatPrice(booking.price)}</p>
+            <div className="flex shrink-0 items-start gap-1">
+              <p className="text-sm font-semibold text-gray-800">{formatPrice(booking.price)}</p>
+              <RemoveButton
+                label={`Remove ${booking.trip.title} from the itinerary`}
+                onClick={() => onRemove({ kind: 'itinerary-trip', booking, tripsInItinerary: tripCount })}
+                disabled={removing}
+              />
+            </div>
           </li>
         ))}
       </ol>
       <div className="mt-3">
         <PayBy expiresAt={item.expiresAt} now={now} />
       </div>
+      <RemoveButton
+        label="Remove the whole itinerary from the cart"
+        onClick={() => onRemove({ kind: 'itinerary', itineraryId: item.itineraryId, trips: item.bookings })}
+        disabled={removing}
+        corner
+      />
     </article>
+  )
+}
+
+interface RemoveButtonProps {
+  label: string
+  onClick: () => void
+  disabled: boolean
+  /** In the top right corner of its card, as on the itinerary page; otherwise beside a trip's price */
+  corner?: boolean
+}
+
+/** × to take something out of the cart, like the one that removes a trip from the itinerary (SCRUM-60). */
+function RemoveButton({ label, onClick, disabled, corner = false }: RemoveButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      title={label}
+      className={`flex items-center justify-center text-gray-500 hover:bg-gray-100 hover:text-brand-navy disabled:opacity-40 ${
+        corner ? 'absolute top-3 right-3 h-9 w-9' : '-mt-1.5 h-8 w-8'
+      }`}
+    >
+      <CloseIcon className={corner ? 'h-5 w-5' : 'h-4 w-4'} />
+    </button>
   )
 }
 
