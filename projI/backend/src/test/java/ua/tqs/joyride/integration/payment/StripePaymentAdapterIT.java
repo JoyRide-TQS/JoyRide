@@ -117,7 +117,7 @@ class StripePaymentAdapterIT {
                     .withHeader("Content-Type", "application/json")
                     .withBody("""
                             {"error": {"type": "card_error", "code": "card_declined",
-                             "message": "Your card was declined."}}
+                                "message": "Your card was declined."}}
                             """)));
             UUID paymentId = UUID.randomUUID();
             BigDecimal amount = new BigDecimal("30.00");
@@ -168,7 +168,7 @@ class StripePaymentAdapterIT {
         void refundsTheAmountOfThePaymentIntentWithItsIdempotencyKey() {
             stripe.stubFor(post(urlEqualTo(REFUNDS)).willReturn(okJson("""
                     {"id": "re_1", "object": "refund", "amount": 3000, "currency": "eur",
-                     "payment_intent": "pi_123", "status": "succeeded"}
+                        "payment_intent": "pi_123", "status": "succeeded"}
                     """)));
 
             adapter.refund("pi_123", new BigDecimal("30.00"), "refund-1");
@@ -221,7 +221,7 @@ class StripePaymentAdapterIT {
     private static String paymentIntent(String id, String clientSecret) {
         return """
                 {"id": "%s", "object": "payment_intent", "amount": 3000, "currency": "eur",
-                 "client_secret": "%s", "status": "requires_payment_method"}
+                    "client_secret": "%s", "status": "requires_payment_method"}
                 """.formatted(id, clientSecret);
     }
 }

@@ -32,21 +32,21 @@ public final class StripeWebhooks {
         String intentStatus = PAYMENT_SUCCEEDED.equals(type) ? "succeeded" : "requires_payment_method";
         return """
                 {
-                  "id": "evt_test_%s",
-                  "object": "event",
-                  "type": "%s",
-                  "livemode": false,
-                  "created": %d,
-                  "data": {
-                    "object": {
-                      "id": "pi_test_%s",
-                      "object": "payment_intent",
-                      "amount": %d,
-                      "currency": "eur",
-                      "status": "%s",
-                      "metadata": %s
+                    "id": "evt_test_%s",
+                    "object": "event",
+                    "type": "%s",
+                    "livemode": false,
+                    "created": %d,
+                    "data": {
+                        "object": {
+                            "id": "pi_test_%s",
+                            "object": "payment_intent",
+                            "amount": %d,
+                            "currency": "eur",
+                            "status": "%s",
+                            "metadata": %s
+                        }
                     }
-                  }
                 }
                 """.formatted(compactUuid(), type, Instant.now().getEpochSecond(), compactUuid(), amountCents,
                 intentStatus, metadata);
