@@ -8,6 +8,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,6 +21,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Size;
 
+import ua.tqs.joyride.dto.tourist.TripDetailsResponse;
 import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse;
 import ua.tqs.joyride.dto.tourist.TripSearchFilters;
 import ua.tqs.joyride.dto.tourist.TripSearchResponse;
@@ -27,7 +29,7 @@ import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.service.tourist.TripSearchService;
 
 /**
- * Trips that tourists can book (SCRUM-58).
+ * Trips that tourists can search (SCRUM-58) and open to book (SCRUM-59).
  */
 @RestController
 @RequestMapping("/api/v1/trips")
@@ -78,5 +80,19 @@ public class TripController {
     @ApiResponse(responseCode = "200", description = "The choices (possibly none)")
     public TripFilterOptionsResponse filterOptions() {
         return tripSearchService.filterOptions();
+    }
+
+    @GetMapping("/{id}")
+    @PreAuthorize("hasRole('TOURIST')")
+    @Operation(summary = "One trip, for its booking page",
+            description = "The trip whatever its state, with the seats left (BR11, BR15), the most seats one person "
+                    + "may book on it (maxSeatsPerPerson, BR33) and whether it can still be booked (bookable: "
+                    + "scheduled, not started and departing in 30 minutes or more, BR12).")
+    @ApiResponse(responseCode = "200", description = "The trip")
+    @ApiResponse(responseCode = "404", description = "No such trip",
+            content = @Content(mediaType = "application/problem+json",
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    public TripDetailsResponse getTrip(@PathVariable UUID id) {
+        return tripSearchService.getTrip(id);
     }
 }

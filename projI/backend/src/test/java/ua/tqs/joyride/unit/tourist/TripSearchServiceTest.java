@@ -1,6 +1,7 @@
 package ua.tqs.joyride.unit.tourist;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -8,10 +9,12 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -25,23 +28,28 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
+import ua.tqs.joyride.dto.tourist.TripDetailsResponse;
 import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse;
 import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.CompanyOption;
 import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.DeparturePointOption;
 import ua.tqs.joyride.dto.tourist.TripSearchFilters;
 import ua.tqs.joyride.dto.tourist.TripSearchResponse;
 import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.TripState;
+import ua.tqs.joyride.entity.TripStatus;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleType;
+import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.CompanyRow;
 import ua.tqs.joyride.repository.DeparturePointRow;
 import ua.tqs.joyride.repository.TripRepository;
-import ua.tqs.joyride.repository.TripSearchRow;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
+import ua.tqs.joyride.repository.tourist.BookingRepository;
+import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
 import ua.tqs.joyride.service.tourist.TripSearchService;
 
 
@@ -50,6 +58,7 @@ class TripSearchServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
     private static final Instant CUTOFF = Instant.parse("2026-12-01T09:30:00Z");
+    private static final Instant UNPAID_SINCE = Instant.parse("2026-12-01T08:45:00Z");
 
     @Mock
     private TripRepository trips;
@@ -60,12 +69,15 @@ class TripSearchServiceTest {
     @Mock
     private CompanyRepository companies;
 
+    @Mock
+    private BookingRepository bookings;
+
     private TripSearchService service;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE);
-        service = new TripSearchService(trips, hubs, companies, clock);
+        service = new TripSearchService(trips, hubs, companies, bookings, clock);
     }
 
     @Nested
@@ -75,7 +87,7 @@ class TripSearchServiceTest {
         void withoutFiltersAsksForEveryTripFromThirtyMinutesFromNow() {
             service.search(TripSearchFilters.none());
 
-            verify(trips).searchAvailable(CUTOFF, null, null, null, null);
+            verify(trips).searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE);
         }
 
         @Test
@@ -99,14 +111,14 @@ class TripSearchServiceTest {
         void aDateFilterAsksForTheWholeDayInPortugueseTime(LocalDate date, Instant startOfDay, Instant endOfDay) {
             service.search(new TripSearchFilters(date, null, null, null));
 
-            verify(trips).searchAvailable(startOfDay, endOfDay, null, null, null);
+            verify(trips).searchAvailable(startOfDay, endOfDay, null, null, null, UNPAID_SINCE);
         }
 
         @Test
         void todayStartsAtTheCutoffNotAtMidnight() {
             service.search(new TripSearchFilters(LocalDate.of(2026, 12, 1), null, null, null));
 
-            verify(trips).searchAvailable(CUTOFF, Instant.parse("2026-12-02T00:00:00Z"), null, null, null);
+            verify(trips).searchAvailable(CUTOFF, Instant.parse("2026-12-02T00:00:00Z"), null, null, null, UNPAID_SINCE);
         }
 
         @Test
@@ -124,21 +136,21 @@ class TripSearchServiceTest {
 
             service.search(new TripSearchFilters(null, companyId, VehicleCategory.TUKTUK, "Hub Centro"));
 
-            verify(trips).searchAvailable(CUTOFF, null, companyId, VehicleCategory.TUKTUK, "Hub Centro");
+            verify(trips).searchAvailable(CUTOFF, null, companyId, VehicleCategory.TUKTUK, "Hub Centro", UNPAID_SINCE);
         }
 
         @Test
         void ignoresSpacesAroundTheDeparturePoint() {
             service.search(new TripSearchFilters(null, null, null, "  Hub Centro  "));
 
-            verify(trips).searchAvailable(CUTOFF, null, null, null, "Hub Centro");
+            verify(trips).searchAvailable(CUTOFF, null, null, null, "Hub Centro", UNPAID_SINCE);
         }
 
         @Test
         void aBlankDeparturePointIsNoFilter() {
             service.search(new TripSearchFilters(null, null, null, "   "));
 
-            verify(trips).searchAvailable(CUTOFF, null, null, null, null);
+            verify(trips).searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE);
         }
     }
 
@@ -272,10 +284,57 @@ class TripSearchServiceTest {
         }
     }
 
+    /** The booking page of one trip (SCRUM-59). */
+    @Nested
+    class OneTrip {
+
+        /** Seats left count the bookings that hold seats (BR11, BR15); the limit per person is the vehicle's (BR33). */
+        @Test
+        void showsTheTripWithItsSeatsLeftAndTheLimitPerPerson() {
+            Trip trip = anyTripWithCapacity(4);
+            trip.getHub().setAddress("Canal Central, Aveiro");
+            when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+            when(bookings.seatsHeldOnTrip(trip.getId(), UNPAID_SINCE)).thenReturn(3);
+
+            TripDetailsResponse details = service.getTrip(trip.getId());
+
+            assertThat(details.title()).isEqualTo("Synthetic trip");
+            assertThat(details.departurePoint()).isEqualTo("Hub Ria");
+            assertThat(details.departureAddress()).isEqualTo("Canal Central, Aveiro");
+            assertThat(details.endTime()).isEqualTo(Instant.parse("2026-12-02T11:00:00Z"));
+            assertThat(details.durationMinutes()).isEqualTo(60);
+            assertThat(details.seatsLeft()).isEqualTo(1);
+            assertThat(details.full()).isFalse();
+            assertThat(details.maxSeatsPerPerson()).isEqualTo(4);
+            assertThat(details.bookable()).isTrue();
+        }
+
+        /** BR12: the page is still shown, but says the trip can no longer be booked. */
+        @ParameterizedTest
+        @CsvSource({"PT29M59S, SCHEDULED, false", "PT30M, SCHEDULED, true", "PT2H, CANCELLED, false"})
+        void saysWhetherTheTripCanStillBeBooked(Duration toDeparture, TripState state, boolean bookable) {
+            Trip trip = trip("Synthetic trip", "Company A", "Hub Ria", VehicleCategory.MOLICEIRO,
+                    NOW.plus(toDeparture), NOW.plus(toDeparture).plus(Duration.ofHours(1)), 10);
+            TripStatus status = new TripStatus();
+            status.setStatus(state);
+            trip.setStatus(status);
+            when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+
+            assertThat(service.getTrip(trip.getId()).bookable()).isEqualTo(bookable);
+        }
+
+        @Test
+        void unknownTripIsNotFound() {
+            UUID unknown = UUID.randomUUID();
+
+            assertThatThrownBy(() -> service.getTrip(unknown)).isInstanceOf(ResourceNotFoundException.class);
+        }
+    }
+
     // ----- Helpers -----
 
     private void found(TripSearchRow... rows) {
-        when(trips.searchAvailable(any(), any(), any(), any(), any())).thenReturn(List.of(rows));
+        when(trips.searchAvailable(any(), any(), any(), any(), any(), any())).thenReturn(List.of(rows));
     }
 
     private static Trip anyTripWithCapacity(int capacity) {
@@ -304,6 +363,9 @@ class TripSearchServiceTest {
         trip.setScheduledEnd(end);
         trip.setPrice(new BigDecimal("15.00"));
         trip.setCapacity(capacity);
+        TripStatus scheduled = new TripStatus();
+        scheduled.setStatus(TripState.SCHEDULED);
+        trip.setStatus(scheduled);
         return trip;
     }
 }

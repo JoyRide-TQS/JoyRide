@@ -10,11 +10,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.config.ClockConfig;
+import ua.tqs.joyride.dto.tourist.TripDetailsResponse;
 import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse;
 import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.CompanyOption;
 import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse.DeparturePointOption;
@@ -22,11 +24,13 @@ import ua.tqs.joyride.dto.tourist.TripSearchFilters;
 import ua.tqs.joyride.dto.tourist.TripSearchResponse;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
+import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.DeparturePointRow;
 import ua.tqs.joyride.repository.TripRepository;
-import ua.tqs.joyride.repository.TripSearchRow;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
+import ua.tqs.joyride.repository.tourist.BookingRepository;
+import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
 
 /**
  * Search of available trips for tourists (SCRUM-58). Only trips that can still be booked are offered: scheduled,
@@ -41,13 +45,45 @@ public class TripSearchService {
     private final TripRepository trips;
     private final HubRepository hubs;
     private final CompanyRepository companies;
+    private final BookingRepository bookings;
     private final Clock clock;
 
-    public TripSearchService(TripRepository trips, HubRepository hubs, CompanyRepository companies, Clock clock) {
+    public TripSearchService(TripRepository trips, HubRepository hubs, CompanyRepository companies,
+            BookingRepository bookings, Clock clock) {
         this.trips = trips;
         this.hubs = hubs;
         this.companies = companies;
+        this.bookings = bookings;
         this.clock = clock;
+    }
+
+    /**
+     * One trip, for its booking page (SCRUM-59), whatever its state: the page says when it can no longer be booked
+     * ({@code bookable}, BR12). Seats left are counted like for booking (BR11, BR15); the limit per person is BR33.
+     */
+    @Transactional(readOnly = true)
+    public TripDetailsResponse getTrip(UUID id) {
+        Trip trip = trips.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Trip " + id + " not found."));
+        Instant now = clock.instant();
+        long seatsHeld = bookings.seatsHeldOnTrip(trip.getId(), now.minus(BookingService.TIME_TO_PAY));
+        int seatsLeft = seatsLeft(trip, seatsHeld);
+        VehicleCategory vehicleType = trip.getVehicle().getType().getType();
+        return new TripDetailsResponse(
+                trip.getId(),
+                trip.getTitle(),
+                trip.getCompany().getName(),
+                vehicleType,
+                trip.getHub().getName(),
+                trip.getHub().getAddress(),
+                trip.getScheduledStart(),
+                trip.getScheduledEnd(),
+                Duration.between(trip.getScheduledStart(), trip.getScheduledEnd()).toMinutes(),
+                trip.getPrice(),
+                seatsLeft,
+                seatsLeft == 0,
+                vehicleType.maxSeatsPerPerson(),
+                BookingService.isBookable(trip, now));
     }
 
     /**
@@ -98,10 +134,15 @@ public class TripSearchService {
         }
 
         return trips.searchAvailable(notBefore, before, filters.companyId(), filters.vehicleType(),
-                        departurePoint(filters.departurePoint()))
+                        departurePoint(filters.departurePoint()), clock.instant().minus(BookingService.TIME_TO_PAY))
                 .stream()
                 .map(TripSearchService::toResponse)
                 .toList();
+    }
+
+    /** Seats not held by bookings; never negative. */
+    public static int seatsLeft(Trip trip, long seatsHeld) {
+        return (int) Math.max(0, trip.getCapacity() - seatsHeld);
     }
 
     private static String departurePoint(String name) {
@@ -110,7 +151,7 @@ public class TripSearchService {
 
     private static TripSearchResponse toResponse(TripSearchRow row) {
         Trip trip = row.trip();
-        int seatsLeft = (int) Math.max(0, trip.getCapacity() - row.bookedSeats());
+        int seatsLeft = seatsLeft(trip, row.bookedSeats());
         return new TripSearchResponse(
                 trip.getId(),
                 trip.getTitle(),

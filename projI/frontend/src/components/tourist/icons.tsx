@@ -131,3 +131,28 @@ export function CloseIcon({ className = 'h-4 w-4' }: IconProps) {
     </svg>
   )
 }
+
+export function CheckIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M8.5 12.2l2.3 2.3 4.7-4.8" />
+    </svg>
+  )
+}
+
+export function MinusIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M6 12h12" />
+    </svg>
+  )
+}
+
+export function PlusIcon({ className = 'h-4 w-4' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M12 6v12M6 12h12" />
+    </svg>
+  )
+}

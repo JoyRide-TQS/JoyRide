@@ -3,16 +3,16 @@ package ua.tqs.joyride.entity.tourist;
 import java.math.BigDecimal;
 import java.time.Instant;
 
-import org.hibernate.annotations.CreationTimestamp;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 import ua.tqs.joyride.entity.BaseEntity;
+import ua.tqs.joyride.entity.Itinerary;
 import ua.tqs.joyride.entity.Trip;
 
 @Entity
@@ -38,7 +38,15 @@ public class Booking extends BaseEntity {
 
     private String code;
 
-    @CreationTimestamp
+    /** The itinerary this booking was made with (SCRUM-60); null for a booking of a single trip. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "itinerary_id")
+    private Itinerary itinerary;
+
+    /**
+     * When the booking was made; the 15 minutes to pay it start here (BR15). Set by the service from the platform
+     * clock, so the rule can be tested at its exact boundary.
+     */
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -93,8 +101,28 @@ public class Booking extends BaseEntity {
         this.code = code;
     }
 
+    public Itinerary getItinerary() {
+        return itinerary;
+    }
+
+    public void setItinerary(Itinerary itinerary) {
+        this.itinerary = itinerary;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    /** Bookings saved without a creation time (e.g. test data) get the current time, as the column requires one. */
+    @PrePersist
+    void defaultCreatedAt() {
+        if (createdAt == null) {
+            createdAt = Instant.now();
+        }
     }
 
     public Instant getCheckedInAt() {

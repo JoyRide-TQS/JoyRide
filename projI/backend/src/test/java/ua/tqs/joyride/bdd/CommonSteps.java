@@ -153,12 +153,7 @@ public class CommonSteps {
 
     @Given("I am logged in as a tourist")
     public void iAmLoggedInAsATourist() {
-        User user = users.save(TestData.user());
-        Tourist tourist = new Tourist();
-        tourist.setUser(user);
-        tourists.save(tourist);
-        touristUserIds.add(user.getId());
-        sendTokenOf(user, "TOURIST");
+        sendTokenOf(saveTourist(), "TOURIST");
     }
 
     @Given("I am logged in as an admin")
@@ -220,12 +215,34 @@ public class CommonSteps {
         this.response = response;
     }
 
+    /**
+     * Another tourist, besides the one logged in (e.g. two tourists booking at the same time): the value of the
+     * {@code Authorization} header for their requests. The requests of the logged-in user are not changed.
+     */
+    public String anotherTouristAuthorization() {
+        return "Bearer " + issueToken(saveTourist(), "TOURIST").getTokenValue();
+    }
+
+    private User saveTourist() {
+        User user = users.save(TestData.user());
+        Tourist tourist = new Tourist();
+        tourist.setUser(user);
+        tourists.save(tourist);
+        touristUserIds.add(user.getId());
+        return user;
+    }
+
     /** Every following request carries an access token for this user, with this role, as Keycloak would issue. */
     private void sendTokenOf(User user, String role) {
+        Jwt token = issueToken(user, role);
+        RestAssured.requestSpecification = new RequestSpecBuilder()
+                .addHeader("Authorization", "Bearer " + token.getTokenValue()).build();
+    }
+
+    private Jwt issueToken(User user, String role) {
         Jwt token = KeycloakTokens.accessToken(user.getExternalId(), user.getExternalId() + "@example.test",
                 KeycloakTokens.ADULT_BIRTH_DATE, role);
         issuedTokens.add(token);
-        RestAssured.requestSpecification = new RequestSpecBuilder()
-                .addHeader("Authorization", "Bearer " + token.getTokenValue()).build();
+        return token;
     }
 }

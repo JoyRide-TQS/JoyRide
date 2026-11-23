@@ -8,12 +8,15 @@ const VEHICLE_LABELS: Record<string, string> = {
   TUKTUK: 'Tuk-tuk',
 }
 
+/** A code of the API as text: "TOURIST_TRAIN" becomes "Tourist train", "CANCELLED" becomes "Cancelled". */
+export function codeLabel(code: string): string {
+  const words = code.toLowerCase().replaceAll('_', ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 /** "Tuk-tuk", "Tourist train", "Moliceiro"; a type the web UI does not know yet, e.g. E_BIKE, becomes "E bike". */
 export function vehicleLabel(type: VehicleType): string {
-  const label = VEHICLE_LABELS[type]
-  if (label) return label
-  const words = type.toLowerCase().replaceAll('_', ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
+  return VEHICLE_LABELS[type] ?? codeLabel(type)
 }
 
 const dayFormat = new Intl.DateTimeFormat('en-GB', {
@@ -21,6 +24,13 @@ const dayFormat = new Intl.DateTimeFormat('en-GB', {
   weekday: 'short',
   day: 'numeric',
   month: 'short',
+})
+const longDayFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: PLATFORM_TIME_ZONE,
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
 })
 const timeFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone: PLATFORM_TIME_ZONE,
@@ -34,6 +44,11 @@ const priceFormat = new Intl.NumberFormat('pt-PT', { style: 'currency', currency
 /** "Tue, 1 Dec" */
 export function formatDay(instant: string | Date): string {
   return dayFormat.format(new Date(instant))
+}
+
+/** "Tuesday 1 December 2026" */
+export function formatLongDay(instant: string | Date): string {
+  return longDayFormat.format(new Date(instant))
 }
 
 /** "10:00" */
@@ -57,4 +72,9 @@ export function formatDuration(minutes: number): string {
 /** "15,00 €" */
 export function formatPrice(euros: number): string {
   return priceFormat.format(euros)
+}
+
+/** "1 seat", "2 seats" */
+export function seatsLabel(seats: number): string {
+  return `${seats} ${seats === 1 ? 'seat' : 'seats'}`
 }

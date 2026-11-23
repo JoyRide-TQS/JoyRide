@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import org.flywaydb.core.Flyway;
@@ -16,8 +18,10 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
+import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.repository.TripRepository;
-import ua.tqs.joyride.repository.TripSearchRow;
+import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
+import ua.tqs.joyride.service.tourist.ItineraryRules;
 
 /**
  * The development data (db/dev/R__dev_data.sql, "dev" profile) loads on PostgreSQL after the schema migrations and
@@ -30,7 +34,7 @@ import ua.tqs.joyride.repository.TripSearchRow;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class DevDataIT {
 
-    private static final int UPCOMING_TRIPS = 13;
+    private static final int UPCOMING_TRIPS = 16;
 
     @Autowired
     private TripRepository trips;
@@ -58,12 +62,40 @@ class DevDataIT {
                 .singleElement().extracting(TripSearchRow::bookedSeats).isEqualTo(2L);
     }
 
+    /** BR15: an unpaid booking holds its seats for 15 minutes only; the one in the data is an hour old. */
+    @Test
+    void anExpiredUnpaidBookingDoesNotTakeSeats() {
+        assertThat(searchFromNow()).filteredOn(row -> row.trip().getTitle().startsWith("Ria by boat"))
+                .singleElement().extracting(TripSearchRow::bookedSeats).isEqualTo(5L);
+    }
+
     @Test
     void hasTheSameDeparturePointInTwoCompanies() {
-        List<TripSearchRow> fromCentro = trips.searchAvailable(cutoff(), null, null, null, "Hub Centro");
+        List<TripSearchRow> fromCentro =
+                trips.searchAvailable(cutoff(), null, null, null, "Hub Centro", unpaidSince());
 
         assertThat(fromCentro).extracting(row -> row.trip().getCompany().getName())
                 .contains("Ria Tours", "Costa Nova Rides");
+    }
+
+    /** SCRUM-60: four trips of three companies on one day, one after another, that fit an itinerary (BR13). */
+    @Test
+    void hasADayOfTripsThatFormAnItinerary() {
+        List<String> day = List.of("Market breakfast train", "Aveiro by tuk-tuk", "Afternoon kart session",
+                "Moliceiro at golden hour");
+        List<Trip> theDay = trips.findAll().stream()
+                .filter(trip -> day.contains(trip.getTitle()))
+                .sorted(Comparator.comparing(Trip::getScheduledStart))
+                .toList();
+
+        assertThat(theDay).extracting(Trip::getTitle).containsExactlyElementsOf(day);
+        // Company ids, not names: the company is loaded lazily and this test has no session
+        assertThat(theDay.stream().map(trip -> trip.getCompany().getId()).distinct()).hasSize(3);
+        List<Trip> itinerary = new ArrayList<>();
+        for (Trip trip : theDay) {
+            ItineraryRules.ensureFits(itinerary, trip);
+            itinerary.add(trip);
+        }
     }
 
     /** Applied again on every start: it updates its rows and never duplicates them. */
@@ -75,11 +107,16 @@ class DevDataIT {
     }
 
     private List<TripSearchRow> searchFromNow() {
-        return trips.searchAvailable(cutoff(), null, null, null, null);
+        return trips.searchAvailable(cutoff(), null, null, null, null, unpaidSince());
     }
 
     /** BR12: trips less than 30 minutes from departure are not offered. */
     private static Instant cutoff() {
         return Instant.now().plus(30, ChronoUnit.MINUTES);
+    }
+
+    /** BR15: unpaid bookings made in the last 15 minutes still hold their seats. */
+    private static Instant unpaidSince() {
+        return Instant.now().minus(15, ChronoUnit.MINUTES);
     }
 }

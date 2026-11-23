@@ -5,18 +5,24 @@ package ua.tqs.joyride.entity.operator;
  * the {@code type} table.
  */
 public enum VehicleCategory {
-    MOLICEIRO("Moliceiro"),
-    TUKTUK("Tuk-tuk"),
-    KART("Kart"),
-    TOURIST_TRAIN("Tourist train");
+    MOLICEIRO("Moliceiro", 10),
+    TUKTUK("Tuk-tuk", 4),
+    KART("Kart", 8),
+    TOURIST_TRAIN("Tourist train", 10);
 
     private final String label;
+    private final int maxSeatsPerPerson;
 
-    VehicleCategory(String label) {
+    VehicleCategory(String label, int maxSeatsPerPerson) {
         this.label = label;
+        this.maxSeatsPerPerson = maxSeatsPerPerson;
     }
 
     public String getLabel() {
         return label;
+    }
+
+    public int maxSeatsPerPerson() {
+        return maxSeatsPerPerson;
     }
 }

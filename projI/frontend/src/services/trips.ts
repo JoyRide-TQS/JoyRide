@@ -1,9 +1,11 @@
-import type { TripFilterOptions, TripSearchFilters, TripSearchResult } from '../types/trip'
+import type { TripDetails, TripFilterOptions, TripSearchFilters, TripSearchResult } from '../types/trip'
 import { api } from './apiClient'
 
 /** Query keys of the trip search, for TanStack Query. */
 export const tripKeys = {
+  all: ['trips'] as const,
   search: (filters: TripSearchFilters) => ['trips', 'search', filters] as const,
+  detail: (id: string) => ['trips', 'detail', id] as const,
   filterOptions: ['trips', 'filter-options'] as const,
 }
 
@@ -19,9 +21,29 @@ export function searchTrips(filters: TripSearchFilters, signal?: AbortSignal): P
   return api.get<TripSearchResult[]>(`/api/v1/trips${query ? `?${query}` : ''}`, signal)
 }
 
+/** GET /api/v1/trips/{id}: one trip, for its booking page (SCRUM-59), whatever its state (see bookable). */
+export function getTrip(id: string, signal?: AbortSignal): Promise<TripDetails> {
+  return api.get<TripDetails>(`/api/v1/trips/${encodeURIComponent(id)}`, signal)
+}
+
 /** GET /api/v1/trips/filter-options: every departure point, company and vehicle type, with or without trips. */
 export function getTripFilterOptions(signal?: AbortSignal): Promise<TripFilterOptions> {
   return api.get<TripFilterOptions>('/api/v1/trips/filter-options', signal)
+}
+
+/**
+ * The search page's URL: the filters, and whether the tourist is picking a trip for their itinerary (SCRUM-60):
+ * `adding` one, or one to put in place of the trip `replace` (AC10). These are not filters: never sent to the API.
+ */
+export interface TripSearchPageParams extends TripSearchFilters {
+  adding?: boolean
+  replace?: string
+}
+
+/** Reads the search page's URL: the filters (see parseTripSearch) and the itinerary picking mode, if any. */
+export function parseTripSearchPage(search: Record<string, unknown>): TripSearchPageParams {
+  const adding = search.adding === true || search.adding === 'true' ? true : undefined
+  return { ...parseTripSearch(search), adding, replace: text(search.replace) }
 }
 
 function text(value: unknown): string | undefined {
