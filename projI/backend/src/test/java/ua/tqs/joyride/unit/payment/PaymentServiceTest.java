@@ -37,6 +37,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
+import ua.tqs.joyride.dto.tourist.PaymentDetailsResponse;
 import ua.tqs.joyride.dto.tourist.PaymentRequest;
 import ua.tqs.joyride.dto.tourist.PaymentResponse;
 import ua.tqs.joyride.entity.Itinerary;
@@ -436,6 +437,46 @@ class PaymentServiceTest {
 
         private static List<UUID> ids(List<Booking> list) {
             return list.stream().map(Booking::getId).distinct().toList();
+        }
+    }
+
+    /** The payment page asks for its payment until Stripe's report has confirmed the bookings. */
+    @Nested
+    class ReadAPayment {
+
+        @Test
+        void answersMyPaymentWithItsBookingsInTheOrderOfTheirTrips() {
+            Booking later = pending(riaTours, "10.00", NOW);
+            later.getTrip().setTitle("Sunset canal");
+            later.getTrip().setScheduledStart(NOW.plus(Duration.ofHours(5)));
+            Booking sooner = pending(tukAveiro, "5.00", NOW);
+            sooner.getTrip().setTitle("Old town tuktuk");
+            sooner.getTrip().setScheduledStart(NOW.plus(Duration.ofHours(2)));
+            sooner.getStatus().setStatus(BookingState.CONFIRMED);
+            sooner.setCode("BK-ABCD2345");
+            Payment payment = payment(PaymentStatus.SUCCEEDED, later, sooner);
+            when(payments.findByIdAndTouristUserId(payment.getId(), TOURIST_ID)).thenReturn(Optional.of(payment));
+
+            PaymentDetailsResponse details = service.getPayment(payment.getId());
+
+            assertThat(details.id()).isEqualTo(payment.getId());
+            assertThat(details.amount()).isEqualByComparingTo("15.00");
+            assertThat(details.status()).isEqualTo(PaymentStatus.SUCCEEDED);
+            assertThat(details.bookings()).extracting(PaymentDetailsResponse.PaidBooking::tripTitle)
+                    .containsExactly("Old town tuktuk", "Sunset canal");
+            assertThat(details.bookings().get(0).code()).isEqualTo("BK-ABCD2345");
+            assertThat(details.bookings().get(0).status()).isEqualTo(BookingState.CONFIRMED);
+            assertThat(details.bookings().get(0).startTime()).isEqualTo(NOW.plus(Duration.ofHours(2)));
+            assertThat(details.bookings().get(0).price()).isEqualByComparingTo("5.00");
+            assertThat(details.bookings().get(1).code()).isNull();
+        }
+
+        @Test
+        void anotherTouristsOrUnknownPaymentIsNotFound() {
+            UUID unknown = UUID.randomUUID();
+            when(payments.findByIdAndTouristUserId(unknown, TOURIST_ID)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.getPayment(unknown)).isInstanceOf(ResourceNotFoundException.class);
         }
     }
 

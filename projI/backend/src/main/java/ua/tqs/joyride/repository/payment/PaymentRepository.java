@@ -25,6 +25,9 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     @Query("select p from Payment p where p.id = :id")
     Optional<Payment> findByIdForUpdate(@Param("id") UUID id);
 
+    /** The tourist's own payment; another tourist's is not found, so its existence is not revealed. */
+    Optional<Payment> findByIdAndTouristUserId(UUID id, UUID touristUserId);
+
     /** A payment of the booking in this state, e.g. one already started and still waiting for Stripe. */
     Optional<Payment> findFirstByBookingsIdAndStatus(UUID bookingId, PaymentStatus status);
 }

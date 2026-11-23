@@ -21,10 +21,12 @@ server {
     # Content Security Policy: the browser runs only the app's own scripts (no inline scripts, no eval), so even if
     # some text were ever rendered as HTML by mistake, an injected script would not run (defence against XSS).
     # - styles and fonts: the app's own, plus Google Fonts (Poppins, see index.html)
-    # - connect-src: the JoyRide API and Keycloak (tokens), which can be on other origins
-    # - frame-src: Keycloak only (keycloak-js may use an iframe to check the session)
+    # - script-src: also Stripe.js (js.stripe.com), which the payment page loads for Stripe's card form
+    # - connect-src: the JoyRide API and Keycloak (tokens), which can be on other origins, and Stripe's API
+    # - frame-src: Keycloak (keycloak-js may use an iframe to check the session) and Stripe: its card form and
+    #   3-D Secure run in Stripe's own frames, so the card details never reach JoyRide's page
     # - frame-ancestors 'none': no other site can show the app in a frame (clickjacking)
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' ${JOYRIDE_API_URL} ${JOYRIDE_KEYCLOAK_URL}; frame-src ${JOYRIDE_KEYCLOAK_URL}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://js.stripe.com https://*.js.stripe.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' ${JOYRIDE_API_URL} ${JOYRIDE_KEYCLOAK_URL} https://api.stripe.com; frame-src ${JOYRIDE_KEYCLOAK_URL} https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
     # The browser must not guess a file's type (e.g. run a text file as a script)
     add_header X-Content-Type-Options "nosniff" always;
     # Other sites only see the origin of the page a link came from, never its path or query (the search filters)

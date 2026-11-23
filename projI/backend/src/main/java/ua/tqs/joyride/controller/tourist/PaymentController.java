@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,6 +21,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 import ua.tqs.joyride.dto.tourist.CartPaymentRequest;
+import ua.tqs.joyride.dto.tourist.PaymentDetailsResponse;
 import ua.tqs.joyride.dto.tourist.PaymentRequest;
 import ua.tqs.joyride.dto.tourist.PaymentResponse;
 import ua.tqs.joyride.service.payment.PaymentService;
@@ -55,6 +57,19 @@ public class PaymentController {
 
     public PaymentController(PaymentService paymentService) {
         this.paymentService = paymentService;
+    }
+
+    @GetMapping("/payments/{id}")
+    @Operation(summary = "One of my payments",
+            description = "Its state and the bookings it pays. PENDING until Stripe reports the result: SUCCEEDED "
+                    + "(the bookings are CONFIRMED, each with its code), FAILED (the card was declined; it can be "
+                    + "tried again) or REFUNDED (it arrived after the 15 minutes to pay, BR15). The payment page asks "
+                    + "for it until Stripe's report arrives.")
+    @ApiResponse(responseCode = "200", description = "The payment")
+    @ApiResponse(responseCode = "404", description = "No such payment among the tourist's own",
+            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+    public PaymentDetailsResponse getPayment(@PathVariable UUID id) {
+        return paymentService.getPayment(id);
     }
 
     @PostMapping("/payments")

@@ -123,7 +123,11 @@ services:
 
   # The web UI: its own nginx serves the built files (with the Content Security Policy); reached through the proxy
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        # Stripe's publishable key (pk_test_...) for the card form; public by design
+        STRIPE_PUBLIC_KEY: ${STRIPE_PUBLIC_KEY:-}
     depends_on:
       - backend
 

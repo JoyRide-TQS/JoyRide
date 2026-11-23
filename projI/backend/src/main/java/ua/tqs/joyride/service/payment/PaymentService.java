@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,6 +17,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import ua.tqs.joyride.dto.tourist.PaymentDetailsResponse;
 import ua.tqs.joyride.dto.tourist.PaymentRequest;
 import ua.tqs.joyride.dto.tourist.PaymentResponse;
 import ua.tqs.joyride.entity.Itinerary;
@@ -135,6 +137,20 @@ public class PaymentService {
                 .map(id -> mine.stream().filter(booking -> booking.getId().equals(id)).findFirst().orElseThrow())
                 .toList();
         return pay(inRequestOrder, method, touristId);
+    }
+
+    /** The tourist's own payment, with the bookings it pays in chronological order of their trips. */
+    @Transactional(readOnly = true)
+    public PaymentDetailsResponse getPayment(UUID paymentId) {
+        Payment payment = payments.findByIdAndTouristUserId(paymentId, touristId())
+                .orElseThrow(() -> new ResourceNotFoundException("Payment " + paymentId + " not found."));
+        List<PaymentDetailsResponse.PaidBooking> paid = payment.getBookings().stream()
+                .sorted(Comparator.comparing(booking -> booking.getTrip().getScheduledStart()))
+                .map(booking -> new PaymentDetailsResponse.PaidBooking(booking.getId(),
+                        booking.getStatus().getStatus(), booking.getCode(), booking.getTrip().getTitle(),
+                        booking.getTrip().getScheduledStart(), booking.getPrice()))
+                .toList();
+        return new PaymentDetailsResponse(payment.getId(), payment.getAmount(), payment.getStatus(), paid);
     }
 
     /**

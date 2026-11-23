@@ -321,6 +321,36 @@ class PaymentControllerIT {
         payCart(me, mine, theirs).andExpect(status().isNotFound());
     }
 
+    // ----- Read a payment -----
+
+    /** The payment page asks for it until Stripe's report has confirmed the bookings. */
+    @Test
+    void answersMyPaymentWithItsBookings() throws Exception {
+        String bookingId = book(me, trip, 2);
+        String paymentId = paymentId(pay(me, BOOKINGS + "/" + bookingId + "/payments", CARD));
+
+        mvc.perform(as(me, get("/api/v1/payments/" + paymentId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(paymentId))
+                .andExpect(jsonPath("$.amount").value(30.00))
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.clientSecret").doesNotExist())
+                .andExpect(jsonPath("$.bookings[0].id").value(bookingId))
+                .andExpect(jsonPath("$.bookings[0].status").value("PENDING_PAYMENT"))
+                .andExpect(jsonPath("$.bookings[0].code").value(nullValue()))
+                .andExpect(jsonPath("$.bookings[0].tripTitle").value("Test Trip"))
+                .andExpect(jsonPath("$.bookings[0].price").value(30.00));
+    }
+
+    @Test
+    void anotherTouristsPaymentIsNotFound() throws Exception {
+        Jwt someoneElse = fixtures.tourist();
+        String theirPayment = paymentId(pay(someoneElse, BOOKINGS + "/" + book(someoneElse, trip, 1) + "/payments",
+                CARD));
+
+        mvc.perform(as(me, get("/api/v1/payments/" + theirPayment))).andExpect(status().isNotFound());
+    }
+
     // ----- Who can pay -----
 
     @Test
