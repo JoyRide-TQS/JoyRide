@@ -433,7 +433,8 @@ public class TripChangeSteps {
 
     // ---------------------------------------------------------------------------------------------------------------
 
-    private Trip trip(String title) {
+    /** The trip of this scenario with this title, as it is now in the database (also for SCRUM-57's steps). */
+    public Trip trip(String title) {
         UUID id = tripIdsByTitle.get(title);
         if (id == null) {
             throw new IllegalArgumentException("No trip titled " + title + " in this scenario");

@@ -2,6 +2,7 @@ package ua.tqs.joyride.service.operator;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import ua.tqs.joyride.dto.operator.CompanyTripResponse;
@@ -39,8 +40,19 @@ final class TripAccess {
 
     /** BR3: the trip must exist and belong to the operator's company. */
     static Trip findOwnTrip(TripRepository trips, UUID id, UUID companyId) {
-        Trip trip = trips.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Trip " + id + " not found."));
+        return own(trips.findById(id), id, companyId);
+    }
+
+    /**
+     * The company's trip, locked until the end of the transaction ({@code SELECT ... FOR UPDATE}): two changes of the
+     * trip, or a change and a booking (BookingService locks it too), happen one after the other.
+     */
+    static Trip findOwnTripForUpdate(TripRepository trips, UUID id, UUID companyId) {
+        return own(trips.findByIdForUpdate(id), id, companyId);
+    }
+
+    private static Trip own(Optional<Trip> found, UUID id, UUID companyId) {
+        Trip trip = found.orElseThrow(() -> new ResourceNotFoundException("Trip " + id + " not found."));
         if (!trip.getCompany().getId().equals(companyId)) {
             throw new ForbiddenException("The trip belongs to another company.");
         }
@@ -84,7 +96,8 @@ final class TripAccess {
         return new CompanyTripResponse(trip.getId(), trip.getTitle(), hub.getId(), hub.getName(),
                 TripRoute.fromJson(trip.getRoute()), trip.getScheduledStart(), trip.getScheduledEnd(),
                 Duration.between(trip.getScheduledStart(), trip.getScheduledEnd()).toMinutes(), trip.getCapacity(),
-                trip.getPrice(), trip.getStatus().getStatus(), idOf(trip.getVehicle()), codeOf(trip.getVehicle()),
+                trip.getPrice(), trip.getStatus().getStatus(), trip.getActualStart(), trip.getActualEnd(),
+                idOf(trip.getVehicle()), codeOf(trip.getVehicle()),
                 idOf(trip.getDriver()), nameOf(trip.getDriver()), TripSearchService.isOfferedToTourists(trip));
     }
 

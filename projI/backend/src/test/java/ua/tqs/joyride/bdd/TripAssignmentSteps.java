@@ -153,9 +153,11 @@ public class TripAssignmentSteps {
 
     @When("I send the vehicle {string} to maintenance")
     public void iSendTheVehicleToMaintenance(String code) {
-        common.setResponse(given().contentType(ContentType.JSON).body(Map.of("state", "UNDER_MAINTENANCE"))
-                .when().put("/api/v1/vehicles/" + vehicleId(code) + "/state"));
-        assertThat(common.response().statusCode()).as(common.response().asString()).isEqualTo(200);
+        // SCRUM-66: only opening a maintenance ticket puts a vehicle into maintenance
+        common.setResponse(given().contentType(ContentType.JSON)
+                .body(Map.of("vehicleId", vehicleId(code).toString(), "title", "Broken engine", "priority", "HIGH"))
+                .when().post("/api/v1/maintenance-tickets"));
+        assertThat(common.response().statusCode()).as(common.response().asString()).isEqualTo(201);
     }
 
     // ---------------------------------------------------------------------------------------------------------------

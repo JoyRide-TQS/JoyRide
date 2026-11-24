@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -23,6 +24,7 @@ import io.restassured.response.Response;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.MaintenancePriority;
 import ua.tqs.joyride.entity.operator.MaintenanceTicket;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.Vehicle;
@@ -161,34 +163,20 @@ class VehicleControllerIT {
     }
 
     @Test
-    void returnsAVehicleFromMaintenanceWhenItsTicketsAreClosed() { // AC6
+    void aVehicleLeavesMaintenanceOnlyThroughItsTickets() { // AC6 to AC8 changed by SCRUM-67
         Vehicle vehicle = vehicle(companyA, "VH-0001", VehicleState.UNDER_MAINTENANCE);
         ticket(vehicle, MaintenanceTicketState.CLOSED);
-
-        changeState(vehicle, "AVAILABLE")
-            .then().statusCode(200).body("state", equalTo("AVAILABLE"));
-    }
-
-    @Test
-    void refusesToReturnAVehicleWithAnOpenTicket() { // AC7
-        Vehicle vehicle = vehicle(companyA, "VH-0001", VehicleState.UNDER_MAINTENANCE);
-        ticket(vehicle, MaintenanceTicketState.ASSIGNED);
-
-        changeState(vehicle, "AVAILABLE")
-            .then().statusCode(422).contentType(PROBLEM_JSON)
-                .body("detail", equalTo("The vehicle still has an open maintenance ticket, so it stays in maintenance."));
-
-        assertThat(stateOf(vehicle)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
-    }
-
-    @Test
-    void retiresAVehicleInMaintenanceThatIsNotRepairable() { // AC8
-        Vehicle vehicle = vehicle(companyA, "VH-0001", VehicleState.UNDER_MAINTENANCE);
         vehicle.setRepairable(false);
         vehicles.save(vehicle);
 
-        changeState(vehicle, "RETIRED")
-            .then().statusCode(200).body("state", equalTo("RETIRED")).body("repairable", equalTo(false));
+        for (String target : List.of("AVAILABLE", "RETIRED")) {
+            changeState(vehicle, target)
+                .then().statusCode(422).contentType(PROBLEM_JSON)
+                    .body("detail", equalTo(
+                            "A vehicle leaves maintenance only when its maintenance tickets are closed or cancelled."));
+        }
+
+        assertThat(stateOf(vehicle)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
     }
 
     @Test
@@ -208,6 +196,17 @@ class VehicleControllerIT {
         changeState(vehicle, "RESERVED")
             .then().statusCode(422)
                 .body("detail", equalTo("Only bookings, trips and rentals set the RESERVED and IN_USE states."));
+
+        assertThat(stateOf(vehicle)).isEqualTo(VehicleState.AVAILABLE);
+    }
+
+    @Test
+    void refusesToPutAVehicleIntoMaintenanceByHand() { // AC4, AC5 changed by SCRUM-66: only a ticket does it
+        Vehicle vehicle = vehicle(companyA, "VH-0001", VehicleState.AVAILABLE);
+
+        changeState(vehicle, "UNDER_MAINTENANCE")
+            .then().statusCode(422).contentType(PROBLEM_JSON)
+                .body("detail", equalTo("Only opening a maintenance ticket puts a vehicle into maintenance."));
 
         assertThat(stateOf(vehicle)).isEqualTo(VehicleState.AVAILABLE);
     }
@@ -282,6 +281,9 @@ class VehicleControllerIT {
         ticket.setVehicle(vehicle);
         ticket.setCompany(vehicle.getCompany());
         ticket.setTitle("Synthetic problem");
+        ticket.setPriority(MaintenancePriority.HIGH); // SCRUM-66: every ticket has a priority and an SLA deadline
+        ticket.setOpenedAt(TestData.NOW);
+        ticket.setSlaDeadline(TestData.NOW.plusSeconds(4 * 3600L));
         ticket.setStatus(ticketStatuses.findByStatus(state).orElseThrow());
         tickets.save(ticket);
     }

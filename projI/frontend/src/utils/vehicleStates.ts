@@ -29,7 +29,11 @@ export const STATE_BADGES: Record<VehicleState, string> = {
   RETIRED: 'bg-gray-800 text-white',
 }
 
-/** A state change an operator makes by hand (SCRUM-51). */
+/**
+ * A state change an operator makes by hand (SCRUM-51). Going into and out of maintenance are not: opening a maintenance
+ * ticket puts a vehicle into maintenance (SCRUM-66), and closing or cancelling its tickets on the Maintenance page
+ * takes it out (SCRUM-67).
+ */
 export interface VehicleAction {
   label: string
   target: VehicleState
@@ -39,26 +43,20 @@ export interface VehicleAction {
 
 const ACTIVATE: VehicleAction = { label: 'Activate', target: 'AVAILABLE' }
 const DEACTIVATE: VehicleAction = { label: 'Deactivate', target: 'INACTIVE' }
-const MAINTENANCE: VehicleAction = { label: 'Send to maintenance', target: 'UNDER_MAINTENANCE' }
-const BACK_FROM_MAINTENANCE: VehicleAction = { label: 'Back in service', target: 'AVAILABLE' }
 const RETIRE: VehicleAction = { label: 'Retire', target: 'RETIRED', confirm: true }
 
 /**
  * The changes the vehicle lifecycle allows from the vehicle's state, as in the backend (VehicleService): only those
- * are offered. The backend still checks every change (e.g. an open maintenance ticket keeps a vehicle in
- * maintenance) and the page shows its reason when it refuses one. Reserved, in use and retired vehicles are changed
- * by bookings, trips and rentals, or not at all.
+ * are offered. The backend still checks every change and the page shows its reason when it refuses one. Reserved, in
+ * use and retired vehicles are changed by bookings, trips and rentals, or not at all; vehicles in maintenance by their
+ * maintenance tickets.
  */
 export function vehicleActions(vehicle: Vehicle): VehicleAction[] {
   switch (vehicle.state) {
     case 'AVAILABLE':
-      return [DEACTIVATE, MAINTENANCE]
-    case 'RESERVED':
-      return [MAINTENANCE]
+      return [DEACTIVATE]
     case 'INACTIVE':
       return [ACTIVATE, RETIRE]
-    case 'UNDER_MAINTENANCE':
-      return vehicle.repairable ? [BACK_FROM_MAINTENANCE] : [BACK_FROM_MAINTENANCE, RETIRE]
     default:
       return []
   }

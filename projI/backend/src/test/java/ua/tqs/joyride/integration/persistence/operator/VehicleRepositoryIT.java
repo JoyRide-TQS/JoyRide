@@ -21,6 +21,7 @@ import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.EnergyType;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.LicenceCategory;
+import ua.tqs.joyride.entity.operator.MaintenancePriority;
 import ua.tqs.joyride.entity.operator.MaintenanceTicket;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.ServiceOffering;
@@ -178,6 +179,9 @@ class VehicleRepositoryIT {
         ticket.setCompany(company);
         ticket.setTitle("Flat tyre");
         ticket.setDescription("Synthetic problem report");
+        ticket.setPriority(MaintenancePriority.LOW);
+        ticket.setOpenedAt(TestData.NOW);
+        ticket.setSlaDeadline(TestData.at(72 * 60));
         ticket.setStatus(ticketStatuses.findByStatus(MaintenanceTicketState.OPEN).orElseThrow());
         tickets.saveAndFlush(ticket);
         em.clear();
@@ -189,6 +193,33 @@ class VehicleRepositoryIT {
         assertThat(loaded.getTitle()).isEqualTo("Flat tyre");
         assertThat(loaded.getDescription()).isEqualTo("Synthetic problem report");
         assertThat(loaded.getStatus().getStatus()).isEqualTo(MaintenanceTicketState.OPEN);
+        assertThat(loaded.getPriority()).isEqualTo(MaintenancePriority.LOW); // SCRUM-66
+        assertThat(loaded.getOpenedAt()).isEqualTo(TestData.NOW);
+        assertThat(loaded.getSlaDeadline()).isEqualTo(TestData.at(72 * 60));
+    }
+
+    @Test
+    void listsACompanysTicketsInTheGivenStatesByDeadline() { // SCRUM-66
+        Company mine = em.persist(TestData.company());
+        Company theirs = em.persist(TestData.company());
+        Vehicle vehicle = em.persist(TestData.vehicle(mine, null));
+        Vehicle theirVehicle = em.persist(vehicleWithCode(theirs, "VH-0002"));
+        MaintenanceTicket later = withDeadline(ticket(mine, vehicle, MaintenanceTicketState.OPEN), 300);
+        MaintenanceTicket sooner = withDeadline(ticket(mine, vehicle, MaintenanceTicketState.ASSIGNED), 60);
+        withDeadline(ticket(mine, vehicle, MaintenanceTicketState.CLOSED), 30);
+        withDeadline(ticket(theirs, theirVehicle, MaintenanceTicketState.OPEN), 10);
+        em.flush();
+        em.clear();
+
+        List<MaintenanceTicket> listed = tickets.findByCompanyIdAndStatusStatusInOrderBySlaDeadlineAsc(mine.getId(),
+                List.of(MaintenanceTicketState.OPEN, MaintenanceTicketState.ASSIGNED));
+
+        assertThat(listed).extracting(MaintenanceTicket::getId).containsExactly(sooner.getId(), later.getId());
+    }
+
+    private MaintenanceTicket withDeadline(MaintenanceTicket ticket, long minutesFromNow) {
+        ticket.setSlaDeadline(TestData.at(minutesFromNow));
+        return em.persist(ticket);
     }
 
     @Test
@@ -294,6 +325,9 @@ class VehicleRepositoryIT {
         ticket.setVehicle(vehicle);
         ticket.setCompany(company);
         ticket.setTitle("Synthetic problem");
+        ticket.setPriority(MaintenancePriority.HIGH);
+        ticket.setOpenedAt(TestData.NOW);
+        ticket.setSlaDeadline(TestData.at(4 * 60));
         ticket.setStatus(ticketStatuses.findByStatus(state).orElseThrow());
         return ticket;
     }

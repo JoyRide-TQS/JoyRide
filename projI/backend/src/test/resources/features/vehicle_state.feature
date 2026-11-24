@@ -34,46 +34,28 @@ Feature: Activate, deactivate and change a vehicle's state
             | IN_USE      |
             | MAINTENANCE |
 
-    # AC4
-    Scenario Outline: Put a vehicle into maintenance
+    # AC4, AC5 changed by SCRUM-66 (agreed with the PO): only opening a maintenance ticket puts a vehicle into
+    # maintenance, so an operator can't set it by hand
+    Scenario Outline: Cannot put a vehicle into maintenance by hand
         Given I am logged in as an operator
         And my company has a vehicle in <state> state
-        When I change its state to MAINTENANCE
-        Then its state changes to MAINTENANCE
-        And the new state appears on my fleet dashboard
+        When I try to change its state to MAINTENANCE
+        Then the change is refused with a message saying "Only opening a maintenance ticket puts a vehicle into maintenance."
+        And the vehicle keeps its current state
 
         Examples:
             | state     |
             | AVAILABLE |
             | RESERVED  |
+            | INACTIVE  |
 
-    # AC5
-    Scenario Outline: Cannot put an in-use or inactive vehicle into maintenance
-        Given I am logged in as an operator
-        And my company has a vehicle in <state> state
-        When I try to change its state to MAINTENANCE
-        Then the change is refused with a message explaining why
-        And the vehicle keeps its current state
-
-        Examples:
-            | state    |
-            | IN_USE   |
-            | INACTIVE |
-
-    # AC6
-    Scenario: Return a vehicle from maintenance
+    # AC6, AC7 changed by SCRUM-67 (agreed with the PO): a vehicle leaves maintenance only when its maintenance
+    # tickets are closed or cancelled, never by hand
+    Scenario: Cannot return a vehicle from maintenance by hand
         Given I am logged in as an operator
         And my company has a vehicle in MAINTENANCE state with no open maintenance ticket
-        When I change its state to AVAILABLE
-        Then its state changes to AVAILABLE
-        And the new state appears on my fleet dashboard
-
-    # AC7
-    Scenario: Cannot return a vehicle with an open ticket
-        Given I am logged in as an operator
-        And my company has a vehicle in MAINTENANCE state with an open maintenance ticket
         When I try to change its state to AVAILABLE
-        Then the change is refused with a message saying "The vehicle still has an open maintenance ticket, so it stays in maintenance."
+        Then the change is refused with a message saying "A vehicle leaves maintenance only when its maintenance tickets are closed or cancelled."
         And the vehicle stays MAINTENANCE
 
     # AC8
@@ -84,13 +66,13 @@ Feature: Activate, deactivate and change a vehicle's state
         Then its state changes to RETIRED
         And the new state appears on my fleet dashboard
 
-    # AC8
-    Scenario: Retire a vehicle in maintenance that is not repairable
+    # AC8 changed by SCRUM-67: a vehicle in maintenance is retired by closing its ticket as not repairable
+    Scenario: Cannot retire a vehicle in maintenance by hand
         Given I am logged in as an operator
         And my company has a vehicle in MAINTENANCE state and marked as not repairable
-        When I retire the vehicle
-        Then its state changes to RETIRED
-        And the new state appears on my fleet dashboard
+        When I try to change its state to RETIRED
+        Then the change is refused with a message saying "A vehicle leaves maintenance only when its maintenance tickets are closed or cancelled."
+        And the vehicle stays MAINTENANCE
 
     # AC9
     Scenario Outline: A retired vehicle cannot change state
