@@ -11,7 +11,7 @@ Feature: See active and past bookings, payments and charges on the dashboard
     # AC1
     Scenario Outline: Paid trips are split into active and past
         Given I have a paid <state> booking
-        When I open the dashboard 
+        When I open the dashboard
         Then it appears under "<section>"
 
         Examples:
