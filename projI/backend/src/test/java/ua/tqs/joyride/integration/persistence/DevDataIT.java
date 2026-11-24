@@ -7,6 +7,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -19,15 +20,21 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
+import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.Charges;
 import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.payment.PaymentAlloc;
 import ua.tqs.joyride.repository.TripRepository;
+import ua.tqs.joyride.repository.payment.PaymentAllocRepository;
+import ua.tqs.joyride.repository.payment.PaymentRepository;
+import ua.tqs.joyride.repository.payment.RefundRepository;
 import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
+import ua.tqs.joyride.service.tourist.ChargeHistory;
 import ua.tqs.joyride.service.tourist.ItineraryRules;
 
 /**
  * The development data (db/dev/R__dev_data.sql, "dev" profile) loads on PostgreSQL after the schema migrations and
- * gives the trip search something to show. It runs in its own database (this test's Spring context), so it never
- * mixes with the data of other tests.
+ * gives the trip search, and once a tourist exists the tourist dashboard (SCRUM-68), something to show. It runs in its
+ * own database (this test's Spring context), so it never mixes with the data of other tests.
  */
 @DataJpaTest
 @ActiveProfiles("dev")
@@ -39,6 +46,15 @@ class DevDataIT {
 
     @Autowired
     private TripRepository trips;
+
+    @Autowired
+    private PaymentAllocRepository allocations;
+
+    @Autowired
+    private PaymentRepository payments;
+
+    @Autowired
+    private RefundRepository refunds;
 
     @Autowired
     private Flyway flyway;
@@ -126,12 +142,84 @@ class DevDataIT {
         }
     }
 
+    /** With no tourist yet (nobody logged in as one), the dashboard's demo bookings are not created. */
+    @Test
+    void hasNoDashboardDataWithoutATourist() {
+        assertThat(jdbc.queryForObject("select count(*) from booking where tourist_id is not null", Long.class))
+                .isZero();
+        assertThat(jdbc.queryForObject("select count(*) from payment", Long.class)).isZero();
+    }
+
+    /**
+     * SCRUM-68: once a tourist exists, the next start gives them the dashboard's demo: two paid trips to take (one
+     * single, an itinerary with 2 of its 3 trips left), one taken, and the history of four payments and two refunds.
+     */
+    @Test
+    void givesTheFirstTouristADashboardToTry() {
+        UUID touristId = UUID.randomUUID();
+        jdbc.update("insert into users (id, external_id, created_at) values (?, ?, now())", touristId,
+                "dev-data-it-" + touristId);
+        jdbc.update("insert into tourist (user_id) values (?)", touristId);
+        try {
+            flyway.migrate();
+
+            List<PaymentAlloc> shown = allocations.findShownOfTourist(touristId);
+            assertThat(shown).extracting(allocation -> allocation.getBooking().getTrip().getTitle())
+                    .containsExactlyInAnyOrder("Moliceiro to the salt pans", "City train tour", "Sunset on the Ria",
+                            "Dawn on the salt pans");
+            assertThat(shown).filteredOn(allocation -> allocation.getBooking().getItinerary() != null)
+                    .hasSize(2);
+
+            Charges charges = ChargeHistory.of(payments.findChargedOfTourist(touristId),
+                    refunds.findAllOfTourist(touristId));
+            assertThat(charges.entries()).hasSize(6);
+            assertThat(charges.totalPaid()).isEqualByComparingTo("140.50");
+            assertThat(charges.totalRefunded()).isEqualByComparingTo("26.00");
+            assertThat(charges.totalSpent()).isEqualByComparingTo("114.50");
+
+            // Applied again: the same rows, never duplicated
+            flyway.migrate();
+            assertThat(allocations.findShownOfTourist(touristId)).hasSize(4);
+        } finally {
+            deleteDashboardDataOf(touristId);
+        }
+    }
+
+    /** SCRUM-60: the demo itinerary's trips fit an itinerary (BR13). */
+    @Test
+    void theDashboardItineraryFitsTheItineraryRules() {
+        List<String> itsTrips = List.of("City train tour", "Sunset on the Ria",
+                "Morning train through the university campus");
+        List<Trip> ordered = trips.findAll().stream()
+                .filter(trip -> itsTrips.contains(trip.getTitle()))
+                .sorted(Comparator.comparing(Trip::getScheduledStart))
+                .toList();
+
+        assertThat(ordered).hasSize(3);
+        List<Trip> itinerary = new ArrayList<>();
+        for (Trip trip : ordered) {
+            ItineraryRules.ensureFits(itinerary, trip);
+            itinerary.add(trip);
+        }
+    }
+
     /** Applied again on every start: it updates its rows and never duplicates them. */
     @Test
     void runningAgainUpdatesTheDataInsteadOfDuplicatingIt() {
         flyway.migrate();
 
         assertThat(searchFromNow()).hasSize(UPCOMING_TRIPS);
+    }
+
+    private void deleteDashboardDataOf(UUID touristId) {
+        jdbc.update("delete from refund where payment_id in (select id from payment where tourist_id = ?)", touristId);
+        jdbc.update("delete from payment_alloc where payment_id in (select id from payment where tourist_id = ?)",
+                touristId);
+        jdbc.update("delete from payment where tourist_id = ?", touristId);
+        jdbc.update("delete from booking where tourist_id = ?", touristId);
+        jdbc.update("delete from itinerary where user_id = ?", touristId);
+        jdbc.update("delete from tourist where user_id = ?", touristId);
+        jdbc.update("delete from users where id = ?", touristId);
     }
 
     private List<TripSearchRow> searchFromNow() {
