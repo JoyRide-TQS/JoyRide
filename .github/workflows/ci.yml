@@ -1,24 +1,28 @@
 # GitHub Actions
 #
-# Every pull request to dev or main, and every push to main:
+# Every pull request to dev or main, and every push to dev or main:
 #   lint              formatting rules of .editorconfig (editorconfig-checker)
 #   build             unit tests (Surefire) and integration tests (Failsafe, Testcontainers),
-#                     JaCoCo coverage check, SonarQube analysis and quality gate,
-#                     Cucumber results imported into Xray (push to main only)
+#                     JaCoCo coverage check, SonarQube analysis and quality gate
+#                     (pull requests and main only: SonarCloud analyses no other branch)
 #   dependency-check  OWASP Dependency-Check on the Maven dependencies (fails on CVSS >= 7)
 #   container-scan    builds the backend Docker image and scans it with Trivy (fails on HIGH/CRITICAL)
+# Push to dev or main only (a manual run only does a dry run of it):
+#   xray-import       Cucumber results imported into Xray, in the active Jira sprint (never fails the run)
 # Push to main or manual run only:
 #   e2e               Playwright end-to-end tests of the web UI against the Docker Compose stack
 #
-# Repository secrets: SONAR_TOKEN, SONAR_HOST_URL, NVD_API_KEY, XRAY_CLIENT_ID, XRAY_CLIENT_SECRET
-# Repository variables: SONAR_ORGANIZATION (SonarCloud only), XRAY_PROJECT_KEY (defaults to SCRUM)
+# Repository secrets: SONAR_TOKEN, SONAR_HOST_URL, NVD_API_KEY, XRAY_CLIENT_ID, XRAY_CLIENT_SECRET,
+#                     JIRA_EMAIL, JIRA_API_TOKEN
+# Repository variables: SONAR_ORGANIZATION (SonarCloud only), XRAY_PROJECT_KEY (defaults to SCRUM),
+#                       JIRA_BASE_URL (defaults to https://joyride-tqs.atlassian.net), JIRA_BOARD_ID (defaults to 1)
 # Failure notification: GitHub emails the author of the run when a job fails.
 
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [dev, main]
   pull_request:
     branches: [dev, main]
   workflow_dispatch:   # manual run from the Actions tab
@@ -93,7 +97,11 @@ jobs:
 
       # SonarQube: static analysis (bugs, code smells, security hotspots) and coverage
       # from the JaCoCo XML report. Waits for the quality gate and fails the job when it fails.
+      # Pull requests and main only: the SonarCloud plan analyses no other branch ("not allowed to
+      # access data from non main branches"), and a push to dev comes from a pull request whose
+      # quality gate already passed.
       - name: SonarQube analysis and quality gate
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
@@ -110,40 +118,65 @@ jobs:
             -Dsonar.qualitygate.wait=true \
             $org_arg
 
-      # Xray (Jira test management): sends the Cucumber results to Xray Cloud, which creates
-      # a Test Execution and links each scenario to the Jira story in its tag (e.g. @SCRUM-12).
-      # Push to main only, so that pull requests do not create Test Executions.
-      - name: Import Cucumber results into Xray
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  # Xray (Jira test management): sends the Cucumber results of the build job to Xray Cloud.
+  # projI/import-to-xray.ps1 (PowerShell, the same script used locally) tags each scenario with the
+  # key of its Test (@TEST_SCRUM-123; Xray rejects results without it), creates a Test Execution
+  # named "CI #<run number> - <active sprint>" and moves it to the active sprint of the Jira board.
+  # It never imports the .feature files, which would duplicate the Tests.
+  # Push to dev or main only: one Test Execution per push (each merged pull request), none for pull
+  # requests (whose runs from forks have no secrets). It also runs when tests failed, so that the
+  # failures reach Xray. Xray or Jira being down leaves a warning and never fails the run.
+  # A manual run (workflow_dispatch) only does a dry run: it checks the secrets, the active sprint
+  # and the Test of each scenario, and creates nothing in Xray or Jira.
+  xray-import:
+    name: Import Cucumber results into Xray
+    needs: build
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' &&
+      (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The reports uploaded by the build job, cucumber-reports/cucumber.json among them.
+      - name: Download the test reports
+        id: reports
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: test-reports
+          path: test-reports
+
+      - name: Import the results into Xray and move them to the active sprint
+        id: xray
+        if: steps.reports.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
         env:
           XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
           XRAY_CLIENT_SECRET: ${{ secrets.XRAY_CLIENT_SECRET }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
           XRAY_PROJECT_KEY: ${{ vars.XRAY_PROJECT_KEY || 'SCRUM' }}
+          JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL || 'https://joyride-tqs.atlassian.net' }}
+          JIRA_BOARD_ID: ${{ vars.JIRA_BOARD_ID || '1' }}
         run: |
-          results=target/cucumber-reports/cucumber.json
-          if [ ! -s "$results" ]; then
-            echo "::notice::No Cucumber results yet; nothing to import into Xray."
+          $results = Get-ChildItem -Path test-reports -Recurse -Filter cucumber.json | Select-Object -First 1
+          if (-not $results -or $results.Length -eq 0) {
+            Write-Host "::notice::No Cucumber results in this run; nothing to import into Xray."
             exit 0
-          fi
-          if [ -z "$XRAY_CLIENT_ID" ] || [ -z "$XRAY_CLIENT_SECRET" ]; then
-            echo "::error::XRAY_CLIENT_ID and XRAY_CLIENT_SECRET must be set to import results into Xray."
-            exit 1
-          fi
-          # 1. Authenticate with the Xray API keys and get a token.
-          token=$(curl -sSf -H "Content-Type: application/json" -X POST \
-            --data "{\"client_id\":\"$XRAY_CLIENT_ID\",\"client_secret\":\"$XRAY_CLIENT_SECRET\"}" \
-            https://xray.cloud.getxray.app/api/v2/authenticate | tr -d '"')
-          echo "::add-mask::$token"
-          # 2. Describe the Test Execution issue to create in Jira.
-          cat > xray-info.json <<EOF
-          {"fields": {"project": {"key": "$XRAY_PROJECT_KEY"},
-                      "summary": "CI run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})",
-                      "issuetype": {"name": "Test Execution"}}}
-          EOF
-          # 3. Upload the Cucumber results into that Test Execution.
-          curl -sSf -H "Authorization: Bearer $token" -X POST \
-            -F "info=@xray-info.json" -F "results=@$results" \
-            https://xray.cloud.getxray.app/api/v2/import/execution/cucumber/multipart
+          }
+          if (-not $env:XRAY_CLIENT_ID -or -not $env:XRAY_CLIENT_SECRET) {
+            Write-Host "::warning::XRAY_CLIENT_ID and XRAY_CLIENT_SECRET are not set; the results were not imported into Xray."
+            exit 0
+          }
+          ./projI/import-to-xray.ps1 -OnlyResults -CucumberJson $results.FullName -ProjectKey $env:XRAY_PROJECT_KEY `
+            -JiraBaseUrl $env:JIRA_BASE_URL -BoardId $env:JIRA_BOARD_ID -SummaryPrefix "CI #$env:GITHUB_RUN_NUMBER" `
+            -DryRun:($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch')
+
+      - name: Warn that the results did not reach Xray
+        if: steps.reports.outcome == 'failure' || steps.xray.outcome == 'failure'
+        run: echo "::warning::The Cucumber results of this run were not imported into Xray (see the steps above). The tests and the quality gate are not affected."
 
   # OWASP Dependency-Check: compares the Maven dependencies (and their transitive ones)
   # with the known vulnerabilities (CVEs) of the NVD database.
