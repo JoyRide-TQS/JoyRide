@@ -1,0 +1,56 @@
+import { optionLabel, useVehicleOptions } from '../../../hooks/useVehicleOptions'
+import type { Vehicle } from '../../../types/operator'
+import type { VehicleAction } from '../../../utils/vehicleStates'
+import { VehicleRow } from './VehicleRow'
+
+interface VehicleTableProps {
+  vehicles: Vehicle[]
+  /** Hub id to name; a hub missing from it shows as a dash */
+  hubNames: Map<string, string>
+  /** The vehicle whose state change is on its way, if any */
+  pendingId?: string
+  /** The list is being reloaded */
+  busy: boolean
+  onAction: (vehicle: Vehicle, action: VehicleAction) => void
+  onEdit: (vehicle: Vehicle) => void
+  /** Opens a maintenance ticket for the vehicle (SCRUM-66) */
+  onOpenTicket: (vehicle: Vehicle) => void
+}
+
+/** The fleet as a table, one row per vehicle; the type and energy labels come from the backend. */
+export function VehicleTable({ vehicles, hubNames, pendingId, busy, onAction, onEdit, onOpenTicket }: VehicleTableProps) {
+  const options = useVehicleOptions()
+  return (
+    <div className="mt-6 overflow-x-auto border border-gray-200 bg-white">
+      <table className="w-full min-w-[60rem] text-left text-sm" aria-busy={busy}>
+        <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold tracking-wide text-brand-navy uppercase">
+          <tr>
+            <th scope="col" className="px-5 py-3">Vehicle</th>
+            <th scope="col" className="px-5 py-3">Details</th>
+            <th scope="col" className="px-5 py-3">Hub</th>
+            <th scope="col" className="px-5 py-3">Energy</th>
+            <th scope="col" className="px-5 py-3">State</th>
+            <th scope="col" className="px-5 py-3 text-right">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100">
+          {vehicles.map((vehicle) => (
+            <VehicleRow
+              key={vehicle.id}
+              vehicle={vehicle}
+              hubName={vehicle.hubId ? hubNames.get(vehicle.hubId) : undefined}
+              typeLabel={vehicle.type ? optionLabel(options.types.data, vehicle.type) : undefined}
+              energyLabel={vehicle.energyType ? optionLabel(options.energyTypes.data, vehicle.energyType) : undefined}
+              pending={pendingId === vehicle.id}
+              onAction={(action) => onAction(vehicle, action)}
+              onEdit={() => onEdit(vehicle)}
+              onOpenTicket={() => onOpenTicket(vehicle)}
+            />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}

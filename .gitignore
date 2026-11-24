@@ -1,4 +1,6 @@
 *guidelines.pdf
 *TQS26- Group project assignment guidelines.docx
+
 # Local environment secrets
 .env
+.vscode

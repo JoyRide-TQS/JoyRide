@@ -1,0 +1,12 @@
+node_modules
+dist
+dist-ssr
+.git
+.vscode
+.idea
+*.local
+.env*
+*.log
+Dockerfile*
+.dockerignore
+README.md

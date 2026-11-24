@@ -1,0 +1,206 @@
+import type { VehicleType } from './trip'
+
+/** A hub of the operator's company, as returned by GET /api/v1/hubs (backend: HubResponse). */
+export interface Hub {
+  id: string
+  name: string
+  address: string
+  latitude: number
+  longitude: number
+  /** Maximum number of vehicles the hub can store (BR4) */
+  maxVehicles: number
+  /** Time of day in Portuguese time, HH:mm */
+  openingHours: string
+  /** Time of day in Portuguese time, HH:mm; earlier than openingHours means the hub closes after midnight */
+  closingHours: string
+}
+
+/** A hub to register or the new values of a hub to edit (backend: HubRequest). The company is never sent. */
+export type HubInput = Omit<Hub, 'id'>
+
+/** The states of the vehicle lifecycle (backend: VehicleState). */
+export type VehicleState = 'AVAILABLE' | 'RESERVED' | 'IN_USE' | 'UNDER_MAINTENANCE' | 'INACTIVE' | 'RETIRED'
+
+/** What powers a vehicle (backend: EnergyType). */
+export type EnergyType = 'ELECTRIC' | 'DIESEL' | 'PETROL' | 'HYBRID'
+
+/** The driving licence a vehicle requires: the Portuguese licence classes, plus a boat licence (backend: LicenceCategory). */
+export type LicenceCategory = 'AM' | 'A1' | 'A2' | 'A' | 'B' | 'C' | 'D' | 'BOAT'
+
+/** A vehicle of the operator's fleet, as returned by GET /api/v1/vehicles (backend: VehicleResponse). */
+export interface Vehicle {
+  id: string
+  code: string
+  type: VehicleType | null
+  /** Null only for vehicles stored before SCRUM-52 */
+  energyType: EnergyType | null
+  /** Null only for vehicles stored before SCRUM-52 */
+  licenceCategory: LicenceCategory | null
+  seatCapacity: number | null
+  description: string | null
+  hubId: string | null
+  state: VehicleState
+  /** Battery or tank level in percent, from the telemetry; null until the vehicle reports one */
+  energyLevel: number | null
+  repairable: boolean
+}
+
+/**
+ * The new values of a vehicle to edit (backend: VehicleUpdateRequest). The code, the type, the state and the telemetry
+ * are not editable.
+ */
+export interface VehicleUpdateInput {
+  energyType: EnergyType
+  licenceCategory: LicenceCategory
+  /** At least 1, and at least the capacity of every scheduled trip of the vehicle */
+  seatCapacity: number
+  hubId: string
+  description: string | null
+}
+
+/** A vehicle to register (backend: VehicleRequest). The company is the operator's own; the vehicle starts INACTIVE. */
+export interface VehicleInput extends VehicleUpdateInput {
+  /** Unique on the platform, ignoring case */
+  code: string
+  /** Set once: a vehicle never changes type */
+  type: VehicleType
+}
+
+/**
+ * A choice of a vehicle field, as returned by GET /api/v1/vehicle-types, /energy-types and /licence-categories
+ * (backend: VehicleOptionResponse): the value the vehicle API takes and the label to show.
+ */
+export interface VehicleOption {
+  value: string
+  label: string
+}
+
+/**
+ * A driver of the operator's company, as returned by GET /api/v1/drivers (backend: DriverResponse). Drivers have no
+ * account on the platform.
+ */
+export interface Driver {
+  id: string
+  firstName: string
+  lastName: string
+  /** Stored trimmed, in capitals; registered once per company (BR34) */
+  licenceNumber: string
+  /** At least one, in the platform's order; the driver drives only vehicles that require one of them (SCRUM-56) */
+  licenceCategories: LicenceCategory[]
+  /** A date, YYYY-MM-DD */
+  licenceExpiry: string
+  /** The licence expired before today (Lisbon time), e.g. since the driver was registered */
+  licenceExpired: boolean
+}
+
+/** A driver to register (backend: DriverRequest). The company is the operator's own. */
+export type DriverInput = Omit<Driver, 'id' | 'licenceExpired'>
+
+/** The states of a trip (backend: TripState). */
+export type TripState = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+
+/** A stop of a trip's route: a named point on the map (backend: RouteStopDto). */
+export interface RouteStop {
+  name: string
+  latitude: number
+  longitude: number
+}
+
+/** A trip of the operator's company, as returned by GET /api/v1/company/trips (backend: CompanyTripResponse). */
+export interface CompanyTrip {
+  id: string
+  title: string
+  hubId: string
+  hubName: string
+  /** The stops in order: the first is the departure point, the last the arrival point */
+  route: RouteStop[]
+  /** Instants, ISO 8601 */
+  scheduledStart: string
+  scheduledEnd: string
+  durationMinutes: number
+  capacity: number
+  pricePerSeat: number
+  state: TripState
+  /** When the trip actually started; null until it starts (SCRUM-57). Instant, ISO 8601 */
+  actualStart: string | null
+  /** When the trip actually ended; null until it ends (SCRUM-57). Instant, ISO 8601 */
+  actualEnd: string | null
+  vehicleId: string | null
+  /** The assigned vehicle's code; null until a vehicle is assigned (SCRUM-56) */
+  vehicleCode: string | null
+  driverId: string | null
+  /** The assigned driver's first and last name; null until a driver is assigned (SCRUM-56) */
+  driverName: string | null
+  /** Tourists only find and book a trip once it has a vehicle and a driver (SCRUM-54 AC9) */
+  visibleToTourists: boolean
+}
+
+/**
+ * The vehicle, the driver or both to assign to a scheduled trip (backend: TripAssignmentRequest, SCRUM-56). What is
+ * left out stays as it is on the trip.
+ */
+export interface TripAssignmentInput {
+  vehicleId?: string
+  driverId?: string
+}
+
+/** A trip to create (backend: TripRequest). The company is the operator's own; the trip starts SCHEDULED. */
+export interface TripInput {
+  title: string
+  hubId: string
+  /** At least a departure point and an arrival point */
+  route: RouteStop[]
+  /** Instants, ISO 8601; the end after the start, the start not in the past */
+  scheduledStart: string
+  scheduledEnd: string
+  capacity: number
+  pricePerSeat: number
+}
+
+/**
+ * A correction of a trip's actual times (backend: TripTimesRequest, SCRUM-57): the start, the end (only of a completed
+ * trip) or both; what is left out stays as it was. Instants, ISO 8601.
+ */
+export interface TripTimesInput {
+  actualStart?: string
+  actualEnd?: string
+}
+
+/** How urgent a maintenance ticket is; it sets the SLA deadline (BR29). */
+export type MaintenancePriority = 'HIGH' | 'MEDIUM' | 'LOW'
+
+export type MaintenanceTicketState = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'CLOSED' | 'CANCELLED'
+
+/** How a ticket was closed (SCRUM-67): the vehicle was repaired, or it can't be and is retired. */
+export type MaintenanceOutcome = 'REPAIRED' | 'NOT_REPAIRABLE'
+
+/** A maintenance ticket of the operator's company (SCRUM-66), as GET /api/v1/maintenance-tickets returns it. */
+export interface MaintenanceTicket {
+  id: string
+  vehicleId: string
+  vehicleCode: string
+  title: string
+  description: string | null
+  priority: MaintenancePriority
+  state: MaintenanceTicketState
+  /** ISO instants */
+  openedAt: string
+  slaDeadline: string
+  /** An open ticket past its deadline; exactly at it is still on time (BR30). Never true once closed or cancelled */
+  overdue: boolean
+  /** ISO instant; null while open, and for a cancelled ticket (SCRUM-67) */
+  closedAt: string | null
+  /** Closed by the deadline (BR30); null until closed */
+  slaMet: boolean | null
+  outcome: MaintenanceOutcome | null
+  /** The vehicle's state now, e.g. AVAILABLE once its last open ticket is closed */
+  vehicleState: VehicleState
+}
+
+/** The body of POST /api/v1/maintenance-tickets. */
+export interface MaintenanceTicketInput {
+  vehicleId: string
+  title: string
+  description: string | null
+  priority: MaintenancePriority
+}

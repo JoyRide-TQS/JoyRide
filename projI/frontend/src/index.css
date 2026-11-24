@@ -1,0 +1,184 @@
+/* Tailwind CSS: style components with utility classes, e.g. <h1 className="text-2xl font-bold"> */
+@import 'tailwindcss';
+
+/* Poppins (loaded in index.html) is the app's font; the system sans-serif is the fallback while it loads */
+@theme {
+  --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+
+  /* Colours of the JoyRide logo: text-brand-navy, bg-brand-orange, ... */
+  --color-brand-yellow: #ffc83a;
+  --color-brand-orange: #f59e1b;
+  --color-brand-navy: #16243f;
+}
+
+@layer components {
+  /*
+   * Rectangular button whose top-left and bottom-right corners are cut off on hover (and keyboard focus).
+   * clip-path only hides those corners, so no line is drawn along the cut. Both shapes have the same six
+   * points, so the cut animates.
+   */
+  .clip-corners {
+    --clip-cut: 8px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 100% 100%, 0 100%, 0 0);
+    transition: clip-path 150ms ease-out, background-color 150ms ease-out;
+  }
+
+  .clip-corners:hover,
+  .clip-corners:focus-visible {
+    clip-path: polygon(
+      var(--clip-cut) 0,
+      100% 0,
+      100% calc(100% - var(--clip-cut)),
+      calc(100% - var(--clip-cut)) 100%,
+      0 100%,
+      0 var(--clip-cut)
+    );
+  }
+
+  /* clip-path would hide an outline drawn outside the button, so draw the focus outline inside it */
+  .clip-corners:focus-visible {
+    outline-offset: -4px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .clip-corners {
+      transition: none;
+    }
+  }
+}
+
+/* The cart in the header when a trip or an itinerary is booked (CartButton): it wiggles and its count pops */
+@keyframes cart-bump {
+  0% {
+    transform: scale(1) rotate(0);
+  }
+  25% {
+    transform: scale(1.25) rotate(-12deg);
+  }
+  50% {
+    transform: scale(0.95) rotate(8deg);
+  }
+  75% {
+    transform: scale(1.08) rotate(-4deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes cart-count-pop {
+  0% {
+    transform: scale(0);
+  }
+  60% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.cart-bump {
+  animation: cart-bump 650ms ease-out;
+}
+
+.cart-count-pop {
+  animation: cart-count-pop 450ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cart-bump,
+  .cart-count-pop {
+    animation: none;
+  }
+}
+
+/*
+ * Going from the home page to Keycloak's login or sign-up page (utils/authTransition.ts): the headline, text and
+ * carousel move to the left half and Keycloak's grey panel slides in from the right. The browser animates between
+ * the two layouts (view transition); everything else fades out.
+ */
+::view-transition-group(auth-title),
+::view-transition-group(auth-text),
+::view-transition-group(auth-carousel) {
+  animation-duration: 600ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The headline and text wrap differently in the two layouts: move them without stretching the letters, and swap
+  the old wrapping for the new one quickly so they are never seen twice */
+::view-transition-old(auth-title),
+::view-transition-new(auth-title),
+::view-transition-old(auth-text),
+::view-transition-new(auth-text) {
+  width: auto;
+  height: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+
+::view-transition-old(auth-title),
+::view-transition-old(auth-text) {
+  animation-duration: 150ms;
+}
+
+::view-transition-new(auth-title),
+::view-transition-new(auth-text) {
+  animation-duration: 250ms;
+}
+
+::view-transition-new(auth-panel) {
+  animation: auth-panel-in 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 300ms;
+}
+
+@keyframes auth-panel-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+/* Back from Keycloak (returnFromAuth): the grey panel slides out to the right */
+::view-transition-old(auth-panel) {
+  animation: auth-panel-out 500ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes auth-panel-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* The error pages' illustration: the pin, barrier or sign floats gently (only with motion-safe) */
+@keyframes error-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/* A numbered stop of a trip's route on the map (RouteMap): a navy disc with the stop's number */
+.route-stop-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid white;
+  border-radius: 9999px;
+  background: var(--color-brand-navy);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+  color: white;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.route-stop-marker.route-stop-marker--ends {
+  background: var(--color-brand-orange);
+}

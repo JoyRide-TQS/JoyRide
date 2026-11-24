@@ -1,0 +1,2 @@
+# Trivy ignore file (QA Manual, section 3.4).
+# One CVE id per line, only for an accepted false positive, with a comment explaining why.
