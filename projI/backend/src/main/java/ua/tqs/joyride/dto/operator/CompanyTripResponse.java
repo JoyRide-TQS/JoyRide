@@ -26,6 +26,10 @@ public record CompanyTripResponse(
         int capacity,
         BigDecimal pricePerSeat,
         TripState state,
+        @Schema(description = "When the trip actually started; null until it starts (SCRUM-57)")
+        Instant actualStart,
+        @Schema(description = "When the trip actually ended; null until it ends (SCRUM-57)")
+        Instant actualEnd,
         @Schema(description = "Null until a vehicle is assigned")
         UUID vehicleId,
         @Schema(description = "The assigned vehicle's code; null until a vehicle is assigned (SCRUM-56)")

@@ -115,12 +115,58 @@ class VehicleReservationsTest {
         assertThat(vehicle.getStatus().getStatus()).isEqualTo(state);
     }
 
+    // ----- SCRUM-57: a trip starts and ends (BR5: RESERVED -> IN_USE -> AVAILABLE) -----
+
+    @ParameterizedTest
+    @EnumSource(value = VehicleState.class, names = {"AVAILABLE", "RESERVED"})
+    void startingATripPutsTheVehicleInUse(VehicleState state) {
+        Vehicle vehicle = vehicle(state);
+
+        reservations.startUsing(vehicle);
+
+        assertThat(vehicle.getStatus().getStatus()).isEqualTo(VehicleState.IN_USE);
+    }
+
+    @Test
+    void endingATripMakesTheVehicleAvailableWithoutAnotherScheduledTrip() {
+        Vehicle vehicle = vehicle(VehicleState.IN_USE);
+        when(trips.existsByVehicleIdAndStatusStatusAndIdNot(vehicle.getId(), TripState.SCHEDULED, tripId))
+                .thenReturn(false);
+
+        reservations.finishUsing(vehicle, tripId);
+
+        assertThat(vehicle.getStatus().getStatus()).isEqualTo(VehicleState.AVAILABLE);
+    }
+
+    @Test
+    void endingATripKeepsTheVehicleReservedForItsOtherScheduledTrips() { // agreed with the PO, as in SCRUM-56
+        Vehicle vehicle = vehicle(VehicleState.IN_USE);
+        when(trips.existsByVehicleIdAndStatusStatusAndIdNot(vehicle.getId(), TripState.SCHEDULED, tripId))
+                .thenReturn(true);
+
+        reservations.finishUsing(vehicle, tripId);
+
+        assertThat(vehicle.getStatus().getStatus()).isEqualTo(VehicleState.RESERVED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = VehicleState.class, names = {"AVAILABLE", "RESERVED", "UNDER_MAINTENANCE", "INACTIVE",
+        "RETIRED"})
+    void endingATripLeavesAVehicleThatIsNotInUseAlone(VehicleState state) {
+        Vehicle vehicle = vehicle(state);
+
+        reservations.finishUsing(vehicle, tripId);
+
+        assertThat(vehicle.getStatus().getStatus()).isEqualTo(state);
+    }
+
     @Test
     void aVehicleWithoutAStateIsLeftAlone() { // vehicles stored before SCRUM-51 may have none
         Vehicle vehicle = new Vehicle();
 
         reservations.reserve(vehicle);
         reservations.release(vehicle, tripId);
+        reservations.finishUsing(vehicle, tripId);
 
         assertThat(vehicle.getStatus()).isNull();
     }

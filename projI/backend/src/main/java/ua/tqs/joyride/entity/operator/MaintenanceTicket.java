@@ -1,6 +1,11 @@
 package ua.tqs.joyride.entity.operator;
 
+import java.time.Instant;
+
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -23,6 +28,24 @@ public class MaintenanceTicket extends BaseEntity {
     private String title;
 
     private String description;
+
+    @Enumerated(EnumType.STRING)
+    private MaintenancePriority priority;
+
+    @Column(name = "opened_at")
+    private Instant openedAt;
+
+    @Column(name = "sla_deadline")
+    private Instant slaDeadline;
+
+    @Column(name = "closed_at")
+    private Instant closedAt;
+
+    @Column(name = "sla_met")
+    private Boolean slaMet;
+
+    @Enumerated(EnumType.STRING)
+    private MaintenanceOutcome outcome;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "status_id")
@@ -66,5 +89,54 @@ public class MaintenanceTicket extends BaseEntity {
 
     public void setStatus(MaintenanceTicketStatus status) {
         this.status = status;
+    }
+
+    public MaintenancePriority getPriority() {
+        return priority;
+    }
+
+    public void setPriority(MaintenancePriority priority) {
+        this.priority = priority;
+    }
+
+    public Instant getOpenedAt() {
+        return openedAt;
+    }
+
+    public void setOpenedAt(Instant openedAt) {
+        this.openedAt = openedAt;
+    }
+
+    public Instant getSlaDeadline() {
+        return slaDeadline;
+    }
+
+    public void setSlaDeadline(Instant slaDeadline) {
+        this.slaDeadline = slaDeadline;
+    }
+
+    public Instant getClosedAt() {
+        return closedAt;
+    }
+
+    public void setClosedAt(Instant closedAt) {
+        this.closedAt = closedAt;
+    }
+
+    /** Whether the ticket was closed by its SLA deadline (BR30); null until it is closed. */
+    public Boolean getSlaMet() {
+        return slaMet;
+    }
+
+    public void setSlaMet(Boolean slaMet) {
+        this.slaMet = slaMet;
+    }
+
+    public MaintenanceOutcome getOutcome() {
+        return outcome;
+    }
+
+    public void setOutcome(MaintenanceOutcome outcome) {
+        this.outcome = outcome;
     }
 }

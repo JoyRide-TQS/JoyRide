@@ -152,7 +152,7 @@ class TripAssignmentControllerIT {
         RestAssured.reset();
         currentUser.logOut();
         // Children before parents, for the foreign keys; a driver's licence categories go with the driver
-        for (String table : List.of("trip", "vehicle", "driver", "hub", "company")) {
+        for (String table : List.of("maintenance_ticket", "trip", "vehicle", "driver", "hub", "company")) {
             jdbc.update("delete from " + table);
         }
     }
@@ -343,9 +343,9 @@ class TripAssignmentControllerIT {
         assign(trip, bus, ana).then().statusCode(200);
         assign(evening, bus, ana).then().statusCode(200);
 
-        given().contentType(ContentType.JSON).body(Map.of("state", "UNDER_MAINTENANCE"))
-            .when().put("/api/v1/vehicles/" + bus.getId() + "/state")
-            .then().statusCode(200).body("state", equalTo("UNDER_MAINTENANCE"));
+        String ticketId = openMaintenanceTicket(bus).then().statusCode(201) // SCRUM-66: only a ticket does it
+            .extract().path("id");
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
 
         for (Trip left : List.of(trip, evening)) {
             Trip saved = trips.findById(left.getId()).orElseThrow();
@@ -357,10 +357,13 @@ class TripAssignmentControllerIT {
             .body("driverName", equalTo("Ana Sample"))
             .body("visibleToTourists", equalTo(false));
 
-        // Back in service it has no trip, so it is AVAILABLE, not RESERVED
-        given().contentType(ContentType.JSON).body(Map.of("state", "AVAILABLE"))
-            .when().put("/api/v1/vehicles/" + bus.getId() + "/state")
-            .then().statusCode(200).body("state", equalTo("AVAILABLE"));
+        // Back in service when its ticket is closed as repaired (SCRUM-67): it has no trip, so AVAILABLE, not RESERVED
+        for (String state : List.of("ASSIGNED", "IN_PROGRESS")) {
+            changeTicketState(ticketId, Map.of("state", state)).then().statusCode(200);
+        }
+        changeTicketState(ticketId, Map.of("state", "CLOSED", "outcome", "REPAIRED")).then().statusCode(200)
+            .body("vehicleState", equalTo("AVAILABLE"));
+        assertThat(stateOf(bus)).isEqualTo(VehicleState.AVAILABLE);
     }
 
     @Test
@@ -371,9 +374,7 @@ class TripAssignmentControllerIT {
         earlier.setStatus(tripStatuses.findByStatus(TripState.COMPLETED).orElseThrow());
         trips.save(earlier);
 
-        given().contentType(ContentType.JSON).body(Map.of("state", "UNDER_MAINTENANCE"))
-            .when().put("/api/v1/vehicles/" + bus.getId() + "/state")
-            .then().statusCode(200);
+        openMaintenanceTicket(bus).then().statusCode(201);
 
         assertThat(trips.findById(earlier.getId()).orElseThrow().getVehicle().getId()).isEqualTo(bus.getId());
     }
@@ -515,6 +516,17 @@ class TripAssignmentControllerIT {
         body.put("vehicleId", vehicle.getId().toString());
         body.put("driverId", driver.getId().toString());
         return put(target, body);
+    }
+
+    private static Response openMaintenanceTicket(Vehicle vehicle) {
+        return given().contentType(ContentType.JSON)
+            .body(Map.of("vehicleId", vehicle.getId(), "title", "Broken engine", "priority", "HIGH"))
+            .when().post("/api/v1/maintenance-tickets");
+    }
+
+    private static Response changeTicketState(String ticketId, Map<String, ?> body) {
+        return given().contentType(ContentType.JSON).body(body)
+            .when().put("/api/v1/maintenance-tickets/" + ticketId + "/state");
     }
 
     private static Response put(Trip target, Map<String, Object> body) {

@@ -121,6 +121,10 @@ export interface CompanyTrip {
   capacity: number
   pricePerSeat: number
   state: TripState
+  /** When the trip actually started; null until it starts (SCRUM-57). Instant, ISO 8601 */
+  actualStart: string | null
+  /** When the trip actually ended; null until it ends (SCRUM-57). Instant, ISO 8601 */
+  actualEnd: string | null
   vehicleId: string | null
   /** The assigned vehicle's code; null until a vehicle is assigned (SCRUM-56) */
   vehicleCode: string | null
@@ -151,4 +155,52 @@ export interface TripInput {
   scheduledEnd: string
   capacity: number
   pricePerSeat: number
+}
+
+/**
+ * A correction of a trip's actual times (backend: TripTimesRequest, SCRUM-57): the start, the end (only of a completed
+ * trip) or both; what is left out stays as it was. Instants, ISO 8601.
+ */
+export interface TripTimesInput {
+  actualStart?: string
+  actualEnd?: string
+}
+
+/** How urgent a maintenance ticket is; it sets the SLA deadline (BR29). */
+export type MaintenancePriority = 'HIGH' | 'MEDIUM' | 'LOW'
+
+export type MaintenanceTicketState = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'CLOSED' | 'CANCELLED'
+
+/** How a ticket was closed (SCRUM-67): the vehicle was repaired, or it can't be and is retired. */
+export type MaintenanceOutcome = 'REPAIRED' | 'NOT_REPAIRABLE'
+
+/** A maintenance ticket of the operator's company (SCRUM-66), as GET /api/v1/maintenance-tickets returns it. */
+export interface MaintenanceTicket {
+  id: string
+  vehicleId: string
+  vehicleCode: string
+  title: string
+  description: string | null
+  priority: MaintenancePriority
+  state: MaintenanceTicketState
+  /** ISO instants */
+  openedAt: string
+  slaDeadline: string
+  /** An open ticket past its deadline; exactly at it is still on time (BR30). Never true once closed or cancelled */
+  overdue: boolean
+  /** ISO instant; null while open, and for a cancelled ticket (SCRUM-67) */
+  closedAt: string | null
+  /** Closed by the deadline (BR30); null until closed */
+  slaMet: boolean | null
+  outcome: MaintenanceOutcome | null
+  /** The vehicle's state now, e.g. AVAILABLE once its last open ticket is closed */
+  vehicleState: VehicleState
+}
+
+/** The body of POST /api/v1/maintenance-tickets. */
+export interface MaintenanceTicketInput {
+  vehicleId: string
+  title: string
+  description: string | null
+  priority: MaintenancePriority
 }

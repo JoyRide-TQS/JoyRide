@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { Dialog } from '../../components/operator/Dialog'
+import { OpenTicketForm } from '../../components/operator/maintenance/OpenTicketForm'
 import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
 import { errorMessage, primaryButton } from '../../components/operator/ui'
 import { RegisterVehicleButton } from '../../components/operator/vehicles/RegisterVehicleButton'
@@ -13,12 +14,13 @@ import { companyTripKeys } from '../../services/companyTrips'
 import { hubKeys, listHubs } from '../../services/hubs'
 import { changeVehicleState, listVehicles, vehicleKeys } from '../../services/vehicles'
 import type { Vehicle, VehicleState } from '../../types/operator'
+import { formatDeadline } from '../../utils/maintenance'
 import { STATE_LABELS, type VehicleAction } from '../../utils/vehicleStates'
 
 const route = getRouteApi('/operator/vehicles')
 
-/** The states that take a vehicle off its scheduled trips (SCRUM-56). */
-const OUT_OF_SERVICE: VehicleState[] = ['INACTIVE', 'UNDER_MAINTENANCE', 'RETIRED']
+/** The states set by hand that take a vehicle off its scheduled trips (SCRUM-56); a ticket does it too (SCRUM-66). */
+const OUT_OF_SERVICE: VehicleState[] = ['INACTIVE', 'RETIRED']
 
 type Message = { tone: 'error' | 'success'; text: string }
 
@@ -27,8 +29,9 @@ type Editing = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; vehicle
 
 /**
  * The fleet of the operator's company (SCRUM-51): every vehicle with its hub, energy level and state, filtered by
- * state (kept in the URL, /operator/vehicles?state=INACTIVE). The operator activates, deactivates, sends to
- * maintenance and retires vehicles; the backend checks each change against the vehicle lifecycle. They also register
+ * state (kept in the URL, /operator/vehicles?state=INACTIVE). The operator activates, deactivates and retires vehicles;
+ * the backend checks each change against the vehicle lifecycle. A damaged vehicle goes into maintenance only by
+ * opening a maintenance ticket for it (SCRUM-66). They also register
  * vehicles and edit them in a form on top of the page (SCRUM-52); a retired vehicle can't be edited.
  */
 export function VehiclesPage() {
@@ -38,6 +41,7 @@ export function VehiclesPage() {
   const [message, setMessage] = useState<Message | null>(null)
   const [retiring, setRetiring] = useState<Vehicle | null>(null)
   const [editing, setEditing] = useState<Editing>({ mode: 'closed' })
+  const [ticketFor, setTicketFor] = useState<Vehicle | null>(null)
 
   const vehicles = useQuery({ queryKey: vehicleKeys.all, queryFn: ({ signal }) => listVehicles(signal) })
   // For the hub names (without them the column shows a dash) and the form's choice of hub
@@ -141,6 +145,10 @@ export function VehiclesPage() {
               busy={vehicles.isFetching}
               onAction={run}
               onEdit={(vehicle) => openForm({ mode: 'edit', vehicle })}
+              onOpenTicket={(vehicle) => {
+                setMessage(null)
+                setTicketFor(vehicle)
+              }}
             />
           )}
         </>
@@ -169,6 +177,32 @@ export function VehiclesPage() {
                     : `${saved.code} was registered. It is inactive until you activate it.`,
               })
               closeForm()
+            }}
+          />
+        )}
+      </Dialog>
+
+      <Dialog
+        open={ticketFor !== null}
+        size="lg"
+        title={`Open a maintenance ticket for ${ticketFor?.code ?? ''}`}
+        onClose={() => setTicketFor(null)}
+      >
+        {ticketFor && (
+          <OpenTicketForm
+            key={ticketFor.id}
+            vehicle={ticketFor}
+            onCancel={() => setTicketFor(null)}
+            onOpened={(ticket) => {
+              setMessage({
+                tone: 'success',
+                text:
+                  `Ticket opened: ${ticket.vehicleCode} is now in maintenance, due by ${formatDeadline(ticket.slaDeadline)}.` +
+                  (ticketFor.state === 'RESERVED'
+                    ? ' Its scheduled trips no longer have a vehicle: assign another one to each, so tourists can book them.'
+                    : ''),
+              })
+              setTicketFor(null)
             }}
           />
         )}

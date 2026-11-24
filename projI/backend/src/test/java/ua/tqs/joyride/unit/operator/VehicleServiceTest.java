@@ -3,15 +3,14 @@ package ua.tqs.joyride.unit.operator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
-import java.util.Collection;
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -26,19 +25,21 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.dto.operator.VehicleResponse;
+import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
-import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.Vehicle;
+import ua.tqs.joyride.entity.tourist.Booking;
+import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.entity.operator.VehicleStatus;
@@ -47,17 +48,21 @@ import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.TripRepository;
-import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
+import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
 import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
+import ua.tqs.joyride.service.NotificationService;
+import ua.tqs.joyride.service.operator.OutOfServiceTrips;
 import ua.tqs.joyride.service.operator.VehicleService;
 
 /**
  * State changes an operator makes by hand (SCRUM-51), following the vehicle lifecycle (BR5), and BR3
- * (own company only). Bookings, trips, rentals and tickets make the other transitions in their own stories.
+ * (own company only). Bookings, trips, rentals and tickets make the other transitions in their own stories; since
+ * SCRUM-66 only opening a maintenance ticket puts a vehicle into maintenance, and since SCRUM-67 only closing or
+ * cancelling its tickets takes it out (agreed with the PO).
  */
 @ExtendWith(MockitoExtension.class)
 class VehicleServiceTest {
@@ -66,9 +71,10 @@ class VehicleServiceTest {
     static final String IN_USE_MESSAGE = "The vehicle is in use, so its state can't be changed until the use ends.";
     static final String SYSTEM_STATES_MESSAGE =
             "Only bookings, trips and rentals set the RESERVED and IN_USE states.";
-    static final String OPEN_TICKET_MESSAGE =
-            "The vehicle still has an open maintenance ticket, so it stays in maintenance.";
-    static final String REPAIRABLE_MESSAGE = "The vehicle is repairable, so it can't be retired from maintenance.";
+    static final String LEAVE_MAINTENANCE_MESSAGE =
+            "A vehicle leaves maintenance only when its maintenance tickets are closed or cancelled.";
+    static final String MAINTENANCE_BY_TICKET_MESSAGE =
+            "Only opening a maintenance ticket puts a vehicle into maintenance.";
 
     private static final UUID USER_ID = UUID.randomUUID();
 
@@ -79,13 +85,16 @@ class VehicleServiceTest {
     private VehicleStatusRepository statuses;
 
     @Mock
-    private MaintenanceTicketRepository tickets;
-
-    @Mock
     private CurrentUserProvider currentUser;
 
     @Mock
     private TripRepository trips;
+
+    @Mock
+    private BookingRepository bookings;
+
+    @Mock
+    private NotificationService notifications;
 
     private VehicleService service;
 
@@ -95,7 +104,8 @@ class VehicleServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new VehicleService(vehicles, statuses, tickets, currentUser, trips);
+        service = new VehicleService(vehicles, statuses, currentUser,
+                new OutOfServiceTrips(trips, bookings, notifications));
         myCompany = company();
         otherCompany = company();
         for (VehicleState state : VehicleState.values()) {
@@ -108,16 +118,15 @@ class VehicleServiceTest {
     }
 
     /**
-     * SCRUM-56: a vehicle taken out of service (deactivated, sent to maintenance or retired) no longer runs its
-     * scheduled trips; they keep their driver and wait for another vehicle. It is RESERVED only while it has trips.
+     * SCRUM-56: a vehicle taken out of service (deactivated or retired) no longer runs its scheduled trips; they keep
+     * their driver and wait for another vehicle. It is RESERVED only while it has trips. A vehicle sent to maintenance
+     * by a ticket leaves them too (SCRUM-66, MaintenanceTicketServiceTest).
      */
     @Nested
     class OutOfServiceVehiclesLeaveTheirTrips {
 
         @ParameterizedTest(name = "{0} -> {1}")
         @CsvSource({
-            "RESERVED,          UNDER_MAINTENANCE",
-            "AVAILABLE,         UNDER_MAINTENANCE",
             "AVAILABLE,         INACTIVE",
             "INACTIVE,          RETIRED",
         })
@@ -127,7 +136,7 @@ class VehicleServiceTest {
             Driver driver = new Driver();
             Trip first = tripWith(vehicle, driver);
             Trip second = tripWith(vehicle, null);
-            when(trips.findByVehicleIdAndStatusStatus(vehicle.getId(), TripState.SCHEDULED))
+            when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
                     .thenReturn(List.of(first, second));
 
             VehicleResponse changed = service.changeState(vehicle.getId(), to);
@@ -139,37 +148,107 @@ class VehicleServiceTest {
         }
 
         @Test
-        void retiringAVehicleInMaintenanceAlsoLeavesItsTrips() {
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
-            vehicle.setRepairable(false);
-            Trip trip = tripWith(vehicle, null);
-            when(trips.findByVehicleIdAndStatusStatus(vehicle.getId(), TripState.SCHEDULED)).thenReturn(List.of(trip));
-
-            service.changeState(vehicle.getId(), VehicleState.RETIRED);
-
-            assertThat(trip.getVehicle()).isNull();
-        }
-
-        @Test
         void aVehicleBackInServiceHasNoTripsToLeave() {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, VehicleState.INACTIVE);
 
             service.changeState(vehicle.getId(), VehicleState.AVAILABLE);
 
-            verify(trips, never()).findByVehicleIdAndStatusStatus(any(), any());
+            verify(trips, never()).findByVehicleIdAndStatusForUpdate(any(), any());
         }
 
         @Test
         void aRefusedChangeLeavesTheTripsAlone() {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
+            Trip trip = tripWith(vehicle, null);
+            lenient().when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
+                    .thenReturn(List.of(trip));
 
             assertThatThrownBy(() -> service.changeState(vehicle.getId(), VehicleState.INACTIVE))
                     .isInstanceOf(BusinessRuleException.class);
 
-            verify(trips, never()).findByVehicleIdAndStatusStatus(any(), any());
+            assertThat(trip.getVehicle()).isSameAs(vehicle);
+        }
+
+        /**
+         * The trips are locked before the vehicle, in the order of a trip assignment (trip, then vehicle), so the two
+         * never deadlock; and they are read again once the vehicle is locked.
+         */
+        @Test
+        void locksTheTripsThenTheVehicle() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.AVAILABLE);
+
+            service.changeState(vehicle.getId(), VehicleState.INACTIVE);
+
+            InOrder order = inOrder(trips, vehicles);
+            order.verify(trips).findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED);
+            order.verify(vehicles).findByIdForUpdate(vehicle.getId());
+            order.verify(trips).findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED);
+            verify(vehicles, never()).findById(any());
+        }
+
+        @Test
+        void aTripAssignedWhileTheChangeWaitedForTheVehicleLeavesItToo() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.AVAILABLE);
+            Trip earlier = tripWith(vehicle, null);
+            Trip justAssigned = tripWith(vehicle, null);
+            when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
+                    .thenReturn(List.of(earlier))
+                    .thenReturn(List.of(earlier, justAssigned));
+
+            service.changeState(vehicle.getId(), VehicleState.INACTIVE);
+
+            assertThat(earlier.getVehicle()).isNull();
+            assertThat(justAssigned.getVehicle()).isNull();
+        }
+
+        /** Agreed with the PO: the tourists who booked the trips are told; their bookings stay as they are. */
+        @Test
+        void tellsTheTouristsWhoBookedTheTrips() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.AVAILABLE);
+            Trip trip = tripWith(vehicle, null);
+            trip.setTitle("Ria at sunset");
+            trip.setScheduledStart(Instant.parse("2026-12-02T16:00:00Z"));
+            Booking paid = new Booking();
+            Booking unpaid = new Booking();
+            when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
+                    .thenReturn(List.of(trip));
+            when(bookings.findByTripIdAndStatusStatusIn(trip.getId(),
+                    List.of(BookingState.PENDING_PAYMENT, BookingState.CONFIRMED))).thenReturn(List.of(paid, unpaid));
+
+            service.changeState(vehicle.getId(), VehicleState.INACTIVE);
+
+            String message = "The vehicle of the trip \"Ria at sunset\" on Wed 2 Dec at 16:00 was taken out of "
+                    + "service. Your booking stays as it is while the operator assigns another vehicle.";
+            verify(notifications).notifyTourist(paid, NotificationType.TRIP_VEHICLE_WITHDRAWN, message);
+            verify(notifications).notifyTourist(unpaid, NotificationType.TRIP_VEHICLE_WITHDRAWN, message);
+            verify(bookings, never()).save(any());
+        }
+
+        @Test
+        void aRefusedChangeTellsNobody() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
+
+            assertThatThrownBy(() -> service.changeState(vehicle.getId(), VehicleState.INACTIVE))
+                    .isInstanceOf(BusinessRuleException.class);
+
+            verify(notifications, never()).notifyTourist(any(), any(), any());
+        }
+
+        @Test
+        void aChangeBackInServiceOnlyLocksTheVehicle() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.INACTIVE);
+
+            service.changeState(vehicle.getId(), VehicleState.AVAILABLE);
+
+            verify(vehicles).findByIdForUpdate(vehicle.getId());
+            verify(trips, never()).findByVehicleIdAndStatusForUpdate(any(), any());
         }
 
         private static Trip tripWith(Vehicle vehicle, Driver driver) {
@@ -189,8 +268,6 @@ class VehicleServiceTest {
         @CsvSource({
             "INACTIVE,          AVAILABLE",          // AC1: activate
             "AVAILABLE,         INACTIVE",           // AC2: deactivate
-            "AVAILABLE,         UNDER_MAINTENANCE",  // AC4
-            "RESERVED,          UNDER_MAINTENANCE",  // AC4
             "INACTIVE,          RETIRED",            // AC8: retire
         })
         void changesTheState(VehicleState from, VehicleState to) {
@@ -202,55 +279,29 @@ class VehicleServiceTest {
             assertThat(changed.state()).isEqualTo(to);
             assertThat(vehicle.getStatus().getStatus()).isEqualTo(to);
         }
-
-        @Test
-        void returnsAVehicleFromMaintenanceWithNoOpenTicket() { // AC6
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
-            when(tickets.existsByVehicleIdAndStatusStatusIn(eq(vehicle.getId()), anyCollection())).thenReturn(false);
-
-            VehicleResponse changed = service.changeState(vehicle.getId(), VehicleState.AVAILABLE);
-
-            assertThat(changed.state()).isEqualTo(VehicleState.AVAILABLE);
-        }
-
-        @Test
-        void retiresAVehicleInMaintenanceThatIsNotRepairable() { // AC8
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
-            vehicle.setRepairable(false);
-
-            VehicleResponse changed = service.changeState(vehicle.getId(), VehicleState.RETIRED);
-
-            assertThat(changed.state()).isEqualTo(VehicleState.RETIRED);
-        }
     }
 
-    /** AC6/AC7: a ticket is open while it is OPEN, ASSIGNED or IN_PROGRESS. */
+    /**
+     * SCRUM-51 AC6 to AC8 changed by SCRUM-67 (agreed with the PO): a vehicle leaves maintenance only when its last
+     * ticket is closed (AVAILABLE, or RETIRED when not repairable) or cancelled, never by hand.
+     */
     @Nested
-    class OpenMaintenanceTicket {
+    class LeavingMaintenance {
 
-        @Test
-        void refusesToReturnAVehicleWithAnOpenTicket() { // AC7
+        @ParameterizedTest(name = "UNDER_MAINTENANCE -> {0}, repairable {1}")
+        @CsvSource({
+            "AVAILABLE, true",
+            "AVAILABLE, false",
+            "RETIRED,   true",
+            "RETIRED,   false",
+            "INACTIVE,  true",
+        })
+        void isNotDoneByHand(VehicleState to, boolean repairable) {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
-            when(tickets.existsByVehicleIdAndStatusStatusIn(eq(vehicle.getId()), anyCollection())).thenReturn(true);
+            vehicle.setRepairable(repairable);
 
-            assertRefused(vehicle, VehicleState.AVAILABLE, OPEN_TICKET_MESSAGE);
-        }
-
-        @Test
-        void countsOpenAssignedAndInProgressTicketsAsOpen() {
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
-            @SuppressWarnings("unchecked")
-            ArgumentCaptor<Collection<MaintenanceTicketState>> open = ArgumentCaptor.forClass(Collection.class);
-            when(tickets.existsByVehicleIdAndStatusStatusIn(eq(vehicle.getId()), open.capture())).thenReturn(false);
-
-            service.changeState(vehicle.getId(), VehicleState.AVAILABLE);
-
-            assertThat(open.getValue()).containsExactlyInAnyOrder(
-                    MaintenanceTicketState.OPEN, MaintenanceTicketState.ASSIGNED, MaintenanceTicketState.IN_PROGRESS);
+            assertRefused(vehicle, to, LEAVE_MAINTENANCE_MESSAGE);
         }
     }
 
@@ -258,17 +309,8 @@ class VehicleServiceTest {
     @Nested
     class RefusedChanges {
 
-        @Test
-        void refusesToRetireARepairableVehicleFromMaintenance() { // AC8
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
-            vehicle.setRepairable(true);
-
-            assertRefused(vehicle, VehicleState.RETIRED, REPAIRABLE_MESSAGE);
-        }
-
         @ParameterizedTest(name = "{0} -> INACTIVE")
-        @CsvSource({"RESERVED", "UNDER_MAINTENANCE"})
+        @CsvSource({"RESERVED"})
         void onlyAnAvailableVehicleCanBeDeactivated(VehicleState from) { // AC3
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, from);
@@ -278,40 +320,60 @@ class VehicleServiceTest {
         }
 
         @Test
-        void anInactiveVehicleCannotGoIntoMaintenance() { // AC5
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.INACTIVE);
-
-            assertRefused(vehicle, VehicleState.UNDER_MAINTENANCE,
-                    "Only an available or reserved vehicle can go into maintenance; this vehicle is INACTIVE.");
-        }
-
-        @Test
         void aReservedVehicleCannotBeMadeAvailableByHand() {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
 
             assertRefused(vehicle, VehicleState.AVAILABLE,
-                    "Only an inactive vehicle or one in maintenance can be made available; this vehicle is RESERVED.");
+                    "Only an inactive vehicle can be activated; this vehicle is RESERVED.");
         }
 
         @ParameterizedTest(name = "{0} -> RETIRED")
         @CsvSource({"AVAILABLE", "RESERVED"})
-        void onlyAnInactiveOrUnrepairableVehicleCanBeRetired(VehicleState from) {
+        void onlyAnInactiveVehicleCanBeRetired(VehicleState from) {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, from);
 
-            assertRefused(vehicle, VehicleState.RETIRED, "Only an inactive vehicle, or one in maintenance that is "
-                    + "not repairable, can be retired; this vehicle is " + from + ".");
+            assertRefused(vehicle, VehicleState.RETIRED,
+                    "Only an inactive vehicle can be retired; this vehicle is " + from + ".");
         }
 
         @ParameterizedTest
-        @EnumSource(value = VehicleState.class, names = {"AVAILABLE", "INACTIVE", "UNDER_MAINTENANCE"})
+        @EnumSource(value = VehicleState.class, names = {"AVAILABLE", "INACTIVE"})
         void refusesTheStateTheVehicleAlreadyHas(VehicleState state) {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, state);
 
             assertRefused(vehicle, state, "The vehicle is already " + state + ".");
+        }
+    }
+
+    /**
+     * AC4, AC5 changed by SCRUM-66 (agreed with the PO): only opening a maintenance ticket puts a vehicle into
+     * maintenance, so an operator can't set UNDER_MAINTENANCE by hand from any state; checked after the retired and
+     * in-use rules.
+     */
+    @Nested
+    class MaintenanceOnlyByTicket {
+
+        @ParameterizedTest
+        @EnumSource(value = VehicleState.class, names = {"AVAILABLE", "RESERVED", "INACTIVE", "UNDER_MAINTENANCE"})
+        void cannotBeSetByHand(VehicleState from) {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, from);
+
+            assertRefused(vehicle, VehicleState.UNDER_MAINTENANCE, MAINTENANCE_BY_TICKET_MESSAGE);
+        }
+
+        @Test
+        void aRefusedChangeLeavesTheTripsAlone() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
+
+            assertThatThrownBy(() -> service.changeState(vehicle.getId(), VehicleState.UNDER_MAINTENANCE))
+                    .isInstanceOf(BusinessRuleException.class);
+
+            verify(trips, never()).findByVehicleIdAndStatusStatus(any(), any());
         }
     }
 
@@ -401,7 +463,7 @@ class VehicleServiceTest {
         void refusesAVehicleThatDoesNotExist() {
             loggedInAsOperatorOf(myCompany);
             UUID missing = UUID.randomUUID();
-            when(vehicles.findById(missing)).thenReturn(Optional.empty());
+            when(vehicles.findByIdForUpdate(missing)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.changeState(missing, VehicleState.INACTIVE))
                     .isInstanceOf(ResourceNotFoundException.class);
@@ -493,7 +555,7 @@ class VehicleServiceTest {
                 .thenReturn(new CurrentUser(USER_ID, company.getId(), Set.of(Role.OPERATOR)));
     }
 
-    /** A vehicle the repository finds by id, with the seeded status of the given state. */
+    /** A vehicle the repository finds by id, locked or not, with the seeded status of the given state. */
     private Vehicle vehicleOf(Company company, VehicleState state) {
         Hub hub = new Hub();
         ReflectionTestUtils.setField(hub, "id", UUID.randomUUID());
@@ -509,6 +571,7 @@ class VehicleServiceTest {
         vehicle.setCompany(company);
         vehicle.setStatus(seededStatuses.get(state));
         lenient().when(vehicles.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
+        lenient().when(vehicles.findByIdForUpdate(vehicle.getId())).thenReturn(Optional.of(vehicle));
         return vehicle;
     }
 

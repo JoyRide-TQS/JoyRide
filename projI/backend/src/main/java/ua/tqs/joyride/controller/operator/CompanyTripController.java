@@ -25,13 +25,17 @@ import jakarta.validation.Valid;
 import ua.tqs.joyride.dto.operator.CompanyTripResponse;
 import ua.tqs.joyride.dto.operator.TripRequest;
 import ua.tqs.joyride.dto.operator.TripStateRequest;
+import ua.tqs.joyride.dto.operator.TripTimesRequest;
 import ua.tqs.joyride.service.operator.CompanyTripService;
 import ua.tqs.joyride.service.operator.TripCancellationService;
 import ua.tqs.joyride.service.operator.TripChangeService;
+import ua.tqs.joyride.service.operator.TripProgressService;
+import ua.tqs.joyride.service.operator.TripTimesService;
 
 /**
  * Pre-planned trips of the logged-in operator's company: creating them (SCRUM-54), changing and cancelling them
- * (SCRUM-55). Tourists search trips at {@code /api/v1/trips}.
+ * (SCRUM-55), starting and ending them and correcting their actual times by hand (SCRUM-57). Tourists search trips at
+ * {@code /api/v1/trips}.
  */
 @RestController
 @RequestMapping("/api/v1/company/trips")
@@ -45,12 +49,17 @@ public class CompanyTripController {
     private final CompanyTripService tripService;
     private final TripChangeService changeService;
     private final TripCancellationService cancellationService;
+    private final TripProgressService progressService;
+    private final TripTimesService timesService;
 
     public CompanyTripController(CompanyTripService tripService, TripChangeService changeService,
-            TripCancellationService cancellationService) {
+            TripCancellationService cancellationService, TripProgressService progressService,
+            TripTimesService timesService) {
         this.tripService = tripService;
         this.changeService = changeService;
         this.cancellationService = cancellationService;
+        this.progressService = progressService;
+        this.timesService = timesService;
     }
 
     @GetMapping
@@ -99,14 +108,37 @@ public class CompanyTripController {
     }
 
     @PutMapping("/{id}/state")
-    @Operation(summary = "Cancel a scheduled trip of the operator's company (SCRUM-55)",
-            description = "Only CANCELLED. The trip's vehicle and driver are freed; its bookings are cancelled, those "
-                    + "paid online refunded in full, and every tourist is notified.")
-    @ApiResponse(responseCode = "200", description = "The cancelled trip")
+    @Operation(summary = "Cancel, start or end a trip of the operator's company (SCRUM-55, SCRUM-57)",
+            description = "CANCELLED cancels a scheduled trip: its vehicle and driver are freed; its bookings are "
+                    + "cancelled, those paid online refunded in full, and every tourist is notified. IN_PROGRESS starts "
+                    + "a scheduled trip that has a vehicle and a driver at the time given in at (now or in the past, not "
+                    + "before the scheduled start): its vehicle is IN_USE and its unpaid bookings expire. COMPLETED ends "
+                    + "a trip in progress at the time given in at (now or in the past, after its actual start): its "
+                    + "vehicle and driver are free again and its paid bookings COMPLETED.")
+    @ApiResponse(responseCode = "200", description = "The trip in its new state")
     @ApiResponse(responseCode = "400", description = "No state, or not a trip state")
     @ApiResponse(responseCode = "404", description = "No trip with this id")
-    @ApiResponse(responseCode = "422", description = "A state other than CANCELLED, or the trip is not scheduled")
+    @ApiResponse(responseCode = "422", description = "The state is SCHEDULED, the trip is not in a state it can "
+            + "leave this way, the time is missing, in the future or out of order, or the vehicle or driver is busy")
     public CompanyTripResponse changeTripState(@PathVariable UUID id, @Valid @RequestBody TripStateRequest request) {
-        return cancellationService.changeState(id, request.state());
+        return switch (request.state()) {
+            case IN_PROGRESS -> progressService.startTrip(id, request.at());
+            case COMPLETED -> progressService.endTrip(id, request.at());
+            default -> cancellationService.changeState(id, request.state());
+        };
+    }
+
+    @PutMapping("/{id}/actual-times")
+    @Operation(summary = "Correct the actual start or end of a trip of the operator's company (SCRUM-57)",
+            description = "The start of a trip in progress; the start, the end or both of a trip that ended less than "
+                    + "24 hours ago. A time left out stays as it was; the trip keeps its state, and the tourists who "
+                    + "booked it are notified.")
+    @ApiResponse(responseCode = "200", description = "The trip with its corrected times")
+    @ApiResponse(responseCode = "404", description = "No trip with this id")
+    @ApiResponse(responseCode = "422", description = "No time given; the trip is scheduled or cancelled; an end for a "
+            + "trip in progress; a time in the future, before the scheduled start or out of order; or the correction "
+            + "period has ended")
+    public CompanyTripResponse correctTripTimes(@PathVariable UUID id, @RequestBody TripTimesRequest request) {
+        return timesService.correctTimes(id, request);
     }
 }

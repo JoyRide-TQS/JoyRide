@@ -213,6 +213,136 @@ class TripAssignmentRulesTest {
         }
     }
 
+    /**
+     * AC4, AC5, AC7 checked again when an assigned trip changes (agreed with the PO): the new capacity, departure hub
+     * and end must still fit its vehicle and driver.
+     */
+    @Nested
+    class ChangedTrip {
+
+        private Driver driver;
+
+        @BeforeEach
+        void assign() {
+            driver = driver(LocalDate.of(2026, 12, 2), LicenceCategory.D);
+            trip.setVehicle(vehicle);
+            trip.setDriver(driver);
+        }
+
+        @Test
+        void aChangeThatStillFitsHasNoProblem() {
+            assertThat(TripAssignmentRules.changeProblem(trip, hub, 20, trip.getScheduledEnd())).isEmpty();
+        }
+
+        @Test
+        void aCapacityAboveTheVehiclesSeatsIsRefused() { // AC4
+            assertThat(TripAssignmentRules.changeProblem(trip, hub, 21, trip.getScheduledEnd()))
+                    .hasValue("The vehicle does not have enough seats: BUS-01 has 20, and the trip takes 21.");
+        }
+
+        @Test
+        void anotherDepartureHubIsRefused() { // AC5
+            Hub ilhavo = withId(new Hub());
+            ilhavo.setName("Ilhavo Hub");
+
+            assertThat(TripAssignmentRules.changeProblem(trip, ilhavo, 20, trip.getScheduledEnd()))
+                    .hasValue("The vehicle is not at the trip's departure hub: BUS-01 is not kept at Ilhavo Hub.");
+        }
+
+        @Test
+        void anEndAfterTheDriversLicenceExpiresIsRefused() { // AC7: the licence expires on 2 December
+            assertThat(TripAssignmentRules.changeProblem(trip, hub, 20, Instant.parse("2026-12-03T00:30:00Z")))
+                    .hasValue("The driver's licence is not valid for the trip date: it expires on 2026-12-02, "
+                            + "before the trip ends on 2026-12-03.");
+        }
+
+        @Test
+        void anEndOnTheDayTheLicenceExpiresIsAccepted() { // AC7: valid all of its expiry day, in Lisbon
+            assertThat(TripAssignmentRules.changeProblem(trip, hub, 20, Instant.parse("2026-12-02T23:59:00Z")))
+                    .isEmpty();
+        }
+
+        @Test
+        void aTripWithoutVehicleOrDriverHasNothingToFit() {
+            trip.setVehicle(null);
+            trip.setDriver(null);
+
+            assertThat(TripAssignmentRules.changeProblem(trip, withId(new Hub()), 99, Instant.parse(
+                    "2027-01-01T10:00:00Z"))).isEmpty();
+        }
+
+        @Test
+        void aTripWithOnlyADriverChecksOnlyTheLicence() {
+            trip.setVehicle(null);
+
+            assertThat(TripAssignmentRules.changeProblem(trip, withId(new Hub()), 99, trip.getScheduledEnd()))
+                    .isEmpty();
+            assertThat(TripAssignmentRules.changeProblem(trip, hub, 20, Instant.parse("2026-12-03T00:30:00Z")))
+                    .isPresent();
+        }
+    }
+
+    /** The full text of each refusal, as the operator reads it: no placeholder is left unfilled. */
+    @Nested
+    class Messages {
+
+        @Test
+        void aVehicleInAnotherState() {
+            vehicle.getStatus().setStatus(VehicleState.UNDER_MAINTENANCE);
+
+            assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, MIN_ENERGY))
+                    .hasValue("The vehicle is not available: BUS-01 is under maintenance.");
+        }
+
+        @Test
+        void aVehicleThatHasNotReportedItsEnergyLevel() {
+            vehicle.setEnergyLevel(null);
+
+            assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, MIN_ENERGY))
+                    .hasValue("The vehicle's energy level is too low: BUS-01 has not reported it yet, and trips need "
+                            + "at least 20%.");
+        }
+
+        @Test
+        void aVehicleWithTooLittleEnergy() {
+            vehicle.setEnergyLevel(new BigDecimal("15.50"));
+
+            assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, MIN_ENERGY))
+                    .hasValue("The vehicle's energy level is too low: BUS-01 has 15.5%, and trips need at least 20%.");
+        }
+
+        @Test
+        void aVehicleWithTooFewSeats() {
+            vehicle.setSeatCapacity(6);
+
+            assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, MIN_ENERGY))
+                    .hasValue("The vehicle does not have enough seats: BUS-01 has 6, and the trip takes 20.");
+        }
+
+        @Test
+        void aVehicleAtAnotherHub() {
+            hub.setName("Aveiro Hub");
+            vehicle.setHub(withId(new Hub()));
+
+            assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, MIN_ENERGY))
+                    .hasValue("The vehicle is not at the trip's departure hub: BUS-01 is not kept at Aveiro Hub.");
+        }
+
+        @Test
+        void aDriverWithoutTheVehiclesLicence() {
+            assertThat(TripAssignmentRules.licenceProblem(driver(LocalDate.of(2030, 12, 31), LicenceCategory.B),
+                    vehicle))
+                    .hasValue("The driver's licence does not allow driving this vehicle: BUS-01 requires a D licence.");
+        }
+
+        @Test
+        void aLicenceThatExpiresBeforeTheTripEnds() {
+            assertThat(TripAssignmentRules.expiryProblem(driver(LocalDate.of(2026, 12, 1), LicenceCategory.D), trip))
+                    .hasValue("The driver's licence is not valid for the trip date: it expires on 2026-12-01, "
+                            + "before the trip ends on 2026-12-02.");
+        }
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
 
     private static Vehicle vehicle(VehicleState state, String energy, int seats, Hub hub, LicenceCategory licence) {

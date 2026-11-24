@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -340,6 +341,64 @@ class TripChangeServiceTest {
         }
     }
 
+    /**
+     * SCRUM-56 AC4, AC5, AC7 checked again (agreed with the PO): a change the assigned vehicle or driver no longer fits
+     * is refused, and the trip stays as it was.
+     */
+    @Nested
+    class AssignedVehicleAndDriverStillFit {
+
+        @Test
+        void refusesACapacityAboveTheVehiclesSeats() { // AC4
+            loggedInAsOperatorOf(myCompany);
+            assignVehicleAndDriver();
+
+            assertThatThrownBy(() -> service.changeTrip(trip.getId(), request(START, END, 21, "15.00")))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessage("The vehicle does not have enough seats: BUS-01 has 20, and the trip takes 21.");
+            assertThat(trip.getCapacity()).isEqualTo(20);
+        }
+
+        @Test
+        void refusesAnotherDepartureHub() { // AC5
+            loggedInAsOperatorOf(myCompany);
+            assignVehicleAndDriver();
+            Hub ilhavo = hub(myCompany);
+            ilhavo.setName("Ilhavo Hub");
+            when(hubs.findById(ilhavo.getId())).thenReturn(Optional.of(ilhavo));
+            TripRequest moved = new TripRequest("Ria at sunset", ilhavo.getId(), List.of(CANAL, COSTA_NOVA), START,
+                    END, 20, new BigDecimal("15.00"));
+
+            assertThatThrownBy(() -> service.changeTrip(trip.getId(), moved))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessage("The vehicle is not at the trip's departure hub: BUS-01 is not kept at Ilhavo Hub.");
+            assertThat(trip.getHub()).isSameAs(myHub);
+        }
+
+        @Test
+        void refusesAnEndAfterTheDriversLicenceExpires() { // AC7
+            loggedInAsOperatorOf(myCompany);
+            assignVehicleAndDriver();
+            trip.getDriver().setLicenceExpiry(LocalDate.of(2026, 12, 2));
+            Instant nextDay = Instant.parse("2026-12-03T10:00:00Z");
+
+            assertThatThrownBy(() -> service.changeTrip(trip.getId(), request(START, nextDay, 20, "15.00")))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessageContaining("expires on 2026-12-02");
+            assertThat(trip.getScheduledEnd()).isEqualTo(END);
+        }
+
+        @Test
+        void acceptsAChangeTheyStillFit() {
+            loggedInAsOperatorOf(myCompany);
+            assignVehicleAndDriver();
+
+            CompanyTripResponse changed = service.changeTrip(trip.getId(), request(START, END, 18, "17.50"));
+
+            assertThat(changed.capacity()).isEqualTo(18);
+        }
+    }
+
     /** AC10, AC11: only the company's scheduled trips change. */
     @Nested
     class WhichTripsChange {
@@ -395,12 +454,16 @@ class TripChangeServiceTest {
                 new BigDecimal(price));
     }
 
+    /** A vehicle and a driver that fit the trip: 20 seats at its hub, and a licence valid until 2030. */
     private void assignVehicleAndDriver() {
         Vehicle vehicle = withId(new Vehicle());
         vehicle.setCode("BUS-01");
+        vehicle.setSeatCapacity(20);
+        vehicle.setHub(myHub);
         Driver driver = withId(new Driver());
         driver.setFname("Ana");
         driver.setLname("Sample");
+        driver.setLicenceExpiry(LocalDate.of(2030, 12, 31));
         trip.setVehicle(vehicle);
         trip.setDriver(driver);
     }

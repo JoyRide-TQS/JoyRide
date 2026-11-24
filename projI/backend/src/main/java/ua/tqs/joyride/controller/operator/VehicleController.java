@@ -97,9 +97,10 @@ public class VehicleController {
 
     @PutMapping("/{id}/state")
     @Operation(summary = "Change the state of a vehicle of the operator's company",
-            description = "Activate (INACTIVE to AVAILABLE), deactivate (AVAILABLE to INACTIVE), put into "
-                    + "maintenance (from AVAILABLE or RESERVED), return from maintenance (no open ticket) or retire "
-                    + "(from INACTIVE, or from maintenance when not repairable), following the vehicle lifecycle.")
+            description = "Activate (INACTIVE to AVAILABLE), deactivate (AVAILABLE to INACTIVE), return from "
+                    + "maintenance (no open ticket) or retire (from INACTIVE, or from maintenance when not repairable), "
+                    + "following the vehicle lifecycle. Only opening a maintenance ticket "
+                    + "(POST /api/v1/maintenance-tickets) puts a vehicle into maintenance.")
     @ApiResponse(responseCode = "200", description = "The vehicle with its new state")
     @ApiResponse(responseCode = "400", description = "Missing or unknown state")
     @ApiResponse(responseCode = "404", description = "No vehicle with this id")

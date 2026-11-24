@@ -1,5 +1,6 @@
 import { VehicleTypeIcon } from '../../tourist/icons'
 import type { Vehicle } from '../../../types/operator'
+import { TICKET_VEHICLE_STATES } from '../../../utils/maintenance'
 import { licenceText } from '../../../utils/licence'
 import { STATE_BADGES, STATE_LABELS, vehicleActions, type VehicleAction } from '../../../utils/vehicleStates'
 import { secondaryButton } from '../ui'
@@ -15,10 +16,11 @@ interface VehicleRowProps {
   pending: boolean
   onAction: (action: VehicleAction) => void
   onEdit: () => void
+  onOpenTicket: () => void
 }
 
 /** One vehicle of the fleet: what it is, where it is kept, its energy and state, and what the operator can do. */
-export function VehicleRow({ vehicle, hubName, typeLabel, energyLabel, pending, onAction, onEdit }: VehicleRowProps) {
+export function VehicleRow({ vehicle, hubName, typeLabel, energyLabel, pending, onAction, onEdit, onOpenTicket }: VehicleRowProps) {
   const actions = vehicleActions(vehicle)
   const details = [energyLabel, vehicle.licenceCategory && licenceText(vehicle.licenceCategory)].filter(Boolean)
   return (
@@ -69,6 +71,17 @@ export function VehicleRow({ vehicle, hubName, typeLabel, energyLabel, pending, 
               {action.label}
             </button>
           ))}
+          {TICKET_VEHICLE_STATES.includes(vehicle.state) && (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={onOpenTicket}
+              aria-label={`Open a maintenance ticket for ${vehicle.code}`}
+              className={`${secondaryButton} px-3 py-1.5 text-xs`}
+            >
+              Open ticket
+            </button>
+          )}
           {vehicle.state === 'RETIRED' ? (
             <span className="text-xs text-gray-400">No changes possible</span>
           ) : (
