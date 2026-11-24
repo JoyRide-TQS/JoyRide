@@ -244,6 +244,11 @@ public class CommonSteps {
         return "Bearer " + issueToken(saveTourist(), "TOURIST").getTokenValue();
     }
 
+    /** The value of the {@code Authorization} header for this user's requests, with this role (e.g. TOURIST). */
+    public String authorizationOf(User user, String role) {
+        return "Bearer " + issueToken(user, role).getTokenValue();
+    }
+
     private User saveTourist() {
         User user = users.save(TestData.user());
         Tourist tourist = new Tourist();

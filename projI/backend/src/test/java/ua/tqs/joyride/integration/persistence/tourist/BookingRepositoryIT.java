@@ -4,7 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +16,8 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
+import ua.tqs.joyride.entity.Itinerary;
+import ua.tqs.joyride.entity.ItineraryState;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
@@ -183,6 +188,48 @@ class BookingRepositoryIT {
                 List.of(BookingState.PENDING_PAYMENT, BookingState.CONFIRMED)))
                 .extracting(Booking::getId)
                 .containsExactlyInAnyOrder(confirmed.getId(), unpaid.getId());
+    }
+
+    /**
+     * SCRUM-61: the same bookings, locked (an operator cancelling the trip and a tourist cancelling theirs happen one
+     * after the other), in id order.
+     */
+    @Test
+    void locksTheBookingsOfATripInSomeStatesInIdOrder() {
+        Trip trip = trip();
+        Booking confirmed = booking(trip, tourist(), 2, BookingState.CONFIRMED, UNPAID_SINCE);
+        Booking unpaid = booking(trip, tourist(), 1, BookingState.PENDING_PAYMENT, UNPAID_SINCE);
+        booking(trip, tourist(), 1, BookingState.CANCELLED, UNPAID_SINCE);
+        booking(trip(), tourist(), 2, BookingState.CONFIRMED, UNPAID_SINCE);
+        em.clear();
+
+        assertThat(bookings.lockByTripIdAndStatusIn(trip.getId(),
+                List.of(BookingState.PENDING_PAYMENT, BookingState.CONFIRMED)))
+                .extracting(Booking::getId)
+                // PostgreSQL orders UUIDs byte by byte, as their text does (Java's UUID.compareTo does not)
+                .containsExactlyElementsOf(Stream.of(confirmed.getId(), unpaid.getId())
+                        .sorted(Comparator.comparing(UUID::toString)).toList());
+    }
+
+    /** SCRUM-61: the itinerary a tourist's booking was booked with, to lock all its bookings before cancelling one. */
+    @Test
+    void tellsTheItineraryOfATouristsBooking() {
+        Tourist tourist = tourist();
+        Itinerary itinerary = new Itinerary();
+        itinerary.setUser(tourist.getUser());
+        itinerary.setStatus(ItineraryState.BOOKED);
+        itinerary.setCreatedAt(UNPAID_SINCE);
+        em.persist(itinerary);
+        Booking ofTheItinerary = booking(trip(), tourist, 1, BookingState.CONFIRMED, UNPAID_SINCE);
+        ofTheItinerary.setItinerary(itinerary);
+        Booking single = booking(trip(), tourist, 1, BookingState.CONFIRMED, UNPAID_SINCE);
+        em.flush();
+        em.clear();
+
+        assertThat(bookings.itineraryOf(ofTheItinerary.getId(), tourist.getUserId())).hasValue(itinerary.getId());
+        assertThat(bookings.itineraryOf(single.getId(), tourist.getUserId())).isEmpty();
+        assertThat(bookings.itineraryOf(ofTheItinerary.getId(), tourist().getUserId())).as("another tourist's")
+                .isEmpty();
     }
 
     /** SCRUM-55 AC4: a booking whose trip was rescheduled can be cancelled with a full refund. */

@@ -4,6 +4,7 @@ import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -59,6 +60,7 @@ import ua.tqs.joyride.repository.payment.PaymentRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;
+import ua.tqs.joyride.support.MutableClock;
 import ua.tqs.joyride.support.RecordingPaymentGateway;
 
 /**
@@ -75,6 +77,7 @@ public class TripChangeSteps {
     private final HubSteps hubSteps;
     private final Repositories repositories;
     private final RecordingPaymentGateway gateway;
+    private final MutableClock clock;
     private final JdbcTemplate jdbc;
 
     private final Map<String, UUID> tripIdsByTitle = new HashMap<>();
@@ -101,13 +104,14 @@ public class TripChangeSteps {
             TouristRepository tourists, BookingRepository bookings, BookingStatusRepository bookingStatuses,
             PaymentRepository payments, PaymentAllocRepository paymentAllocs, PaymentMethodRepository paymentMethods,
             ItineraryRepository itineraries, NotificationRepository notifications, RecordingPaymentGateway gateway,
-            JdbcTemplate jdbc) {
+            MutableClock clock, JdbcTemplate jdbc) {
         this.common = common;
         this.hubSteps = hubSteps;
         this.repositories = new Repositories(trips, tripStatuses, hubs, vehicles, vehicleTypes, drivers, users,
                 tourists, bookings, bookingStatuses, payments, paymentAllocs, paymentMethods, itineraries,
                 notifications);
         this.gateway = gateway;
+        this.clock = clock;
         this.jdbc = jdbc;
     }
 
@@ -125,6 +129,7 @@ public class TripChangeSteps {
     public void deleteWhatReferencesBookingsAndTrips() {
         gateway.clear();
         jdbc.update("delete from notification");
+        jdbc.update("delete from refund");
         jdbc.update("delete from payment_alloc");
         jdbc.update("delete from payment");
         jdbc.update("delete from booking where itinerary_id is not null");
@@ -321,9 +326,28 @@ public class TripChangeSteps {
         });
     }
 
+    /**
+     * The tourist cancels it (SCRUM-61) an hour before the new start, when BR16 alone would give nothing back: as
+     * the trip was rescheduled, all of it is refunded, through Stripe.
+     */
     @Then("the tourist can cancel that booking with a full refund, whatever the usual cancellation rules")
     public void theTouristCanCancelWithAFullRefund() {
-        assertThat(repositories.bookings().findById(lastBooking.getId()).orElseThrow().getRescheduledAt()).isNotNull();
+        Booking booking = repositories.bookings().findById(lastBooking.getId()).orElseThrow();
+        assertThat(booking.getRescheduledAt()).isNotNull();
+        Trip rescheduled = repositories.trips().findById(booking.getTrip().getId()).orElseThrow();
+        clock.setInstant(rescheduled.getScheduledStart().minus(Duration.ofHours(1)));
+        User tourist = repositories.users().findById(lastTourist.getUserId()).orElseThrow();
+
+        Response cancelled = given()
+                .config(RestAssured.config().headerConfig(
+                        HeaderConfig.headerConfig().overwriteHeadersWithName(HttpHeaders.AUTHORIZATION)))
+                .header(HttpHeaders.AUTHORIZATION, common.authorizationOf(tourist, "TOURIST"))
+                .when().post("/api/v1/bookings/" + booking.getId() + "/cancellation");
+
+        assertThat(cancelled.statusCode()).as(cancelled.asString()).isEqualTo(200);
+        assertThat(cancelled.<Integer>path("bookings[0].refundPercent")).isEqualTo(100);
+        assertThat(gateway.refunds()).containsExactly(
+                new RecordingPaymentGateway.Refund(booking.getId(), booking.getPrice()));
     }
 
     @Then("the trip {string} no longer appears in tourists' trip search")

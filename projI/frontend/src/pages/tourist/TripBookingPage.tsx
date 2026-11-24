@@ -11,6 +11,7 @@ import { LoadingTrip, TripError } from '../../components/tourist/booking/TripPag
 import { Toast } from '../../components/tourist/Toast'
 import { TripImage } from '../../components/tourist/TripImage'
 import { bookSeats } from '../../services/bookings'
+import { cartKeys } from '../../services/cart'
 import { getTrip, tripKeys } from '../../services/trips'
 import type { TripDetails } from '../../types/trip'
 import { maxBookableSeats } from '../../utils/booking'
@@ -56,8 +57,11 @@ function TripView({ trip }: { trip: TripDetails }) {
 
   const booking = useMutation({
     mutationFn: () => bookSeats(trip.id, chosenSeats),
-    // The seats left changed: refresh this trip and the search results
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: tripKeys.all }),
+    // The seats left changed: refresh this trip and the search results; the booking is now in the cart
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: tripKeys.all })
+      void queryClient.invalidateQueries({ queryKey: cartKeys.all })
+    },
   })
   const canBook = trip.bookable && maxSeats > 0 && !booking.data
   const book = () => booking.mutate()
