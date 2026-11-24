@@ -56,11 +56,11 @@ Feature: See active and past bookings, payments and charges on the dashboard
 
     # AC3 
     Scenario: Empty dashboard
-        Given I have no bookings 
-        When I open the dashboard 
-        Then I see no active and no past bookings 
-        And I see no payments and charges 
-        And my total spent is 0.00€ 
+        Given I have no bookings
+        When I open the dashboard
+        Then I see no active and no past bookings
+        And I see no payments and charges
+        And my total spent is 0.00€
 
     # AC4
     @BR16
