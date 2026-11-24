@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -49,6 +51,7 @@ import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.TripRepository;
+import ua.tqs.joyride.repository.operator.MaintenanceTicketOwner;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketStatusRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
@@ -161,16 +164,34 @@ class MaintenanceTicketStateServiceTest {
             assertThat(vehicle.getStatus().getStatus()).isEqualTo(VehicleState.AVAILABLE);
         }
 
-        @Test
-        void locksTheTicketAndItsVehicle() {
+        /** The vehicle before the ticket, as when a ticket is opened, so two operators never deadlock. */
+        @ParameterizedTest
+        @EnumSource(value = MaintenanceOutcome.class)
+        void locksTheVehicleThenTheTicket(MaintenanceOutcome outcome) {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
             MaintenanceTicket ticket = ticketOf(vehicle, MaintenanceTicketState.IN_PROGRESS, NOW);
+            ticketOf(vehicle, MaintenanceTicketState.OPEN, NOW);
 
-            service.changeState(ticket.getId(), close(MaintenanceOutcome.REPAIRED));
+            service.changeState(ticket.getId(), close(outcome));
 
-            verify(tickets).findByIdForUpdate(ticket.getId());
-            verify(vehicles).findByIdForUpdate(vehicle.getId());
+            InOrder order = inOrder(vehicles, tickets);
+            order.verify(vehicles).findByIdForUpdate(vehicle.getId());
+            order.verify(tickets).findByIdForUpdate(ticket.getId());
+            order.verify(tickets).findByVehicleIdAndStatusStatusIn(eq(vehicle.getId()), anyCollection());
+        }
+
+        @Test
+        void locksTheVehicleThenTheTicketOnAPlainStateChange() {
+            loggedInAsOperatorOf(myCompany);
+            Vehicle vehicle = vehicleOf(myCompany, VehicleState.UNDER_MAINTENANCE);
+            MaintenanceTicket ticket = ticketOf(vehicle, MaintenanceTicketState.OPEN, NOW);
+
+            service.changeState(ticket.getId(), move(MaintenanceTicketState.ASSIGNED));
+
+            InOrder order = inOrder(vehicles, tickets);
+            order.verify(vehicles).findByIdForUpdate(vehicle.getId());
+            order.verify(tickets).findByIdForUpdate(ticket.getId());
         }
 
         @Test
@@ -492,10 +513,11 @@ class MaintenanceTicketStateServiceTest {
         void refusesATicketThatDoesNotExist() {
             loggedInAsOperatorOf(myCompany);
             UUID missing = UUID.randomUUID();
-            when(tickets.findByIdForUpdate(missing)).thenReturn(Optional.empty());
+            when(tickets.findOwnerById(missing)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.changeState(missing, close(MaintenanceOutcome.REPAIRED)))
                     .isInstanceOf(ResourceNotFoundException.class);
+            verify(vehicles, never()).findByIdForUpdate(any());
         }
 
         @Test
@@ -580,6 +602,8 @@ class MaintenanceTicketStateServiceTest {
         ticket.setSlaDeadline(deadline);
         ticket.setStatus(seededTicketStatuses.get(state));
         lenient().when(tickets.findByIdForUpdate(ticket.getId())).thenReturn(Optional.of(ticket));
+        lenient().when(tickets.findOwnerById(ticket.getId()))
+                .thenReturn(Optional.of(new MaintenanceTicketOwner(vehicle.getId(), vehicle.getCompany().getId())));
         ticketsByVehicle.computeIfAbsent(vehicle.getId(), id -> new ArrayList<>()).add(ticket);
         return ticket;
     }

@@ -35,6 +35,14 @@ public interface MaintenanceTicketRepository extends JpaRepository<MaintenanceTi
     List<MaintenanceTicket> findByVehicleIdAndStatusStatusIn(UUID vehicleId, Collection<MaintenanceTicketState> states);
 
     /**
+     * The ticket's vehicle and company, read without loading (or locking) the ticket, so the vehicle can be locked
+     * before the ticket (SCRUM-67).
+     */
+    @Query("select new ua.tqs.joyride.repository.operator.MaintenanceTicketOwner(t.vehicle.id, t.company.id) "
+            + "from MaintenanceTicket t where t.id = :id")
+    Optional<MaintenanceTicketOwner> findOwnerById(@Param("id") UUID id);
+
+    /**
      * The ticket, locked until the end of the transaction ({@code SELECT ... FOR UPDATE}): two operators changing it
      * at once do it one after the other, so a ticket is never closed twice (SCRUM-67).
      */

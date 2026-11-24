@@ -21,6 +21,7 @@ import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
+import ua.tqs.joyride.repository.operator.MaintenanceTicketOwner;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketStatusRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
@@ -104,15 +105,22 @@ public class MaintenanceTicketService {
      * Moves the ticket through its lifecycle (SCRUM-67). Closing records the time and whether the SLA was met (BR30):
      * a repaired vehicle becomes AVAILABLE once it has no other open ticket, and one that can't be repaired is retired,
      * with its other open tickets closed too (agreed with the PO). Cancelling frees the vehicle like closing it as
-     * repaired. The ticket, then its vehicle, stay locked until the end of the transaction.
+     * repaired.
+     * <p>
+     * The vehicle is locked first, then the ticket, until the end of the transaction. Every change to a ticket thus
+     * holds its vehicle's lock before it touches any ticket, and so does opening one, so closing a ticket as not
+     * repairable can write to the vehicle's other open tickets without deadlocking with a change to one of them, and
+     * a ticket opened at the same time is always seen.
      */
     public MaintenanceTicketResponse changeState(UUID id, MaintenanceTicketStateRequest request) {
         UUID companyId = operatorCompanyId();
-        MaintenanceTicket ticket = tickets.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Maintenance ticket " + id + " not found."));
-        if (!ticket.getCompany().getId().equals(companyId)) {
+        MaintenanceTicketOwner owner = tickets.findOwnerById(id)
+                .orElseThrow(() -> ticketNotFound(id));
+        if (!owner.companyId().equals(companyId)) {
             throw new ForbiddenException("The maintenance ticket belongs to another company.");
         }
+        Vehicle vehicle = vehicles.findByIdForUpdate(owner.vehicleId()).orElseThrow();
+        MaintenanceTicket ticket = tickets.findByIdForUpdate(id).orElseThrow(() -> ticketNotFound(id));
         MaintenanceTicketState target = request.state();
         MaintenanceTicketLifecycle.ensureCanChange(ticket.getStatus().getStatus(), target);
         if (target == MaintenanceTicketState.CLOSED && request.outcome() == null) {
@@ -120,7 +128,6 @@ public class MaintenanceTicketService {
         }
 
         Instant now = clock.instant();
-        Vehicle vehicle = vehicles.findByIdForUpdate(ticket.getVehicle().getId()).orElseThrow();
         switch (target) {
             case CLOSED -> {
                 close(ticket, request.outcome(), now);
@@ -178,6 +185,10 @@ public class MaintenanceTicketService {
         return tickets.findByVehicleIdAndStatusStatusIn(vehicle.getId(), OPEN_STATES).stream()
                 .filter(other -> !other.getId().equals(ticket.getId()))
                 .toList();
+    }
+
+    private static ResourceNotFoundException ticketNotFound(UUID id) {
+        return new ResourceNotFoundException("Maintenance ticket " + id + " not found.");
     }
 
     private UUID operatorCompanyId() {

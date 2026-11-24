@@ -705,7 +705,7 @@ class MaintenanceTicketControllerIT {
     }
 
     /**
-     * Closing the vehicle's last ticket locks the ticket, then the vehicle, before it checks the other tickets
+     * Closing the vehicle's last ticket locks the vehicle, then the ticket, before it checks the other tickets
      * (SCRUM-67; "Back in service" by hand is gone): a ticket opened at the same time keeps the vehicle in maintenance.
      */
     @Test
@@ -721,6 +721,28 @@ class MaintenanceTicketControllerIT {
         assertThat(stateOf(tickets.findById(last.getId()).orElseThrow())).isEqualTo(MaintenanceTicketState.CLOSED);
         assertThat(stateOf(bus)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
         assertNoOpenTicketOutsideMaintenance();
+    }
+
+    /**
+     * Closing a ticket as not repairable closes the vehicle's other open tickets; a change to one of them at the same
+     * time waits for the vehicle like the closing does, so the two never deadlock: either the change comes first and
+     * the closing then closes that ticket too, or the closing comes first and the change finds it closed.
+     */
+    @Test
+    void closingAsNotRepairableAndChangingAnotherTicketAtTheSameTimeNeverDeadlock() throws Exception {
+        for (int round = 0; round < 5; round++) {
+            Vehicle van = vehicle(companyA, hubA, "VAN-0" + round, VehicleState.UNDER_MAINTENANCE);
+            MaintenanceTicket broken = ticket(van, MaintenanceTicketState.IN_PROGRESS, NOW.plusSeconds(3600));
+            MaintenanceTicket other = ticket(van, MaintenanceTicketState.OPEN, NOW.plusSeconds(7200));
+
+            List<Integer> statuses = atTheSameTime(
+                () -> close(broken, "NOT_REPAIRABLE").statusCode(),
+                () -> changeState(other, Map.of("state", "ASSIGNED")).statusCode());
+
+            assertThat(statuses).isIn(List.of(200, 200), List.of(200, 422));
+            assertThat(stateOf(van)).isEqualTo(VehicleState.RETIRED);
+            assertThat(stateOf(tickets.findById(other.getId()).orElseThrow())).isEqualTo(MaintenanceTicketState.CLOSED);
+        }
     }
 
     /** Deactivating locks the vehicle too: it never ends INACTIVE with an open ticket. */
