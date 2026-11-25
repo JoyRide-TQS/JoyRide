@@ -47,7 +47,9 @@
   }
 }
 
-/* The cart in the header when a trip or an itinerary is booked (CartButton): it wiggles and its count pops */
+/*
+ * The cart in the header when a trip or an itinerary is booked (CartButton), and the operator's messages when one
+ * arrives (NotificationsButton): the icon wiggles and its count pops */
 @keyframes cart-bump {
   0% {
     transform: scale(1) rotate(0);

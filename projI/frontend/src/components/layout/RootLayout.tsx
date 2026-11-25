@@ -2,6 +2,7 @@ import { Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import logo from '../../assets/JoyRide-logo.svg'
 import { useAuth } from '../../hooks/useAuth'
+import { NotificationsButton } from '../operator/notifications/NotificationsButton'
 import { CartButton } from '../tourist/cart/CartButton'
 import { Footer } from './Footer'
 import type { Role } from '../../contexts/AuthContext'
@@ -62,6 +63,7 @@ function Header() {
           ))}
           {roles.includes('TOURIST') && <CartButton />}
           {user && <span className="text-sm text-gray-600">{user.name}</span>}
+          {roles.includes('OPERATOR') && <NotificationsButton />}
           <button type="button" className={outlinedButton} onClick={() => logout()}>
             Log out
           </button>

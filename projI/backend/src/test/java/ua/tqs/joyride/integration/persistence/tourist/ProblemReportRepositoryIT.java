@@ -22,6 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.ProblemReport;
@@ -127,7 +128,28 @@ class ProblemReportRepositoryIT {
         assertThatThrownBy(() -> jdbc.update(sql, id)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    @Test
+    void remembersWhatEachOperatorHasRead() {
+        Operator operator = operator();
+        Operator colleague = operator();
+        ProblemReport read = reports.save(report(vehicle, booking, "Flat tyre", NOW));
+        reports.saveAndFlush(report(vehicle, booking, "Broken seat", NOW));
+
+        reports.markRead(read.getId(), operator.getUserId());
+        reports.markRead(read.getId(), operator.getUserId());
+
+        assertThat(reports.findIdsReadBy(operator.getUserId())).containsExactly(read.getId());
+        assertThat(reports.findIdsReadBy(colleague.getUserId())).isEmpty();
+    }
+
     // ----- Helpers -----
+
+    private Operator operator() {
+        Operator operator = new Operator();
+        operator.setUser(em.persist(TestData.user()));
+        operator.setCompany(company);
+        return em.persistAndFlush(operator);
+    }
 
     private Booking bookingOf(Company owner, Vehicle used) {
         Trip trip = em.persist(TestData.trip(owner, null, used));

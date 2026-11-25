@@ -9,6 +9,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -250,7 +251,7 @@ class ProblemReportControllerIT {
         ResultActions listed = list(operator)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0]", aMapWithSize(8)))
+                .andExpect(jsonPath("$[0]", aMapWithSize(9)))
                 .andExpect(jsonPath("$[0].id").value(id))
                 .andExpect(jsonPath("$[0].vehicleId").value(trip.getVehicle().getId().toString()))
                 .andExpect(jsonPath("$[0].vehicleCode").value(trip.getVehicle().getCode()))
@@ -258,7 +259,8 @@ class ProblemReportControllerIT {
                 .andExpect(jsonPath("$[0].tripId").value(trip.getId().toString()))
                 .andExpect(jsonPath("$[0].tripTitle").value("Ria at dawn"))
                 .andExpect(jsonPath("$[0].description").value(DESCRIPTION))
-                .andExpect(jsonPath("$[0].createdAt").value(NOW.toString()));
+                .andExpect(jsonPath("$[0].createdAt").value(NOW.toString()))
+                .andExpect(jsonPath("$[0].read").value(false));
 
         assertThat(listed.andReturn().getResponse().getContentAsString())
                 .doesNotContain(me.getSubject(), booking.getTourist().getUserId().toString());
@@ -302,7 +304,49 @@ class ProblemReportControllerIT {
         mvc.perform(get(REPORTS)).andExpect(status().isUnauthorized());
     }
 
+    /** Each operator has their own reports left to read; marking one twice is fine. */
+    @Test
+    void anOperatorMarksAReportAsReadForThemselvesOnly() throws Exception {
+        String id = reported(DESCRIPTION);
+        Jwt operator = operatorOf(trip.getCompany());
+        Jwt colleague = operatorOf(trip.getCompany());
+
+        markRead(operator, id).andExpect(status().isNoContent());
+        markRead(operator, id).andExpect(status().isNoContent());
+
+        list(operator).andExpect(jsonPath("$[0].read").value(true));
+        list(colleague).andExpect(jsonPath("$[0].read").value(false));
+    }
+
+    /** BR3. */
+    @Test
+    void anotherCompanysOperatorCannotMarkItAsRead() throws Exception {
+        String id = reported(DESCRIPTION);
+        Trip theirs = fixtures.trip(VehicleCategory.KART, NOW.plusSeconds(86400), 2);
+
+        markRead(operatorOf(theirs.getCompany()), id).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void anUnknownReportCannotBeMarkedAsRead() throws Exception {
+        markRead(operatorOf(trip.getCompany()), UUID.randomUUID().toString()).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aTouristCannotMarkAReportAsRead() throws Exception {
+        markRead(me, reported(DESCRIPTION)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void markingAsReadNeedsALogin() throws Exception {
+        mvc.perform(put(REPORTS + "/" + UUID.randomUUID() + "/read")).andExpect(status().isUnauthorized());
+    }
+
     // ----- Helpers -----
+
+    private ResultActions markRead(Jwt user, String reportId) throws Exception {
+        return mvc.perform(as(user, put(REPORTS + "/" + reportId + "/read")));
+    }
 
     private ResultActions report(Jwt user, String description) throws Exception {
         return send(user, booking.getId(), body(description));

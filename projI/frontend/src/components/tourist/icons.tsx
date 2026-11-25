@@ -225,3 +225,13 @@ export function BellIcon({ className = 'h-5 w-5' }: IconProps) {
     </svg>
   )
 }
+
+/** A speech bubble with two lines of text: the operator's notifications. */
+export function MessageIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M5.5 3.5h13a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-6.5l-4.5 3.5v-3.5h-2a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3Z" />
+      <path d="M8 8.5h8M8 12.5h8" />
+    </svg>
+  )
+}
