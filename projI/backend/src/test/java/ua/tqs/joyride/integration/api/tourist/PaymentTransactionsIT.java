@@ -107,8 +107,10 @@ class PaymentTransactionsIT {
         Jwt me = fixtures.tourist();
         Trip trip = fixtures.trip(VehicleCategory.MOLICEIRO, BookingControllerIT.NOW.plus(Duration.ofHours(2)), 10);
         String bookingId = book(me, trip);
-        jdbc.update("update booking set created_at = ? where id = ?",
+        // Made 16 minutes ago, with the default 15 minutes to pay (SCRUM-70: a booking keeps its own deadline)
+        jdbc.update("update booking set created_at = ?, expires_at = ? where id = ?",
                 Timestamp.from(BookingControllerIT.NOW.minus(Duration.ofMinutes(16))),
+                Timestamp.from(BookingControllerIT.NOW.minus(Duration.ofMinutes(1))),
                 UUID.fromString(bookingId));
 
         mvc.perform(as(me, post("/api/v1/bookings/" + bookingId + "/payments")

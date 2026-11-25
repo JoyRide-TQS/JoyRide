@@ -483,10 +483,11 @@ public class OperatorDashboardSteps {
     /** A booking with no tourist: the dashboard only counts its seats. */
     private void booking(Trip trip, int seats, String state) {
         jdbc.update("""
-                insert into booking (id, seats, price, status_id, trip_id, created_at)
-                values (?, ?, 15.00, (select id from booking_status where status = ?), ?, ?)
+                insert into booking (id, seats, price, status_id, trip_id, created_at, expires_at)
+                values (?, ?, 15.00, (select id from booking_status where status = ?), ?, ?, ?)
                 """, UUID.randomUUID(), seats, state, trip.getId(),
-                Timestamp.from(Instant.parse("2026-11-28T10:00:00Z")));
+                Timestamp.from(Instant.parse("2026-11-28T10:00:00Z")),
+                Timestamp.from(Instant.parse("2026-11-28T10:15:00Z")));
     }
 
     private void ticket(Vehicle vehicle, String title, MaintenanceTicketState state, Instant deadline) {
