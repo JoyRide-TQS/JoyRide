@@ -325,10 +325,15 @@ if (-not $OnlyFeatures) {
         $report = Read-CucumberReport $CucumberJson
         $links = Get-ScenarioLinks $report (Get-CucumberTests $token)
 
+        $wouldCreate = @()
         if ($ImportNewFeatures) {
             $newUris = Get-NewFeatureUris $links
             if ($newUris.Count -gt 0 -and $DryRun) {
                 Write-Host "[dry-run] Criaria os Tests das features novas: $($newUris -join ', ')"
+                # numa corrida a serio estes cenarios ficariam ligados aos Tests criados: nao sao "de fora"
+                $wouldCreate = @($links | Where-Object { $newUris -contains $_.Feature.uri })
+                $links = @($links | Where-Object { $newUris -notcontains $_.Feature.uri })
+                Write-Host "[dry-run] $($wouldCreate.Count) resultados de cenarios dessas features entrariam na Test Execution."
             } elseif ($newUris.Count -gt 0) {
                 $imported = Import-NewFeatures $token $newUris
                 # o Jira pode demorar uns segundos a indexar os Tests acabados de criar
