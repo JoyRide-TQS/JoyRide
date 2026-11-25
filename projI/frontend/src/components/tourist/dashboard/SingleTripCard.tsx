@@ -1,17 +1,22 @@
 import type { DashboardBooking } from '../../../types/dashboard'
+import { isReportable } from '../../../utils/dashboard'
 import { formatDay, formatPrice, formatTime, seatsLabel } from '../../../utils/tripFormat'
 import { CalendarIcon, SeatIcon } from '../icons'
 import { TripImage } from '../TripImage'
-import { CancelButton, PaymentLine, StatusBadge } from './BookingParts'
+import { CancelButton, PaymentLine, ReportProblemButton, StatusBadge } from './BookingParts'
 
 interface SingleTripCardProps {
   booking: DashboardBooking
   onCancel: () => void
   cancelling: boolean
+  onReport: () => void
 }
 
-/** A paid booking of a single trip, with the trip's image, how it was paid and, while it can be, "Cancel". */
-export function SingleTripCard({ booking, onCancel, cancelling }: SingleTripCardProps) {
+/**
+ * A paid booking of a single trip, with the trip's image, how it was paid and, while it can be, "Cancel"; once it is
+ * completed, "Report a problem" (SCRUM-65).
+ */
+export function SingleTripCard({ booking, onCancel, cancelling, onReport }: SingleTripCardProps) {
   const { trip } = booking
   return (
     <article className="flex flex-col border border-gray-200 bg-white sm:flex-row">
@@ -45,6 +50,7 @@ export function SingleTripCard({ booking, onCancel, cancelling }: SingleTripCard
           {booking.cancellable && (
             <CancelButton label={`Cancel ${trip.title}`} onClick={onCancel} disabled={cancelling} />
           )}
+          {isReportable(booking) && <ReportProblemButton tripTitle={trip.title} onClick={onReport} />}
         </div>
       </div>
     </article>

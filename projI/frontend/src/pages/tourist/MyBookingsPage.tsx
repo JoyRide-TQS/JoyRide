@@ -5,8 +5,10 @@ import { type BookingTab, BookingTabs } from '../../components/tourist/dashboard
 import { CancelBookingDialog } from '../../components/tourist/dashboard/CancelBookingDialog'
 import { ChargeHistory } from '../../components/tourist/dashboard/ChargeHistory'
 import { EmptyBookings } from '../../components/tourist/dashboard/EmptyBookings'
+import { ReportProblemDialog } from '../../components/tourist/dashboard/ReportProblemDialog'
 import { SpendingSummary } from '../../components/tourist/dashboard/SpendingSummary'
 import { useDashboardCancel } from '../../components/tourist/dashboard/useDashboardCancel'
+import { useReportProblem } from '../../components/tourist/dashboard/useReportProblem'
 import { Toast } from '../../components/tourist/Toast'
 import { apiErrorMessage } from '../../services/ApiError'
 import { dashboardKeys, getDashboard } from '../../services/dashboard'
@@ -16,6 +18,7 @@ import { toBookingItems } from '../../utils/dashboard'
  * The tourist's dashboard (SCRUM-68): their paid bookings, the trips still ahead ("active") or taken ("past"), and the
  * history of their payments and refunds with the total spent. Active trips can be cancelled from here (refunded by
  * BR16); a cancelled trip leaves the list and its refund joins the history. Unpaid bookings stay in the cart.
+ * A problem with the vehicle of a past trip can be reported (SCRUM-65).
  */
 export function MyBookingsPage() {
   const dashboard = useQuery({
@@ -26,6 +29,7 @@ export function MyBookingsPage() {
   })
   const [tab, setTab] = useState<BookingTab>('active')
   const cancel = useDashboardCancel()
+  const report = useReportProblem()
   const panelId = useId()
 
   const data = dashboard.data
@@ -62,7 +66,12 @@ export function MyBookingsPage() {
                 <ul className="space-y-4">
                   {items.map((item) => (
                     <li key={item.key}>
-                      <BookingItemCard item={item} onCancel={cancel.ask} cancelling={cancel.cancelling} />
+                      <BookingItemCard
+                        item={item}
+                        onCancel={cancel.ask}
+                        cancelling={cancel.cancelling}
+                        onReport={report.open}
+                      />
                     </li>
                   ))}
                 </ul>
@@ -92,7 +101,9 @@ export function MyBookingsPage() {
         onConfirm={cancel.confirm}
         onClose={cancel.dismiss}
       />
+      <ReportProblemDialog booking={report.reporting} onClose={report.close} onReported={report.reported} />
       {cancel.toast && <Toast key={cancel.toast.id} message={cancel.toast.message} onClose={cancel.closeToast} />}
+      {report.toast && <Toast key={report.toast.id} message={report.toast.message} onClose={report.closeToast} />}
     </div>
   )
 }

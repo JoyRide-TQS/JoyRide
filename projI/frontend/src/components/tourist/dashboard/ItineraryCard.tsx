@@ -1,21 +1,22 @@
 import type { DashboardBooking } from '../../../types/dashboard'
-import type { BookingItem } from '../../../utils/dashboard'
+import { isReportable, type BookingItem } from '../../../utils/dashboard'
 import { formatDay, formatPrice, formatTime, seatsLabel, vehicleLabel } from '../../../utils/tripFormat'
 import { TripImage } from '../TripImage'
-import { CancelButton, PaymentLine } from './BookingParts'
+import { CancelButton, PaymentLine, ReportProblemButton } from './BookingParts'
 import type { DashboardCancellation } from './useDashboardCancel'
 
 interface ItineraryCardProps {
   item: Extract<BookingItem, { kind: 'itinerary' }>
   onCancel: (cancellation: DashboardCancellation) => void
   cancelling: boolean
+  onReport: (booking: DashboardBooking) => void
 }
 
 /**
  * An itinerary's paid trips together (one payment, BR25): each trip can be cancelled on its own, and the whole
  * itinerary at once while none of its trips started (the backend says when: `cancellable`).
  */
-export function ItineraryCard({ item, onCancel, cancelling }: ItineraryCardProps) {
+export function ItineraryCard({ item, onCancel, cancelling, onReport }: ItineraryCardProps) {
   const tripCount = item.bookings.length
   const price = item.bookings.reduce((sum, booking) => sum + booking.price, 0)
   const first = item.bookings[0]
@@ -37,6 +38,7 @@ export function ItineraryCard({ item, onCancel, cancelling }: ItineraryCardProps
               booking={booking}
               onCancel={() => onCancel({ kind: 'itinerary-trip', booking, tripsInItinerary: tripCount })}
               cancelling={cancelling}
+              onReport={() => onReport(booking)}
             />
           </li>
         ))}
@@ -60,10 +62,14 @@ interface ItineraryTripProps {
   booking: DashboardBooking
   onCancel: () => void
   cancelling: boolean
+  onReport: () => void
 }
 
-/** One trip of the itinerary, with a thumbnail of its image, its price and code, and "Cancel trip" while it can be. */
-function ItineraryTrip({ booking, onCancel, cancelling }: ItineraryTripProps) {
+/**
+ * One trip of the itinerary, with a thumbnail of its image, its price and code, and "Cancel trip" while it can be or,
+ * once it is completed, "Report a problem" (SCRUM-65).
+ */
+function ItineraryTrip({ booking, onCancel, cancelling, onReport }: ItineraryTripProps) {
   const { trip } = booking
   return (
     <div className="flex items-start gap-4 py-3">
@@ -80,11 +86,12 @@ function ItineraryTrip({ booking, onCancel, cancelling }: ItineraryTripProps) {
         </p>
         {booking.code && <p className="mt-0.5 text-xs text-gray-500">Code {booking.code}</p>}
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1.5">
+      <div className="flex shrink-0 flex-col items-end justify-between gap-1.5 self-stretch">
         <p className="text-sm font-semibold text-gray-800">{formatPrice(booking.price)}</p>
         {booking.cancellable && (
           <CancelButton label={`Cancel ${trip.title}`} text="Cancel trip" onClick={onCancel} disabled={cancelling} />
         )}
+        {isReportable(booking) && <ReportProblemButton tripTitle={trip.title} onClick={onReport} />}
       </div>
     </div>
   )

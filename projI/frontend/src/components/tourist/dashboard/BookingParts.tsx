@@ -59,3 +59,23 @@ export function CancelButton({ label, text = 'Cancel', onClick, disabled }: Canc
     </button>
   )
 }
+
+interface ReportProblemButtonProps {
+  /** The trip whose vehicle it reports, for screen readers */
+  tripTitle: string
+  onClick: () => void
+}
+
+/** Opens the report of a problem with the trip's vehicle (SCRUM-65). */
+export function ReportProblemButton({ tripTitle, onClick }: ReportProblemButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`Report a problem with ${tripTitle}`}
+      className="clip-corners border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-brand-navy hover:border-brand-navy hover:bg-gray-50"
+    >
+      Report a problem
+    </button>
+  )
+}

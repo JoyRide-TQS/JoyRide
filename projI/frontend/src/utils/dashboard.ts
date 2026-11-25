@@ -49,6 +49,11 @@ export function toBookingItems(bookings: DashboardBooking[], itineraries: Dashbo
   )
 }
 
+/** Only a completed trip's vehicle can be reported (SCRUM-65), as the backend checks. */
+export function isReportable(booking: DashboardBooking): boolean {
+  return booking.status === 'COMPLETED'
+}
+
 /** BR16: what cancelling the booking now gives back, rounded down to the cent, as the backend refunds it. */
 export function refundIfCancelledNow(booking: DashboardBooking): number {
   const percent = booking.refundPercentNow ?? 0
