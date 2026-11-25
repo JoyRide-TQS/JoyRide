@@ -318,7 +318,7 @@ public class DashboardSteps {
     /** One seat on a new trip leaving at {@code start}, at this price, booked and paid: CONFIRMED. */
     private String paidBooking(Instant start, BigDecimal price) {
         String id = book(tripSearch.scheduledTrip(VehicleCategory.MOLICEIRO, start, price, SEATS_LEFT));
-        pay(BOOKINGS + "/" + id + "/payments");
+        CancelSteps.pay(BOOKINGS + "/" + id + "/payments");
         return id;
     }
 
@@ -361,15 +361,8 @@ public class DashboardSteps {
                 UUID.fromString(itineraryId)).stream().map(UUID::toString).toList());
         assertThat(itineraryBookingIds).hasSize(trips);
 
-        BigDecimal charged = pay(ITINERARIES + "/" + itineraryId + "/payments");
+        BigDecimal charged = CancelSteps.pay(ITINERARIES + "/" + itineraryId + "/payments");
         assertThat(charged).as("amount charged").isEqualByComparingTo(total);
-    }
-
-    /** Starts the payment by card and plays Stripe accepting it; returns the amount charged. */
-    private static BigDecimal pay(String path) {
-        Response payment = startPayment(path);
-        assertWebhookAccepted(StripeWebhooks.PAYMENT_SUCCEEDED, payment);
-        return decimal(payment.path("amount"));
     }
 
     private static Response startPayment(String path) {

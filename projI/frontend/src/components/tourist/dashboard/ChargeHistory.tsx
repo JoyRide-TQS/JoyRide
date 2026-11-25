@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useHeightOfFirst } from '../../../hooks/useHeightOfFirst'
 import type { ChargeEntry } from '../../../types/dashboard'
 import { chargeDescription, methodLabel } from '../../../utils/dashboard'
 import { formatDay, formatPrice, formatTime } from '../../../utils/tripFormat'
@@ -23,50 +23,22 @@ export function ChargeHistory({ entries }: { entries: ChargeEntry[] }) {
       {entries.length === 0 ? (
         <p className="mt-4 text-sm text-gray-600">No payments yet. Your payments and refunds will show here.</p>
       ) : (
-        <>
-          <ul
-            ref={listRef}
-            style={{ maxHeight }}
-            // Scrollable, so it can be reached and scrolled with the keyboard too
-            {...(older > 0 && { tabIndex: 0, 'aria-label': 'Payments and refunds, newest first' })}
-            className={`relative mt-2 divide-y divide-gray-100 ${older > 0 ? 'overflow-y-auto pr-2' : ''}`}
-          >
-            {entries.map((entry) => (
-              <li key={`${entry.type}-${entry.id}`}>
-                <ChargeRow entry={entry} />
-              </li>
-            ))}
-          </ul>
-        </>
+        <ul
+          ref={listRef}
+          style={{ maxHeight }}
+          // Scrollable, so it can be reached and scrolled with the keyboard too
+          {...(older > 0 && { tabIndex: 0, 'aria-label': 'Payments and refunds, newest first' })}
+          className={`relative mt-2 divide-y divide-gray-100 ${older > 0 ? 'overflow-y-auto pr-2' : ''}`}
+        >
+          {entries.map((entry) => (
+            <li key={`${entry.type}-${entry.id}`}>
+              <ChargeRow entry={entry} />
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   )
-}
-
-/**
- * The height of the list's first `count` items, to show only them and scroll to the others; undefined (no limit)
- * while it has no more items than that. Measured, not fixed, as a row grows with a long title or larger text; measured
- * again when the list changes size (e.g. the window is resized).
- */
-function useHeightOfFirst<T extends HTMLElement>(count: number, itemCount: number) {
-  const listRef = useRef<T>(null)
-  const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined)
-
-  useLayoutEffect(() => {
-    const list = listRef.current
-    if (!list) return
-    const measure = () => {
-      const last = list.children[count - 1] as HTMLElement | undefined
-      // offsetTop is from the list, as it is positioned (relative)
-      setMaxHeight(itemCount > count && last ? last.offsetTop + last.offsetHeight : undefined)
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(list)
-    return () => observer.disconnect()
-  }, [count, itemCount])
-
-  return { listRef, maxHeight }
 }
 
 function ChargeRow({ entry }: { entry: ChargeEntry }) {

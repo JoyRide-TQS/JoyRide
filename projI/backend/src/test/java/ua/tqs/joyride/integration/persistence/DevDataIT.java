@@ -161,7 +161,7 @@ class DevDataIT {
                 "dev-data-it-" + touristId);
         jdbc.update("insert into tourist (user_id) values (?)", touristId);
         try {
-            flyway.migrate();
+            applyDevDataAgain();
 
             List<PaymentAlloc> shown = allocations.findShownOfTourist(touristId);
             assertThat(shown).extracting(allocation -> allocation.getBooking().getTrip().getTitle())
@@ -178,7 +178,7 @@ class DevDataIT {
             assertThat(charges.totalSpent()).isEqualByComparingTo("114.50");
 
             // Applied again: the same rows, never duplicated
-            flyway.migrate();
+            applyDevDataAgain();
             assertThat(allocations.findShownOfTourist(touristId)).hasSize(4);
         } finally {
             deleteDashboardDataOf(touristId);
@@ -206,9 +206,19 @@ class DevDataIT {
     /** Applied again on every start: it updates its rows and never duplicates them. */
     @Test
     void runningAgainUpdatesTheDataInsteadOfDuplicatingIt() {
-        flyway.migrate();
+        applyDevDataAgain();
 
         assertThat(searchFromNow()).hasSize(UPCOMING_TRIPS);
+    }
+
+    /**
+     * Applies the development data again, as a restart does. Flyway re-applies it only when its checksum changes, and
+     * the timestamp in it may not have changed yet (same second as the start of this test's context), so its history
+     * row is removed first and it is applied as new.
+     */
+    private void applyDevDataAgain() {
+        jdbc.update("delete from flyway_schema_history where script like '%R__dev_data.sql'");
+        flyway.migrate();
     }
 
     private void deleteDashboardDataOf(UUID touristId) {

@@ -83,10 +83,10 @@ public class DashboardService {
         Booking booking = allocation.getBooking();
         Payment payment = allocation.getPayment();
         BookingPayment paidWith = new BookingPayment(payment.getId(), allocation.getAmount(),
-                payment.getMethod() == null ? null : payment.getMethod().getMethod(), payment.getStatus());
+                ChargeHistory.methodOf(payment), payment.getStatus());
         return new DashboardBooking(booking.getId(), booking.getSeats(), booking.getPrice(),
                 booking.getStatus().getStatus(), booking.getCode(),
-                booking.getItinerary() == null ? null : booking.getItinerary().getId(),
+                ChargeHistory.itineraryIdOf(booking),
                 BookingService.tripDetails(booking.getTrip()), paidWith,
                 DashboardRules.isCancellable(booking, now), DashboardRules.refundPercentNow(booking, now));
     }

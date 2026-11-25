@@ -19,7 +19,7 @@ Feature: See active and past bookings, payments and charges on the dashboard
             | CONFIRMED | active  |
             | COMPLETED | past    |
 
-    # AC1 
+    # AC1
     Scenario Outline: Bookings the tourist will not take are not listed
         Given I have <booking>
         When I open the dashboard
@@ -32,13 +32,13 @@ Feature: See active and past bookings, payments and charges on the dashboard
             | a paid booking I cancelled       |
             | a booking the operator cancelled |
 
-    # AC2 
-    Scenario: Each bookings shows its payment 
+    # AC2
+    Scenario: Each bookings shows its payment
         Given I paid 20.00€ by card for a booking
         When I open the dashboard
         Then the booking shows 20.00€, CARD and SUCCEEDED
 
-    # AC2 
+    # AC2
     @BR25
     Scenario: An itinerary paid in one step is one payment
         Given I paid 45.00€ for an itinerary of 3 trips
@@ -54,7 +54,7 @@ Feature: See active and past bookings, payments and charges on the dashboard
         Then neither appears in my payments and charges
         And my total spent is 0.00€
 
-    # AC3 
+    # AC3
     Scenario: Empty dashboard
         Given I have no bookings
         When I open the dashboard

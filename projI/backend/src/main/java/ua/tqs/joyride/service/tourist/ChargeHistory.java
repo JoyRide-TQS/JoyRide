@@ -89,7 +89,8 @@ public final class ChargeHistory {
         return itineraries.size() == 1 ? itineraries.iterator().next() : null;
     }
 
-    private static UUID itineraryIdOf(Booking booking) {
+    /** The booking's itinerary; null for a single trip. Shared with {@link DashboardService}. */
+    static UUID itineraryIdOf(Booking booking) {
         Itinerary itinerary = booking.getItinerary();
         return itinerary == null ? null : itinerary.getId();
     }
@@ -98,7 +99,8 @@ public final class ChargeHistory {
         return bookings.stream().map(booking -> booking.getTrip().getTitle()).toList();
     }
 
-    private static PaymentMethodType methodOf(Payment payment) {
+    /** How the payment was made; null when it has no method. Shared with {@link DashboardService}. */
+    static PaymentMethodType methodOf(Payment payment) {
         PaymentMethod method = payment.getMethod();
         return method == null ? null : method.getMethod();
     }

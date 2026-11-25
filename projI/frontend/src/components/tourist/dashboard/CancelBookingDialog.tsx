@@ -53,7 +53,7 @@ export function CancelBookingDialog({ cancellation, cancelling, onConfirm, onClo
           disabled={cancelling}
           className="clip-corners bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
         >
-          {cancelling ? 'Cancelling…' : 'Cancel booking'}
+          {cancelling ? 'Cancelling…' : confirmLabel(cancellation)}
         </button>
       </div>
     </Dialog>
@@ -95,4 +95,9 @@ function wordingOf(cancellation: DashboardCancellation): { title: string; text: 
       }
     }
   }
+}
+
+function confirmLabel(cancellation: DashboardCancellation | null): string {
+  if (cancellation?.kind === 'itinerary') return 'Cancel itinerary'
+  return cancellation?.kind === 'itinerary-trip' ? 'Cancel trip' : 'Cancel booking'
 }
