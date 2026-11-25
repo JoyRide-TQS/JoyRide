@@ -190,3 +190,50 @@ FROM (VALUES
 JOIN booking_status s ON s.status = v.status
 ON CONFLICT (id) DO UPDATE SET seats = EXCLUDED.seats, status_id = EXCLUDED.status_id, trip_id = EXCLUDED.trip_id,
     code = EXCLUDED.code, created_at = EXCLUDED.created_at;
+
+-- ---------------------------------------------------------------------------
+-- Payments of the paid bookings, for the revenue dashboard (SCRUM-72): each confirmed by card on an earlier day, so
+-- the last 30 days show several days, with each company's part (payment_alloc, BR25). The cancelled booking was paid
+-- and then refunded in full the day after. Times are relative to the start, like the bookings.
+-- ---------------------------------------------------------------------------
+INSERT INTO payment (id, method_id, amount, status, created_at, confirmed_at)
+SELECT v.id::uuid, m.id, v.amount, v.status, now() - v.days_ago * interval '1 day' - interval '2 minutes',
+    now() - v.days_ago * interval '1 day'
+FROM (VALUES
+    ('d0000000-0000-4000-8000-00000000f001', 180.00, 'SUCCEEDED', 2),
+    ('d0000000-0000-4000-8000-00000000f002', 50.00,  'SUCCEEDED', 5),
+    ('d0000000-0000-4000-8000-00000000f003', 15.00,  'SUCCEEDED', 5),
+    ('d0000000-0000-4000-8000-00000000f004', 75.00,  'SUCCEEDED', 9),
+    ('d0000000-0000-4000-8000-00000000f005', 72.00,  'REFUNDED',  12)
+) AS v(id, amount, status, days_ago)
+JOIN payment_method m ON m.method = 'CARD'
+ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount, status = EXCLUDED.status, created_at = EXCLUDED.created_at,
+    confirmed_at = EXCLUDED.confirmed_at;
+
+INSERT INTO payment_booking (payment_id, booking_id) VALUES
+    ('d0000000-0000-4000-8000-00000000f001', 'd0000000-0000-4000-8000-00000000e001'),
+    ('d0000000-0000-4000-8000-00000000f002', 'd0000000-0000-4000-8000-00000000e002'),
+    ('d0000000-0000-4000-8000-00000000f003', 'd0000000-0000-4000-8000-00000000e003'),
+    ('d0000000-0000-4000-8000-00000000f004', 'd0000000-0000-4000-8000-00000000e004'),
+    ('d0000000-0000-4000-8000-00000000f005', 'd0000000-0000-4000-8000-00000000e005')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO payment_alloc (id, purpose, amount, booking_id, payment_id, company_id)
+SELECT v.id::uuid, 'BOOKING', b.price, b.id, v.payment::uuid, t.company_id
+FROM (VALUES
+    ('d0000000-0000-4000-8000-0000000fa001', 'd0000000-0000-4000-8000-00000000e001', 'd0000000-0000-4000-8000-00000000f001'),
+    ('d0000000-0000-4000-8000-0000000fa002', 'd0000000-0000-4000-8000-00000000e002', 'd0000000-0000-4000-8000-00000000f002'),
+    ('d0000000-0000-4000-8000-0000000fa003', 'd0000000-0000-4000-8000-00000000e003', 'd0000000-0000-4000-8000-00000000f003'),
+    ('d0000000-0000-4000-8000-0000000fa004', 'd0000000-0000-4000-8000-00000000e004', 'd0000000-0000-4000-8000-00000000f004'),
+    ('d0000000-0000-4000-8000-0000000fa005', 'd0000000-0000-4000-8000-00000000e005', 'd0000000-0000-4000-8000-00000000f005')
+) AS v(id, booking, payment)
+JOIN booking b ON b.id = v.booking::uuid
+JOIN trip t ON t.id = b.trip_id
+ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount, booking_id = EXCLUDED.booking_id,
+    payment_id = EXCLUDED.payment_id, company_id = EXCLUDED.company_id;
+
+INSERT INTO refund (id, payment_id, booking_id, amount, percent, status, created_at) VALUES
+    ('d0000000-0000-4000-8000-0000000fb005', 'd0000000-0000-4000-8000-00000000f005',
+     'd0000000-0000-4000-8000-00000000e005', 72.00, 100, 'SUCCEEDED', now() - interval '11 days')
+ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount, percent = EXCLUDED.percent, status = EXCLUDED.status,
+    created_at = EXCLUDED.created_at;

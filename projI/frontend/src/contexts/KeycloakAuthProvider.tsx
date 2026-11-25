@@ -12,11 +12,12 @@ interface CurrentUserResponse {
   firstName: string | null
   lastName: string | null
   roles: Role[]
+  companyId?: string | null
 }
 
 function toCurrentUser(response: CurrentUserResponse): CurrentUser {
   const name = [response.firstName, response.lastName].filter(Boolean).join(' ')
-  return { id: response.id, name: name || (response.email ?? ''), email: response.email ?? '', roles: response.roles }
+  return { id: response.id, name: name || (response.email ?? ''), email: response.email ?? '', roles: response.roles, companyId: response.companyId ?? null }
 }
 
 function urlOf(redirectPath?: string): string {

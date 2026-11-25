@@ -173,7 +173,7 @@ public class PaymentService {
         bookings.lockAllOfPayment(paymentId);
         Instant now = clock.instant();
         if (payment.getBookings().stream().allMatch(booking -> isWaitingForPayment(booking, now))) {
-            confirm(payment);
+            confirm(payment, now);
         } else {
             reject(payment, now);
         }
@@ -273,12 +273,13 @@ public class PaymentService {
 
     // ----- Stripe's report -----
 
-    private void confirm(Payment payment) {
+    private void confirm(Payment payment, Instant now) {
         for (Booking booking : payment.getBookings()) {
             booking.setStatus(status(BookingState.CONFIRMED));
             booking.setCode(newBookingCode());
         }
         payment.setStatus(PaymentStatus.SUCCEEDED);
+        payment.setConfirmedAt(now);
         allocations.saveAll(PaymentSplit.allocate(payment, payment.getBookings()));
     }
 

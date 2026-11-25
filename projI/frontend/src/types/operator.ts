@@ -269,3 +269,50 @@ export interface OperatorDashboard {
   /** OPEN, ASSIGNED and IN_PROGRESS tickets, the earliest SLA deadline first */
   tickets: DashboardTicket[]
 }
+
+/** A day of the revenue dashboard (backend: RevenueDay, SCRUM-72); amounts in euros. */
+export interface RevenueDay {
+  /** yyyy-MM-dd, Lisbon time */
+  day: string
+  /** The company's part of the payments confirmed that day */
+  received: number
+  /** The refunds made that day, as a positive amount */
+  refunded: number
+  /** received minus refunded; negative when more was refunded */
+  revenue: number
+}
+
+/** A trip of the revenue dashboard (backend: RevenueTrip). */
+export interface RevenueTrip {
+  tripId: string
+  title: string
+  /** First and last stops of the route */
+  departure: string | null
+  arrival: string | null
+  /** Instant, ISO 8601 */
+  scheduledStart: string
+  /** The trip's vehicle now; null when it has none */
+  vehicleCode: string | null
+  revenue: number
+}
+
+/** A vehicle of the revenue dashboard (backend: RevenueVehicle); a null id adds up the trips without a vehicle. */
+export interface RevenueVehicle {
+  vehicleId: string | null
+  code: string | null
+  type: string | null
+  revenue: number
+}
+
+/** A company's revenue in a period, as returned by GET /api/v1/companies/{id}/revenue (backend: RevenueResponse). */
+export interface Revenue {
+  /** First and last day of the period, both included, yyyy-MM-dd */
+  from: string
+  to: string
+  total: number
+  /** Only the days with money, oldest first */
+  days: RevenueDay[]
+  /** From the highest revenue to the lowest */
+  trips: RevenueTrip[]
+  vehicles: RevenueVehicle[]
+}

@@ -152,6 +152,24 @@ class DevDataIT {
                 """, Long.class)).isZero();
     }
 
+    /**
+     * SCRUM-72: the revenue dashboard has payments confirmed on several days of the last 30, each split into company
+     * parts that add up to it (BR25), and a refund.
+     */
+    @Test
+    void givesTheRevenueDashboardPaymentsOnSeveralDaysAndARefund() {
+        assertThat(jdbc.queryForObject("""
+                select count(distinct (p.confirmed_at at time zone 'Europe/Lisbon')::date) from payment p
+                where p.confirmed_at > now() - interval '30 days'
+                """, Long.class)).isGreaterThanOrEqualTo(3);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from payment p
+                where p.confirmed_at is not null
+                    and p.amount <> (select sum(a.amount) from payment_alloc a where a.payment_id = p.id)
+                """, Long.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from refund", Long.class)).isEqualTo(1);
+    }
+
     /** Applied again on every start: it updates its rows and never duplicates them. */
     @Test
     void runningAgainUpdatesTheDataInsteadOfDuplicatingIt() {
