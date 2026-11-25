@@ -204,3 +204,68 @@ export interface MaintenanceTicketInput {
   description: string | null
   priority: MaintenancePriority
 }
+
+/** A vehicle on the operator's dashboard (backend: OperatorDashboardResponse.DashboardVehicle, SCRUM-69). */
+export interface DashboardVehicle {
+  id: string
+  code: string
+  type: VehicleType | null
+  state: VehicleState
+  hubId: string | null
+  hubName: string | null
+  energyLevel: number | null
+  /** When the vehicle last sent telemetry; null if it never did. Instant, ISO 8601 */
+  lastTelemetryAt: string | null
+}
+
+/** A trip of today or a future one on the operator's dashboard (backend: DashboardTrip, SCRUM-69). */
+export interface DashboardTrip {
+  id: string
+  title: string
+  /** Instants, ISO 8601 */
+  scheduledStart: string
+  scheduledEnd: string
+  state: TripState
+  /** Seats paid for, or still held by an unpaid booking within its 15 minutes (BR15) */
+  bookedSeats: number
+  capacity: number
+  hubId: string | null
+  hubName: string | null
+  vehicleId: string | null
+  vehicleCode: string | null
+  driverId: string | null
+  driverName: string | null
+  /** A scheduled trip with no vehicle (AC9) */
+  missingVehicle: boolean
+  /** A scheduled trip with no driver (AC9) */
+  missingDriver: boolean
+}
+
+/** An active maintenance ticket on the operator's dashboard (backend: DashboardTicket, SCRUM-69). */
+export interface DashboardTicket {
+  id: string
+  title: string
+  vehicleId: string
+  vehicleCode: string
+  state: MaintenanceTicketState
+  priority: MaintenancePriority
+  /** A technician took it: ASSIGNED or IN_PROGRESS (there are no technician records) */
+  assigned: boolean
+  /** Instant, ISO 8601 */
+  slaDeadline: string
+  /** Past its SLA deadline (BR30) */
+  overdue: boolean
+}
+
+/** The operator's dashboard, as returned by GET /api/v1/company/dashboard (backend: OperatorDashboardResponse). */
+export interface OperatorDashboard {
+  /** Every vehicle state, 0 when none; retired vehicles are counted even when the list hides them */
+  vehicleCounts: Record<VehicleState, number>
+  vehicles: DashboardVehicle[]
+  /** Today's trips (Lisbon time) in every state, by scheduled start */
+  todayTrips: DashboardTrip[]
+  /** The scheduled trips from tomorrow on, by scheduled start */
+  futureTrips: DashboardTrip[]
+  /** OPEN, ASSIGNED and IN_PROGRESS tickets, the earliest SLA deadline first */
+  tickets: DashboardTicket[]
+}

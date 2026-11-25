@@ -126,6 +126,32 @@ class DevDataIT {
         }
     }
 
+    /**
+     * SCRUM-69: the operator dashboard of Ria Tours has a vehicle in maintenance with an overdue and an assigned ticket,
+     * and a retired vehicle to hide; neither is on a trip.
+     */
+    @Test
+    void givesTheOperatorDashboardTicketsAndARetiredVehicle() {
+        assertThat(jdbc.queryForList("""
+                select t.title from maintenance_ticket t join maintenance_ticket_status s on s.id = t.status_id
+                where t.company_id = 'd0000000-0000-4000-8000-00000000c001' and s.status = 'OPEN'
+                    and t.sla_deadline < now()
+                """, String.class)).containsExactly("Broken rudder");
+        assertThat(jdbc.queryForList("""
+                select t.title from maintenance_ticket t join maintenance_ticket_status s on s.id = t.status_id
+                where t.company_id = 'd0000000-0000-4000-8000-00000000c001' and s.status = 'ASSIGNED'
+                    and t.sla_deadline > now()
+                """, String.class)).containsExactly("Torn seat");
+        assertThat(jdbc.queryForList("""
+                select v.code || ' ' || s.status from vehicle v join vehicle_status s on s.id = v.status_id
+                where v.code in ('RT-MOL-03', 'RT-TUK-02') order by v.code
+                """, String.class)).containsExactly("RT-MOL-03 UNDER_MAINTENANCE", "RT-TUK-02 RETIRED");
+        assertThat(jdbc.queryForObject("""
+                select count(*) from trip t join vehicle v on v.id = t.vehicle_id
+                where v.code in ('RT-MOL-03', 'RT-TUK-02')
+                """, Long.class)).isZero();
+    }
+
     /** Applied again on every start: it updates its rows and never duplicates them. */
     @Test
     void runningAgainUpdatesTheDataInsteadOfDuplicatingIt() {

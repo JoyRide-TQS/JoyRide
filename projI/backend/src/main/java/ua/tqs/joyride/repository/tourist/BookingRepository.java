@@ -140,4 +140,20 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
                 and created_at < :madeBefore
             """)
     int expireUnpaidMadeBefore(@Param("madeBefore") Instant madeBefore);
+
+    /**
+     * The seats booked on each of these trips: paid (CONFIRMED, or COMPLETED once the trip ended) or unpaid and made at
+     * or after unpaidSince (BR15). Trips with none are left out (the operator's dashboard, SCRUM-69).
+     */
+    @Query("""
+            select new ua.tqs.joyride.repository.tourist.TripBookedSeats(b.trip.id, sum(b.seats)) from Booking b
+            where b.trip.id in :tripIds
+                and (b.status.status in (ua.tqs.joyride.entity.tourist.BookingState.CONFIRMED,
+                        ua.tqs.joyride.entity.tourist.BookingState.COMPLETED)
+                    or (b.status.status = ua.tqs.joyride.entity.tourist.BookingState.PENDING_PAYMENT
+                        and b.createdAt >= :unpaidSince))
+            group by b.trip.id
+            """)
+    List<TripBookedSeats> bookedSeatsOnTrips(@Param("tripIds") Collection<UUID> tripIds,
+            @Param("unpaidSince") Instant unpaidSince);
 }

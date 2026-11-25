@@ -79,4 +79,27 @@ public interface TripRepository extends JpaRepository<Trip, UUID>, TripSearchQue
 
     /** Whether the driver has a trip in this state besides this one, e.g. another trip in progress (SCRUM-57). */
     boolean existsByDriverIdAndStatusStatusAndIdNot(UUID driverId, TripState status, UUID tripId);
+
+    /**
+     * The company's trips scheduled to start in [from, to), in every state, by scheduled start, with what the
+     * operator's dashboard shows loaded in the same query; only the hub's when hubId is not null (SCRUM-69).
+     */
+    @EntityGraph(attributePaths = {"status", "hub", "vehicle", "driver"})
+    @Query("""
+            select t from Trip t where t.company.id = :companyId and (:hubId is null or t.hub.id = :hubId)
+                and t.scheduledStart >= :from and t.scheduledStart < :to
+            order by t.scheduledStart, t.id
+            """)
+    List<Trip> findOfCompanyStartingBetween(@Param("companyId") UUID companyId, @Param("hubId") UUID hubId,
+            @Param("from") Instant from, @Param("to") Instant to);
+
+    /** As {@link #findOfCompanyStartingBetween}, for the SCHEDULED trips that start at or after from (SCRUM-69). */
+    @EntityGraph(attributePaths = {"status", "hub", "vehicle", "driver"})
+    @Query("""
+            select t from Trip t where t.company.id = :companyId and (:hubId is null or t.hub.id = :hubId)
+                and t.status.status = ua.tqs.joyride.entity.TripState.SCHEDULED and t.scheduledStart >= :from
+            order by t.scheduledStart, t.id
+            """)
+    List<Trip> findScheduledOfCompanyFrom(@Param("companyId") UUID companyId, @Param("hubId") UUID hubId,
+            @Param("from") Instant from);
 }

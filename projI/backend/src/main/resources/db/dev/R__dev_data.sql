@@ -1,5 +1,6 @@
 -- DEVELOPMENT DATA ONLY: loaded by the "dev" profile (application-dev.properties), never in CI or production.
--- Synthetic companies, hubs, vehicles, drivers, trips and bookings for trying the web UI (e.g. the trip search, SCRUM-58).
+-- Synthetic companies, hubs, vehicles, drivers, trips and bookings for trying the web UI (e.g. the trip search, SCRUM-58,
+-- and the operator dashboard, SCRUM-69).
 --
 -- Re-applied on every start: Flyway re-runs a repeatable migration whenever its checksum changes, and the
 -- placeholder below changes on every run (applied at ${flyway:timestamp}). Rows have fixed ids, so re-running
@@ -136,6 +137,38 @@ WHERE id::text LIKE 'd0000000-0000-4000-8000-00000000b%'
     AND status_id = (SELECT id FROM vehicle_status WHERE status = 'AVAILABLE')
     AND EXISTS (SELECT 1 FROM trip t JOIN trip_status ts ON ts.id = t.status_id
         WHERE t.vehicle_id = vehicle.id AND ts.status = 'SCHEDULED');
+
+-- ---------------------------------------------------------------------------
+-- The operator dashboard (SCRUM-69), for Ria Tours (two hubs, to try the hub filter): a moliceiro in maintenance with
+-- two open tickets, one past its SLA deadline (overdue) and one assigned to a technician, and a retired tuk-tuk (hidden
+-- by default). Neither has trips. The deadlines are set again on every start, relative to now.
+-- ---------------------------------------------------------------------------
+INSERT INTO vehicle (id, code, energy_type, licence_category, seat_capacity, description, hub_id, type_id, status_id,
+    company_id, energy_level, repairable)
+SELECT v.id::uuid, v.code, 'ELECTRIC', v.licence, v.seats, v.description, v.hub::uuid, t.id, s.id,
+    'd0000000-0000-4000-8000-00000000c001', v.energy, v.repairable
+FROM (VALUES
+    ('d0000000-0000-4000-8000-00000000b008', 'RT-MOL-03', 'BOAT', 20, 'Moliceiro "Barra" (broken rudder)', 'd0000000-0000-4000-8000-00000000a001', 'MOLICEIRO', 'UNDER_MAINTENANCE', 60.00, TRUE),
+    ('d0000000-0000-4000-8000-00000000b009', 'RT-TUK-02', 'B',    4,  'Old green tuk-tuk',                 'd0000000-0000-4000-8000-00000000a002', 'TUKTUK',    'RETIRED',           25.00, FALSE)
+) AS v(id, code, licence, seats, description, hub, type, status, energy, repairable)
+JOIN type t ON t.type = v.type
+JOIN vehicle_status s ON s.status = v.status
+ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, hub_id = EXCLUDED.hub_id, status_id = EXCLUDED.status_id,
+    energy_level = EXCLUDED.energy_level, repairable = EXCLUDED.repairable;
+
+INSERT INTO maintenance_ticket (id, vehicle_id, company_id, title, description, status_id, priority, opened_at,
+    sla_deadline)
+SELECT v.id::uuid, 'd0000000-0000-4000-8000-00000000b008', 'd0000000-0000-4000-8000-00000000c001', v.title,
+    v.description, s.id, v.priority, now() - v.opened_hours_ago * INTERVAL '1 hour',
+    now() - v.opened_hours_ago * INTERVAL '1 hour' + v.sla_hours * INTERVAL '1 hour'
+FROM (VALUES
+    ('d0000000-0000-4000-8000-00000000f501', 'Broken rudder', 'The rudder does not turn to port', 'OPEN',     'HIGH',   6, 4),   -- 2 hours overdue
+    ('d0000000-0000-4000-8000-00000000f502', 'Torn seat',     NULL,                               'ASSIGNED', 'MEDIUM', 4, 24)   -- 20 hours left
+) AS v(id, title, description, status, priority, opened_hours_ago, sla_hours)
+JOIN maintenance_ticket_status s ON s.status = v.status
+ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description,
+    status_id = EXCLUDED.status_id, priority = EXCLUDED.priority, opened_at = EXCLUDED.opened_at,
+    sla_deadline = EXCLUDED.sla_deadline, closed_at = NULL, sla_met = NULL, outcome = NULL;
 
 -- ---------------------------------------------------------------------------
 -- Bookings (no tourist: seats taken by "other people"): one trip full, others almost full.

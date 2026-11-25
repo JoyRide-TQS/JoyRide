@@ -49,4 +49,17 @@ public interface MaintenanceTicketRepository extends JpaRepository<MaintenanceTi
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select t from MaintenanceTicket t where t.id = :id")
     Optional<MaintenanceTicket> findByIdForUpdate(@Param("id") UUID id);
+
+    /**
+     * The company's tickets in these states, the earliest SLA deadline first, only those of the hub's vehicles when
+     * hubId is not null, with each ticket's vehicle and status loaded in the same query (SCRUM-69).
+     */
+    @EntityGraph(attributePaths = {"vehicle", "status"})
+    @Query("""
+            select t from MaintenanceTicket t where t.company.id = :companyId
+                and (:hubId is null or t.vehicle.hub.id = :hubId) and t.status.status in :states
+            order by t.slaDeadline, t.id
+            """)
+    List<MaintenanceTicket> findOfCompanyAtHub(@Param("companyId") UUID companyId, @Param("hubId") UUID hubId,
+            @Param("states") Collection<MaintenanceTicketState> states);
 }
