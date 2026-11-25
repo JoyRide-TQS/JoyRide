@@ -1,18 +1,21 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AccountProfileForm, AccountRolesForm, CreateAccountForm } from '../../components/admin/AccountForms'
 import { inputClass } from '../../components/admin/FormField'
 import { Initial } from '../../components/admin/Initial'
 import { StatusBadge } from '../../components/admin/StatusBadge'
-import { dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
+import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
+import { dangerButton, dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
 import { Dialog } from '../../components/operator/Dialog'
-import { EmptyState, LoadError, Notice, PageHeader } from '../../components/operator/PageParts'
+import { EmptyState, LoadError, Notice } from '../../components/operator/PageParts'
 import { errorMessage, primaryButton, secondaryButton } from '../../components/operator/ui'
 import type { Role } from '../../contexts/AuthContext'
 import { adminKeys, listAccounts, setAccountEnabled } from '../../services/admin'
 import type { Account } from '../../types/admin'
 
 const PAGE_SIZE = 20
+/** How long typing must pause before the accounts are searched. */
+const SEARCH_DELAY_MS = 300
 
 const ROLE_LABELS: Record<Role, string> = { TOURIST: 'Tourist', OPERATOR: 'Operator', ADMIN: 'Admin' }
 
@@ -67,27 +70,34 @@ export function AccountsPage() {
     close()
   }
 
-  function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSearch(searchText.trim())
-    setPage(0)
-  }
+  // Searches as the admin types, like the Companies page; the accounts are searched by the backend (they come in
+  // pages), so only once typing pauses
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const text = searchText.trim()
+      setSearch((current) => {
+        if (current !== text) setPage(0)
+        return text
+      })
+    }, SEARCH_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [searchText])
 
   const total = accounts.data?.total ?? 0
   const lastPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)
 
   return (
     <div className="mx-auto max-w-[100rem] px-6 py-10 lg:px-16">
-      <PageHeader eyebrow="Admin" title="Accounts">
+      <AdminPageHeader
+        title="Accounts"
+        description="Tourists, operators and admins. Tourists sign up themselves; create operators and admins here."
+      >
         <button type="button" className={primaryButton} onClick={() => setOpen({ kind: 'create' })}>
           Create account
         </button>
-      </PageHeader>
-      <p className="mt-3 max-w-2xl text-gray-600">
-        Tourists, operators and admins. Tourists sign up themselves; create operators and admins here.
-      </p>
+      </AdminPageHeader>
 
-      <form role="search" onSubmit={handleSearch} className="mt-6 flex max-w-xl gap-3">
+      <div role="search" className="mt-6 max-w-xl">
         <label htmlFor="account-search" className="sr-only">
           Search accounts
         </label>
@@ -100,10 +110,7 @@ export function AccountsPage() {
           placeholder="Email or name"
           className={`${inputClass} mt-0 border-gray-300`}
         />
-        <button type="submit" className={secondaryButton}>
-          Search
-        </button>
-      </form>
+      </div>
 
       {notice && (
         <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>
@@ -117,7 +124,15 @@ export function AccountsPage() {
           <LoadError title="Could not load the accounts" error={accounts.error} onRetry={() => void accounts.refetch()} />
         )}
         {accounts.data && accounts.data.items.length === 0 && (
-          <EmptyState title="No accounts found" text={search ? `Nothing matches “${search}”.` : undefined} />
+          search ? (
+            <EmptyState title="No accounts found" text={`Nothing matches “${search}”. Search by email or name.`} />
+          ) : (
+            <EmptyState title="No accounts yet" text="Create the first operator or admin account.">
+              <button type="button" className={primaryButton} onClick={() => setOpen({ kind: 'create' })}>
+                Create account
+              </button>
+            </EmptyState>
+          )
         )}
         {accounts.data && accounts.data.items.length > 0 && (
           <>
@@ -237,8 +252,8 @@ export function AccountsPage() {
               <button type="button" className={secondaryButton} onClick={close}>
                 Cancel
               </button>
-              <button type="button" className={primaryButton} disabled={changeStatus.isPending}
-                onClick={() => changeStatus.mutate(open.account)}>
+              <button type="button" className={open.account.enabled ? dangerButton : primaryButton}
+                disabled={changeStatus.isPending} onClick={() => changeStatus.mutate(open.account)}>
                 {changeStatus.isPending ? 'Saving…' : open.account.enabled ? 'Deactivate' : 'Activate'}
               </button>
             </div>

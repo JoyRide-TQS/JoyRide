@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
+import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
 import { OutageTimeline } from '../../components/admin/health/OutageTimeline'
 import { ResponseTimeChart } from '../../components/admin/health/ResponseTimeChart'
 import { tableCard, tableHead, tableRow } from '../../components/admin/ui'
-import { EmptyState, LoadError, PageHeader } from '../../components/operator/PageParts'
+import { EmptyState, LoadError } from '../../components/operator/PageParts'
 import { errorMessage, secondaryButton } from '../../components/operator/ui'
 import { getHistory, getSystemHealth, listOutages, systemHealthKeys } from '../../services/systemHealth'
 import type { ComponentHealth, ComponentStatus, Outage } from '../../types/systemHealth'
@@ -82,15 +83,14 @@ export function SystemHealthPage() {
 
   return (
     <div className="mx-auto max-w-[100rem] px-6 py-10 lg:px-16">
-      <PageHeader eyebrow="Admin" title="System health">
+      <AdminPageHeader
+        title="System health"
+        description="Whether each part of JoyRide answers. It is checked every 30 seconds, and this page follows on its own. When a component goes down, every admin is notified."
+      >
         <button type="button" className={secondaryButton} onClick={refresh} disabled={health.isFetching}>
           {health.isFetching ? 'Checking…' : 'Refresh'}
         </button>
-      </PageHeader>
-      <p className="mt-3 max-w-2xl text-gray-600">
-        Whether each part of JoyRide answers. It is checked every 30 seconds, and this page follows on its own. When a
-        component goes down, every admin is notified.
-      </p>
+      </AdminPageHeader>
 
       {health.isPending && <p className="mt-6 text-sm text-gray-600">Checking the components…</p>}
       {health.isError && !health.data && (

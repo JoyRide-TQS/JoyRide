@@ -17,7 +17,7 @@ const KINDS: Record<NotificationType, { title: string; icon: typeof CalendarIcon
     icon: VehicleIcon,
     colours: 'bg-brand-orange/20 text-brand-navy',
   },
-  // SCRUM-46: shown to admins; the System Health page says more
+  // SCRUM-46: only admins get these, on their own page (AdminNotificationsPage)
   SYSTEM_COMPONENT_DOWN: { title: 'Component down', icon: BellIcon, colours: 'bg-red-100 text-red-700' },
 }
 
@@ -25,16 +25,9 @@ const KINDS: Record<NotificationType, { title: string; icon: typeof CalendarIcon
  * What the platform told the tourist (SCRUM-55), newest first: a trip they booked was rescheduled (they may cancel
  * with a full refund) or cancelled (with the refund, if they paid online), its actual times were corrected (SCRUM-57),
  * or its vehicle was taken out of service and the operator will assign another (SCRUM-56). A rescheduled trip links
- * to its page. Admins see theirs here too (SCRUM-46): a component of the platform that went down, linked to the System
- * Health page.
+ * to its page.
  */
-export function NotificationsPage({
-  description = 'Changes to the trips you booked.',
-  emptyText = "If a trip you booked is rescheduled or cancelled, you'll be told here.",
-}: {
-  description?: string
-  emptyText?: string
-}) {
+export function NotificationsPage() {
   const notifications = useQuery({
     queryKey: notificationKeys.all,
     queryFn: ({ signal }) => listNotifications(signal),
@@ -45,7 +38,7 @@ export function NotificationsPage({
   return (
     <div className="mx-auto max-w-3xl px-6 py-10">
       <h1 className="text-3xl leading-tight font-bold text-brand-navy sm:text-4xl">Notifications</h1>
-      <p className="mt-2 text-gray-600">{description}</p>
+      <p className="mt-2 text-gray-600">Changes to the trips you booked.</p>
 
       <section aria-label="Your notifications" aria-busy={notifications.isFetching} className="mt-8">
         {notifications.isPending && (
@@ -74,7 +67,9 @@ export function NotificationsPage({
           <div className="flex flex-col items-center border border-dashed border-gray-300 px-6 py-16 text-center">
             <BellIcon className="h-8 w-8 text-gray-400" />
             <p className="mt-4 text-lg font-semibold text-brand-navy">Nothing new</p>
-            <p className="mt-1 text-sm text-gray-600">{emptyText}</p>
+            <p className="mt-1 text-sm text-gray-600">
+              If a trip you booked is rescheduled or cancelled, you'll be told here.
+            </p>
           </div>
         )}
         {notifications.data && notifications.data.length > 0 && (
@@ -114,14 +109,6 @@ function NotificationCard({ notification }: { notification: AppNotification }) {
             className="mt-2 inline-block text-sm font-medium text-brand-navy underline underline-offset-2 hover:text-brand-orange"
           >
             See the trip
-          </Link>
-        )}
-        {notification.type === 'SYSTEM_COMPONENT_DOWN' && (
-          <Link
-            to="/admin/health"
-            className="mt-2 inline-block text-sm font-medium text-brand-navy underline underline-offset-2 hover:text-brand-orange"
-          >
-            See the system health
           </Link>
         )}
       </div>
