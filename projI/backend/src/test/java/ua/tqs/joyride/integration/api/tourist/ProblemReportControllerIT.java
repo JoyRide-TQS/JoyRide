@@ -197,7 +197,10 @@ class ProblemReportControllerIT {
 
     @Test
     void aTripWithoutAVehicleIsRefused() throws Exception {
-        trip.setVehicle(null);
+        // In the database only: the fixtures keep the trip object for the other tests
+        em.flush();
+        jdbc.update("update trip set vehicle_id = null where id = ?", trip.getId());
+        em.clear();
 
         report(me, DESCRIPTION).andExpect(status().is(422));
         assertThat(savedReports()).isZero();

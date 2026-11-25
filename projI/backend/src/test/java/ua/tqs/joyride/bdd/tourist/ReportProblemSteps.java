@@ -96,6 +96,7 @@ public class ReportProblemSteps {
     @When("I report a vehicle of a trip I never booked")
     public void iReportAVehicleOfATripINeverBooked() {
         RequestSpecification me = RestAssured.requestSpecification;
+        common.iAmNotLoggedIn(); // or the next login would send both tokens
         common.iAmLoggedInAsATourist();
         bookAndPayATrip();
         completeTheTrip();
@@ -123,7 +124,7 @@ public class ReportProblemSteps {
     public void theOperatorOfTheVehiclesCompanyCanSeeIt() {
         String reportId = report.path("id");
 
-        common.iAmLoggedInAsAnOperatorOf(COMPANY);
+        logInAsOperatorOf(COMPANY);
         List<Map<String, Object>> listed = listedReports();
         assertThat(listed).singleElement().satisfies(seen -> assertThat(seen)
                 .containsEntry("id", reportId)
@@ -133,7 +134,7 @@ public class ReportProblemSteps {
                 .containsEntry("tripTitle", TRIP_TITLE)
                 .containsEntry("description", DESCRIPTION));
 
-        common.iAmLoggedInAsAnOperatorOf(OTHER_COMPANY);
+        logInAsOperatorOf(OTHER_COMPANY);
         assertThat(listedReports()).as("reports seen by another company").isEmpty();
     }
 
@@ -171,6 +172,12 @@ public class ReportProblemSteps {
                 update booking set status_id = (select id from booking_status where status = 'COMPLETED')
                 where id = ?
                 """, UUID.fromString(bookingId));
+    }
+
+    /** Logs out first: otherwise the requests would also carry the token of who was logged in. */
+    private void logInAsOperatorOf(String company) {
+        common.iAmNotLoggedIn();
+        common.iAmLoggedInAsAnOperatorOf(company);
     }
 
     private Response sendReport() {
