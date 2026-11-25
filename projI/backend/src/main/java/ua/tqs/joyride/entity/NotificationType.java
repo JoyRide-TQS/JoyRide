@@ -11,5 +11,7 @@ public enum NotificationType {
     /** The operator corrected the actual start or end of a trip the tourist booked (SCRUM-57) */
     TRIP_TIMES_CORRECTED,
     /** The vehicle of a trip the tourist booked was taken out of service; the trip waits for another one (SCRUM-56) */
-    TRIP_VEHICLE_WITHDRAWN
+    TRIP_VEHICLE_WITHDRAWN,
+    /** A component of the platform went down; sent to every admin (SCRUM-46) */
+    SYSTEM_COMPONENT_DOWN
 }

@@ -9,7 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 import ua.tqs.joyride.dto.NotificationResponse;
 import ua.tqs.joyride.entity.Notification;
 import ua.tqs.joyride.entity.NotificationType;
+import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.tourist.Booking;
+import ua.tqs.joyride.repository.AdminRepository;
 import ua.tqs.joyride.repository.NotificationRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
 
@@ -22,24 +24,31 @@ import ua.tqs.joyride.security.CurrentUserProvider;
 public class NotificationService {
 
     private final NotificationRepository notifications;
+    private final AdminRepository admins;
     private final CurrentUserProvider currentUser;
     private final Clock clock;
 
-    public NotificationService(NotificationRepository notifications, CurrentUserProvider currentUser, Clock clock) {
+    public NotificationService(NotificationRepository notifications, AdminRepository admins,
+            CurrentUserProvider currentUser, Clock clock) {
         this.notifications = notifications;
+        this.admins = admins;
         this.currentUser = currentUser;
         this.clock = clock;
     }
 
     /** Tells the tourist of the booking about its trip. */
     public void notifyTourist(Booking booking, NotificationType type, String message) {
-        Notification notification = new Notification();
-        notification.setUser(booking.getTourist().getUser());
+        Notification notification = notificationOf(booking.getTourist().getUser(), type, message);
         notification.setTrip(booking.getTrip());
-        notification.setType(type);
-        notification.setMessage(message);
-        notification.setCreatedAt(clock.instant());
         notifications.save(notification);
+    }
+
+    /**
+     * Tells every admin, e.g. that a component of the platform went down (SCRUM-46). Only admins who have opened
+     * JoyRide at least once have a JoyRide account to be told in.
+     */
+    public void notifyAdmins(NotificationType type, String message) {
+        admins.findAll().forEach(admin -> notifications.save(notificationOf(admin.getUser(), type, message)));
     }
 
     @Transactional(readOnly = true)
@@ -47,5 +56,14 @@ public class NotificationService {
         return notifications.findByUserIdOrderByCreatedAtDesc(currentUser.currentUser().userId()).stream()
                 .map(NotificationResponse::from)
                 .toList();
+    }
+
+    private Notification notificationOf(User user, NotificationType type, String message) {
+        Notification notification = new Notification();
+        notification.setUser(user);
+        notification.setType(type);
+        notification.setMessage(message);
+        notification.setCreatedAt(clock.instant());
+        return notification;
     }
 }

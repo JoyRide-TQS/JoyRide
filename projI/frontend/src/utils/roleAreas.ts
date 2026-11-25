@@ -28,5 +28,7 @@ export const AREA_PAGES: Record<Role, { to: LinkProps['to']; label: string }[]> 
   ADMIN: [
     { to: '/admin/companies', label: 'Companies' },
     { to: '/admin/accounts', label: 'Accounts' },
+    { to: '/admin/health', label: 'System health' },
+    { to: '/admin/notifications', label: 'Notifications' },
   ],
 }

@@ -22,6 +22,12 @@ public interface PaymentGatewayPort {
     void refund(String externalId, BigDecimal amount, String idempotencyKey);
 
     /**
+     * Returns when the gateway answers and throws when it does not (SCRUM-46: the admin's system health). Moves no
+     * money.
+     */
+    void checkReachable();
+
+    /**
      * A charge the gateway started.
      *
      * @param externalId the gateway's id for it (Stripe's PaymentIntent id)
