@@ -234,7 +234,6 @@ ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount, booking_id = EXCLUDED.b
     payment_id = EXCLUDED.payment_id, company_id = EXCLUDED.company_id;
 
 INSERT INTO refund (id, payment_id, booking_id, amount, percent, status, created_at) VALUES
-    ('d0000000-0000-4000-8000-0000000fb005', 'd0000000-0000-4000-8000-00000000f005',
-     'd0000000-0000-4000-8000-00000000e005', 72.00, 100, 'SUCCEEDED', now() - interval '11 days')
+    ('d0000000-0000-4000-8000-0000000fb005', 'd0000000-0000-4000-8000-00000000f005', 'd0000000-0000-4000-8000-00000000e005', 72.00, 100, 'SUCCEEDED', now() - interval '11 days')
 ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount, percent = EXCLUDED.percent, status = EXCLUDED.status,
     created_at = EXCLUDED.created_at;
