@@ -1,7 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ReportCard } from '../../components/operator/notifications/ReportCard'
 import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
 import { errorMessage } from '../../components/operator/ui'
+import { useMarkRead } from '../../hooks/useMarkRead'
 import { useProblemReports } from '../../hooks/useProblemReports'
 import { markProblemReportRead, problemReportKeys } from '../../services/problemReports'
 import type { CompanyProblemReport } from '../../types/problemReport'
@@ -13,17 +13,7 @@ import type { CompanyProblemReport } from '../../types/problemReport'
  */
 export function NotificationsPage() {
   const { query, reports, loaded } = useProblemReports()
-  const queryClient = useQueryClient()
-
-  const read = useMutation({
-    mutationFn: (id: string) => markProblemReportRead(id),
-    onSuccess: (_, id) => {
-      queryClient.setQueryData<CompanyProblemReport[]>(problemReportKeys.all, (current) =>
-        current?.map((report) => (report.id === id ? { ...report, read: true } : report)),
-      )
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: problemReportKeys.all }),
-  })
+  const read = useMarkRead<CompanyProblemReport>(problemReportKeys.all, markProblemReportRead)
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-10">

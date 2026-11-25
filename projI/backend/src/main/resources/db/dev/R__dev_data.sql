@@ -1,6 +1,6 @@
 -- DEVELOPMENT DATA ONLY: loaded by the "dev" profile (application-dev.properties), never in CI or production.
 -- Synthetic companies, hubs, vehicles, drivers, trips and bookings for trying the web UI (e.g. the trip search, SCRUM-58,
--- and the tourist dashboard, SCRUM-68).
+-- the tourist dashboard, SCRUM-68, and the problem reports, SCRUM-65).
 --
 -- Re-applied on every start: Flyway re-runs a repeatable migration whenever its checksum changes, and the
 -- placeholder below changes on every run (applied at ${flyway:timestamp}). Rows have fixed ids, so re-running
@@ -278,3 +278,16 @@ FROM (VALUES
 WHERE pg_temp.dev_tourist() IS NOT NULL
 ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount, status = EXCLUDED.status,
     created_at = EXCLUDED.created_at;
+
+-- Problems the tourist reported with the vehicle of "Dawn on the salt pans" (SCRUM-65): two of the same booking, for
+-- the notifications of Ria Tours' operators
+INSERT INTO problem_report (id, vehicle_id, booking_id, description, created_at)
+SELECT v.id::uuid, t.vehicle_id, b.id, v.description, now() - v.minutes_ago * INTERVAL '1 minute'
+FROM (VALUES
+    ('d0000000-0000-4000-8000-00000000f501', 'One of the seats at the back is loose.',           4 * 1440),
+    ('d0000000-0000-4000-8000-00000000f502', 'The engine made a strange noise on the way back.', 3 * 1440)
+) AS v(id, description, minutes_ago)
+JOIN booking b ON b.id = 'd0000000-0000-4000-8000-00000000f002'
+JOIN trip t ON t.id = b.trip_id AND t.vehicle_id IS NOT NULL
+WHERE pg_temp.dev_tourist() IS NOT NULL
+ON CONFLICT (id) DO UPDATE SET description = EXCLUDED.description, created_at = EXCLUDED.created_at;

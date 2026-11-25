@@ -1,9 +1,9 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { MessageCard } from '../../components/notifications/MessageCard'
 import { Notice } from '../../components/operator/PageParts'
 import { primaryButton } from '../../components/operator/ui'
 import { CalendarIcon, ClockIcon, CloseIcon, MessageIcon, VehicleIcon } from '../../components/tourist/icons'
+import { useMarkRead } from '../../hooks/useMarkRead'
 import { useNotifications } from '../../hooks/useNotifications'
 import { apiErrorMessage } from '../../services/ApiError'
 import { markNotificationRead, notificationKeys } from '../../services/notifications'
@@ -26,17 +26,7 @@ const KINDS: Record<NotificationType, { title: string; icon: typeof CalendarIcon
  */
 export function NotificationsPage() {
   const { query, notifications, unread, loaded } = useNotifications()
-  const queryClient = useQueryClient()
-
-  const read = useMutation({
-    mutationFn: (id: string) => markNotificationRead(id),
-    onSuccess: (_, id) => {
-      queryClient.setQueryData<AppNotification[]>(notificationKeys.all, (current) =>
-        current?.map((notification) => (notification.id === id ? { ...notification, read: true } : notification)),
-      )
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: notificationKeys.all }),
-  })
+  const read = useMarkRead<AppNotification>(notificationKeys.all, markNotificationRead)
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-10">

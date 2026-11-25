@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
+import { useToast } from '../../../hooks/useToast'
 import { apiErrorMessage } from '../../../services/ApiError'
 import { cancelBooking, cancelItinerary } from '../../../services/cancellations'
 import { dashboardKeys } from '../../../services/dashboard'
@@ -26,9 +27,7 @@ export type DashboardCancellation =
 export function useDashboardCancel() {
   const queryClient = useQueryClient()
   const [asking, setAsking] = useState<DashboardCancellation | null>(null)
-  const [toast, setToast] = useState<{ id: number; message: string } | null>(null)
-  const closeToast = useCallback(() => setToast(null), [])
-  const say = (message: string) => setToast((previous) => ({ id: (previous?.id ?? 0) + 1, message }))
+  const { toast, say, closeToast } = useToast()
 
   const cancel = useMutation({
     mutationFn: (cancellation: DashboardCancellation) =>

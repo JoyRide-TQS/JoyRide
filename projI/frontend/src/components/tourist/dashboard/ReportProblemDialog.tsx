@@ -5,6 +5,7 @@ import { reportProblem } from '../../../services/problemReports'
 import type { DashboardBooking } from '../../../types/dashboard'
 import { formatDay, formatTime, vehicleLabel } from '../../../utils/tripFormat'
 import { Dialog } from '../../operator/Dialog'
+import { primaryButton, secondaryButton } from '../../operator/ui'
 
 const DESCRIPTION_MAX = 2000
 
@@ -24,11 +25,7 @@ export function ReportProblemDialog({ booking, onClose, onReported }: ReportProb
   )
 }
 
-interface ReportProblemFormProps {
-  booking: DashboardBooking
-  onClose: () => void
-  onReported: (booking: DashboardBooking) => void
-}
+type ReportProblemFormProps = ReportProblemDialogProps & { booking: DashboardBooking }
 
 function ReportProblemForm({ booking, onClose, onReported }: ReportProblemFormProps) {
   const { trip } = booking
@@ -103,18 +100,10 @@ function ReportProblemForm({ booking, onClose, onReported }: ReportProblemFormPr
       )}
 
       <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-        <button
-          type="button"
-          onClick={onClose}
-          className="clip-corners border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-brand-navy hover:bg-gray-50"
-        >
+        <button type="button" onClick={onClose} className={secondaryButton}>
           Close
         </button>
-        <button
-          type="submit"
-          disabled={report.isPending}
-          className="clip-corners bg-brand-navy px-4 py-2 text-sm font-medium text-white hover:bg-brand-navy/85 disabled:opacity-50"
-        >
+        <button type="submit" disabled={report.isPending} className={primaryButton}>
           {report.isPending ? 'Sending…' : 'Send report'}
         </button>
       </div>

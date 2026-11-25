@@ -27,6 +27,7 @@ import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.payment.PaymentAllocRepository;
 import ua.tqs.joyride.repository.payment.PaymentRepository;
 import ua.tqs.joyride.repository.payment.RefundRepository;
+import ua.tqs.joyride.repository.tourist.ProblemReportRepository;
 import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
 import ua.tqs.joyride.service.tourist.ChargeHistory;
 import ua.tqs.joyride.service.tourist.ItineraryRules;
@@ -43,6 +44,7 @@ import ua.tqs.joyride.service.tourist.ItineraryRules;
 class DevDataIT {
 
     private static final int UPCOMING_TRIPS = 16;
+    private static final UUID RIA_TOURS = UUID.fromString("d0000000-0000-4000-8000-00000000c001");
 
     @Autowired
     private TripRepository trips;
@@ -55,6 +57,9 @@ class DevDataIT {
 
     @Autowired
     private RefundRepository refunds;
+
+    @Autowired
+    private ProblemReportRepository problemReports;
 
     @Autowired
     private Flyway flyway;
@@ -148,11 +153,13 @@ class DevDataIT {
         assertThat(jdbc.queryForObject("select count(*) from booking where tourist_id is not null", Long.class))
                 .isZero();
         assertThat(jdbc.queryForObject("select count(*) from payment", Long.class)).isZero();
+        assertThat(problemReports.count()).isZero();
     }
 
     /**
      * SCRUM-68: once a tourist exists, the next start gives them the dashboard's demo: two paid trips to take (one
      * single, an itinerary with 2 of its 3 trips left), one taken, and the history of four payments and two refunds.
+     * SCRUM-65: they reported two problems with the vehicle of the trip they took, for its company's operators.
      */
     @Test
     void givesTheFirstTouristADashboardToTry() {
@@ -177,9 +184,12 @@ class DevDataIT {
             assertThat(charges.totalRefunded()).isEqualByComparingTo("26.00");
             assertThat(charges.totalSpent()).isEqualByComparingTo("114.50");
 
+            assertReportedProblems();
+
             // Applied again: the same rows, never duplicated
             applyDevDataAgain();
             assertThat(allocations.findShownOfTourist(touristId)).hasSize(4);
+            assertReportedProblems();
         } finally {
             deleteDashboardDataOf(touristId);
         }
@@ -221,7 +231,15 @@ class DevDataIT {
         flyway.migrate();
     }
 
+    private void assertReportedProblems() {
+        assertThat(problemReports.findAllOfCompany(RIA_TOURS)).hasSize(2).allSatisfy(report -> {
+            assertThat(report.getBooking().getTrip().getTitle()).isEqualTo("Dawn on the salt pans");
+            assertThat(report.getVehicle()).isEqualTo(report.getBooking().getTrip().getVehicle());
+        });
+    }
+
     private void deleteDashboardDataOf(UUID touristId) {
+        jdbc.update("delete from problem_report");
         jdbc.update("delete from refund where payment_id in (select id from payment where tourist_id = ?)", touristId);
         jdbc.update("delete from payment_alloc where payment_id in (select id from payment where tourist_id = ?)",
                 touristId);
