@@ -11,6 +11,7 @@
     Uso (a partir da pasta projI):
         powershell -ExecutionPolicy Bypass -File .\import-to-xray.ps1 -OnlyResults
         powershell -ExecutionPolicy Bypass -File .\import-to-xray.ps1 -OnlyResults -DryRun
+        powershell -ExecutionPolicy Bypass -File .\import-to-xray.ps1 -OnlyResults -ImportNewFeatures
         powershell -ExecutionPolicy Bypass -File .\import-to-xray.ps1 -OnlyFeatures
     Sem -OnlyResults nem -OnlyFeatures faz os dois passos. ATENCAO: importar as features
     outra vez cria Tests duplicados no Xray; so o faz para features novas.
@@ -26,7 +27,13 @@
     tag da story (@SCRUM-48), por isso o passo 2 le os Tests Cucumber do projeto (GraphQL) e
     acrescenta essa tag a cada cenario numa COPIA temporaria do cucumber.json. O Test e o que
     tem o mesmo nome do cenario e esta ligado a story da tag. Os resultados nao sao alterados.
-    Se faltar o Test de algum cenario, o script para sem importar nada (importa as features).
+    Um cenario sem um Test unico (nenhum ou varios) fica fora da Test Execution, com um aviso;
+    os outros resultados sao importados na mesma.
+
+    -ImportNewFeatures (usado pelo CI): antes dos resultados, cria os Tests das features NOVAS,
+    aquelas em que nenhum cenario tem Test no Xray (importa so esse .feature). Uma feature que
+    ja tem Tests nunca e reimportada (duplicaria os Tests): um cenario novo numa feature antiga
+    fica fora, com aviso, ate alguem importar a mao uma copia do .feature so com esse cenario.
 
     Sprint: com JIRA_EMAIL e JIRA_API_TOKEN, le o sprint ativo do board (API Agile do Jira),
     chama a Test Execution "<SummaryPrefix> - <sprint>" e move-a para esse sprint. Sem sprint
@@ -34,7 +41,7 @@
 #>
 param(
     [string]$ProjectKey = "SCRUM",
-    [string]$FeaturesDir = "./backend/src/test/resources/features",
+    [string]$FeaturesDir = (Join-Path $PSScriptRoot "backend/src/test/resources/features"),
     [string]$CucumberJson = "./backend/target/cucumber-reports/cucumber.json",
     [string]$SummaryPrefix = "Execucao local (Cucumber)",
     [Alias("BaseUrl")]
@@ -43,6 +50,7 @@ param(
     [int]$BoardId = 1,
     [switch]$OnlyFeatures,
     [switch]$OnlyResults,
+    [switch]$ImportNewFeatures,
     [switch]$DryRun
 )
 
@@ -157,42 +165,123 @@ function Get-CucumberTests([string]$Token) {
     return $tests
 }
 
-# Le o cucumber.json e acrescenta @TEST_<chave> a cada cenario (os resultados ficam iguais)
-function Add-TestKeyTags([string]$Path, $Tests) {
+function Read-CucumberReport([string]$Path) {
     $json = [System.IO.File]::ReadAllText((Resolve-Path $Path).ProviderPath, $utf8)
     # pwsh 7.5+: mantem as datas (start_timestamp) como texto, sem as reformatar
     if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey("DateKind")) {
-        $report = ConvertFrom-Json -InputObject $json -DateKind String
+        $parsed = ConvertFrom-Json -InputObject $json -DateKind String
     } else {
-        $report = ConvertFrom-Json -InputObject $json
+        $parsed = ConvertFrom-Json -InputObject $json
     }
+    # o Windows PowerShell 5.1 devolve a lista inteira como um so objeto: o pipe desenrola-a
+    return ,@($parsed | ForEach-Object { $_ })
+}
+
+# Liga cada cenario do relatorio aos Tests com o mesmo nome e ligados a story da sua tag.
+# Devolve um objeto por cenario: Feature, Scenario, Label e Matches (Tests encontrados).
+function Get-ScenarioLinks($Report, $Tests) {
     $storyTag = "^@$([regex]::Escape($ProjectKey))-\d+$"
-    $missing = @()
-    $tagged = 0
-    foreach ($feature in $report) {
+    $links = @()
+    foreach ($feature in $Report) {
         foreach ($scenario in $feature.elements) {
             if ($scenario.type -eq "background") { continue }
             $tagNames = @($scenario.tags | ForEach-Object { $_.name })
-            if ($tagNames -match "^@TEST_") { continue }
-            $stories = @($tagNames -match $storyTag | ForEach-Object { $_.Substring(1) })
-            $found = @($Tests | Where-Object {
-                    $t = $_
-                    $linked = @($t.jira.issuelinks | ForEach-Object { if ($_.outwardIssue) { $_.outwardIssue.key } else { $_.inwardIssue.key } })
-                    $t.jira.summary -eq $scenario.name -and @($linked | Where-Object { $stories -contains $_ }).Count -gt 0
-                })
-            if ($found.Count -ne 1) {
-                $missing += "$($feature.uri):$($scenario.line) '$($scenario.name)' ($($found.Count) Tests)"
-                continue
+            $keyTag = @($tagNames -match "^@TEST_")
+            if ($keyTag.Count -gt 0) {
+                # o cenario ja diz qual e o seu Test
+                $found = @([pscustomobject]@{ jira = @{ key = $keyTag[0].Substring(6) } })
+            } else {
+                $stories = @($tagNames -match $storyTag | ForEach-Object { $_.Substring(1) })
+                $found = @($Tests | Where-Object {
+                        $t = $_
+                        $linked = @($t.jira.issuelinks | ForEach-Object { if ($_.outwardIssue) { $_.outwardIssue.key } else { $_.inwardIssue.key } })
+                        $t.jira.summary -eq $scenario.name -and @($linked | Where-Object { $stories -contains $_ }).Count -gt 0
+                    })
             }
-            $scenario.tags = @($scenario.tags) + [pscustomobject]@{ name = "@TEST_$($found[0].jira.key)"; line = $scenario.line - 1 }
-            $tagged++
+            $links += [pscustomobject]@{
+                Feature  = $feature
+                Scenario = $scenario
+                Label    = "$($feature.uri):$($scenario.line) '$($scenario.name)' ($($found.Count) Tests)"
+                Matches  = $found
+                HasKey   = $keyTag.Count -gt 0
+            }
         }
     }
-    if ($missing) {
-        throw "Cenarios sem um Test unico no Xray (importa primeiro as features):`n  $($missing -join "`n  ")"
+    return ,$links
+}
+
+# Ficheiro .feature de um uri do relatorio (classpath:features/x.feature -> <FeaturesDir>/x.feature)
+function Get-FeatureFile([string]$Uri) {
+    $relative = ($Uri -replace '^classpath:', '') -replace '^features/', ''
+    return Join-Path $FeaturesDir $relative
+}
+
+# Features novas: nenhum dos seus cenarios tem Test no Xray. So estas sao importadas
+# automaticamente; importar uma feature que ja tem Tests criaria Tests duplicados.
+function Get-NewFeatureUris($Links) {
+    $uris = @()
+    foreach ($group in ($Links | Group-Object { $_.Feature.uri })) {
+        if (@($group.Group | Where-Object { $_.Matches.Count -gt 0 }).Count -eq 0) { $uris += $group.Name }
     }
-    Write-Host "$tagged resultados de cenarios ligados aos seus Tests."
-    return ,@($report)
+    return ,$uris
+}
+
+# Importa os .feature novos (cria os seus Tests); devolve os uris importados com sucesso
+function Import-NewFeatures([string]$Token, [string[]]$Uris) {
+    $imported = @()
+    foreach ($uri in $Uris) {
+        $file = Get-FeatureFile $uri
+        if (-not (Test-Path $file)) {
+            Write-Warn "Nao encontrei $file (de $uri): os seus Tests nao foram criados."
+            continue
+        }
+        Write-Host "Feature nova, a importar $file ..."
+        $r = Invoke-CurlPost $Token "$XrayBaseUrl/import/feature?projectKey=$ProjectKey" @("-F", "file=@$((Resolve-Path $file).ProviderPath)")
+        Write-Host "  -> HTTP $($r.Status) $($r.Body)"
+        if ($r.Status -ge 200 -and $r.Status -lt 300) {
+            $imported += $uri
+        } else {
+            Write-Warn "O Xray recusou $file (HTTP $($r.Status)): os seus Tests nao foram criados."
+        }
+    }
+    return ,$imported
+}
+
+# Acrescenta @TEST_<chave> aos cenarios com um Test unico e tira do relatorio os restantes
+# (com o seu Background). Os resultados dos cenarios que ficam nao sao alterados.
+function Select-LinkedScenarios($Report, $Links) {
+    $kept = 0
+    $skipped = @()
+    foreach ($link in $Links) {
+        if ($link.Matches.Count -eq 1) {
+            if (-not $link.HasKey) {
+                $link.Scenario.tags = @($link.Scenario.tags) + [pscustomobject]@{ name = "@TEST_$($link.Matches[0].jira.key)"; line = $link.Scenario.line - 1 }
+            }
+            $kept++
+        } else {
+            $skipped += $link
+        }
+    }
+    $drop = @($skipped | ForEach-Object { $_.Scenario })
+    $features = @()
+    foreach ($feature in $Report) {
+        $elements = @()
+        $background = $null
+        foreach ($element in $feature.elements) {
+            if ($element.type -eq "background") { $background = $element; continue }
+            if (@($drop | Where-Object { [object]::ReferenceEquals($_, $element) }).Count -eq 0) {
+                if ($background) { $elements += $background }
+                $elements += $element
+            }
+            $background = $null
+        }
+        if ($elements.Count -gt 0) {
+            $feature.elements = $elements
+            $features += $feature
+        }
+    }
+    Write-Host "$kept resultados de cenarios ligados aos seus Tests."
+    return [pscustomobject]@{ Report = $features; Kept = $kept; Skipped = $skipped }
 }
 
 # 1) Importar os .feature (cria/atualiza Tests no Xray)
@@ -233,7 +322,40 @@ if (-not $OnlyFeatures) {
         Write-Warn "[dry-run] Sem XRAY_CLIENT_ID e XRAY_CLIENT_SECRET: nao verifico a ligacao dos cenarios aos Tests."
     } else {
         $token = Get-XrayToken
-        $report = Add-TestKeyTags $CucumberJson (Get-CucumberTests $token)
+        $report = Read-CucumberReport $CucumberJson
+        $links = Get-ScenarioLinks $report (Get-CucumberTests $token)
+
+        if ($ImportNewFeatures) {
+            $newUris = Get-NewFeatureUris $links
+            if ($newUris.Count -gt 0 -and $DryRun) {
+                Write-Host "[dry-run] Criaria os Tests das features novas: $($newUris -join ', ')"
+            } elseif ($newUris.Count -gt 0) {
+                $imported = Import-NewFeatures $token $newUris
+                # o Jira pode demorar uns segundos a indexar os Tests acabados de criar
+                for ($attempt = 1; $imported.Count -gt 0 -and $attempt -le 6; $attempt++) {
+                    if ($attempt -gt 1) { Start-Sleep -Seconds 5 }
+                    $links = Get-ScenarioLinks $report (Get-CucumberTests $token)
+                    $stillNew = @($links | Where-Object { $imported -contains $_.Feature.uri -and $_.Matches.Count -eq 0 })
+                    if ($stillNew.Count -eq 0) { break }
+                }
+            }
+        }
+
+        $selection = Select-LinkedScenarios $report $links
+        $report = $selection.Report
+        if ($selection.Skipped.Count -gt 0) {
+            $skippedList = ($selection.Skipped | ForEach-Object { $_.Label }) -join "`n  "
+            Write-Warn ("$($selection.Skipped.Count) cenarios sem um Test unico no Xray ficam fora desta Test Execution " +
+                "(cria os seus Tests importando uma copia do .feature so com esses cenarios; ver AGENTS.md):`n  $skippedList")
+            if ($env:GITHUB_STEP_SUMMARY) {
+                $rows = ($selection.Skipped | ForEach-Object { "- ``$($_.Label)``" }) -join "`n"
+                Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Xray: cenarios sem um Test unico, fora da Test Execution:`n$rows`n"
+            }
+        }
+        if ($selection.Kept -eq 0 -and -not $DryRun) {
+            Write-Warn "Nenhum cenario tem Test no Xray: nao criei nenhuma Test Execution."
+            return
+        }
     }
 
     if ($DryRun) {
