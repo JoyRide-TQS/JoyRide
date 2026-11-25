@@ -556,6 +556,28 @@ class PaymentServiceTest {
             verify(gateway, never()).refund(any(), any(), any());
         }
 
+        /** SCRUM-72 AC1, AC5: the revenue dashboard counts a payment on the day Stripe confirmed it. */
+        @Test
+        void recordsWhenThePaymentWasConfirmed() {
+            Booking booking = pending(riaTours, "30.00", NOW.minus(Duration.ofMinutes(5)));
+            Payment payment = lockedPayment(PaymentStatus.PENDING, booking);
+
+            service.paymentConfirmed(payment.getId());
+
+            assertThat(payment.getConfirmedAt()).isEqualTo(NOW);
+        }
+
+        /** SCRUM-72 AC7: a payment refunded because its hold expired was never revenue. */
+        @Test
+        void aRejectedPaymentIsNeverConfirmed() {
+            Booking booking = pending(riaTours, "30.00", NOW.minus(TIME_TO_PAY).minusSeconds(1));
+            Payment payment = lockedPayment(PaymentStatus.PENDING, booking);
+
+            service.paymentConfirmed(payment.getId());
+
+            assertThat(payment.getConfirmedAt()).isNull();
+        }
+
         /** BR25: what each company gets is recorded, and it adds up to the amount paid. */
         @Test
         void recordsThePartOfEachCompany() {
