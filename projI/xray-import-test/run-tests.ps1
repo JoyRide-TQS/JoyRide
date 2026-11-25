@@ -91,6 +91,8 @@ try {
     Check ($r.Output -match "old_with_bg.feature: 2 Tests: 'New plain', 'New outline for <kind>' \(Background = Pre-Condition PRE-1") "reutilizaria a Pre-Condition PRE-1"
     Check ($r.Output -match "bg_two_preconditions.feature: tem Background e os seus Tests tem 2 Pre-Conditions") "recusa a feature com 2 Pre-Conditions"
     Check ($r.Summary -match "Tests que seriam criados: 5" -and $r.Summary -match "Cenarios ligados aos seus Tests: 12") "resumo do dry-run"
+    Check ($r.Output -match "Background de classpath:features/old_with_bg.feature: Pre-Conditions PRE-1 \(reutilizavel\)") "mostra a Pre-Condition de cada Background"
+    Check ($r.Output -match "Background de classpath:features/bg_two_preconditions.feature: Pre-Conditions PRE-7, PRE-8 \(NAO reutilizavel") "mostra quando nao ha uma so Pre-Condition"
 
     Write-Host "2. Corrida a serio: cria so os Tests em falta e importa os resultados"
     Reset-Mock

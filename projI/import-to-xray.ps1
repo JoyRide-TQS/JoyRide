@@ -366,6 +366,24 @@ function New-PartialFeature($Item) {
     return ($out -join "`n") + "`n"
 }
 
+# Dry-run: a Pre-Condition que seria reutilizada por cada feature com Background que ja tem Tests
+# (so leituras). Mostra antes de ser preciso se a consulta funciona e se ha uma so por feature.
+function Show-BackgroundPreconditions($Links, [string]$Token) {
+    foreach ($group in ($Links | Group-Object { $_.Feature.uri })) {
+        $parsed = Get-FeatureBlocks $group.Name
+        if (-not $parsed -or -not $parsed.Background) { continue }
+        $testKeys = @($group.Group | Where-Object { $_.Matches.Count -eq 1 } | ForEach-Object { $_.Matches[0].jira.key } | Sort-Object -Unique)
+        if ($testKeys.Count -eq 0) { continue }
+        try {
+            $preKeys = Get-PreconditionKeys $Token $testKeys
+            $note = $(if ($preKeys.Count -eq 1) { "reutilizavel" } else { "NAO reutilizavel: preciso de exatamente uma" })
+            Write-Host "[dry-run] Background de $($group.Name): Pre-Conditions $(if ($preKeys.Count) { $preKeys -join ', ' } else { 'nenhuma' }) ($note)"
+        } catch {
+            Write-Warn "[dry-run] Nao consegui ler as Pre-Conditions de $($group.Name): $($_.Exception.Message)"
+        }
+    }
+}
+
 function Write-PlanSummary($Plan, [string]$Prefix) {
     foreach ($item in $Plan.Items) {
         $names = ($item.Blocks | ForEach-Object { "'$($_.Name)'" }) -join ", "
@@ -527,6 +545,7 @@ if (-not $OnlyFeatures) {
             } catch {
                 Write-Warn "Nao consegui preparar a criacao dos Tests em falta ($($_.Exception.Message)); sigo so com os Tests que ja existem."
             }
+            if ($DryRun) { Show-BackgroundPreconditions $links $token }
             if ($plan) {
                 foreach ($b in $plan.Blocked) {
                     Write-Warn "Nao crio os Tests em falta de $($b.Uri): $($b.Reason)."
