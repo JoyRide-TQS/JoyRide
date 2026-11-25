@@ -4,6 +4,7 @@ import logo from '../../assets/JoyRide-logo.svg'
 import { useAuth } from '../../hooks/useAuth'
 import { NotificationsButton } from '../operator/notifications/NotificationsButton'
 import { CartButton } from '../tourist/cart/CartButton'
+import { TouristNotificationsButton } from '../tourist/notifications/TouristNotificationsButton'
 import { Footer } from './Footer'
 import type { Role } from '../../contexts/AuthContext'
 import { AREA_PAGES, ROLE_AREAS } from '../../utils/roleAreas'
@@ -61,9 +62,10 @@ function Header() {
               {ROLE_AREAS[role].label}
             </Link>
           ))}
-          {roles.includes('TOURIST') && <CartButton />}
           {user && <span className="text-sm text-gray-600">{user.name}</span>}
+          {roles.includes('TOURIST') && <TouristNotificationsButton />}
           {roles.includes('OPERATOR') && <NotificationsButton />}
+          {roles.includes('TOURIST') && <CartButton />}
           <button type="button" className={outlinedButton} onClick={() => logout()}>
             Log out
           </button>

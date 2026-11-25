@@ -1,6 +1,7 @@
 package ua.tqs.joyride.unit.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -26,6 +28,7 @@ import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.Tourist;
+import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.NotificationRepository;
 import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
@@ -88,6 +91,28 @@ class NotificationServiceTest {
         assertThat(listed.get(0).message()).isEqualTo("Cancelled.");
         assertThat(listed.get(0).tripId()).isEqualTo(trip.getId());
         assertThat(listed.get(0).createdAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void marksMyNotificationAsRead() {
+        UUID userId = UUID.randomUUID();
+        when(currentUser.currentUser()).thenReturn(new CurrentUser(userId, null, Set.of(Role.TOURIST)));
+        Notification mine = notification(withId(new Trip()), NotificationType.TRIP_CANCELLED, "Cancelled.", NOW);
+        when(notifications.findByIdAndUserId(mine.getId(), userId)).thenReturn(Optional.of(mine));
+
+        service.markRead(mine.getId());
+
+        assertThat(mine.isRead()).isTrue();
+    }
+
+    @Test
+    void aNotificationThatIsNotMineIsNotFound() {
+        UUID userId = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        when(currentUser.currentUser()).thenReturn(new CurrentUser(userId, null, Set.of(Role.TOURIST)));
+        when(notifications.findByIdAndUserId(id, userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.markRead(id)).isInstanceOf(ResourceNotFoundException.class);
     }
 
     private static Notification notification(Trip trip, NotificationType type, String message, Instant at) {

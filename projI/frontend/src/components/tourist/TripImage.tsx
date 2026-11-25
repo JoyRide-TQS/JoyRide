@@ -28,7 +28,8 @@ function sizeOf(large: boolean, compact: boolean): ImageSize {
 }
 
 interface TripImageProps {
-  vehicleType: VehicleType
+  /** Null while the trip waits for a vehicle */
+  vehicleType: VehicleType | null
   /** Zooms in a little while the surrounding card (a "group") is hovered. */
   zoomOnHover?: boolean
   /** Larger stripes and label, for the trip's own page. */
@@ -46,8 +47,8 @@ export function TripImage({ vehicleType, zoomOnHover = false, large = false, com
   return (
     <div
       role="img"
-      aria-label={`${vehicleLabel(vehicleType)} trip`}
-      className={`relative overflow-hidden ${large ? 'aspect-[2/1]' : 'aspect-[4/3]'} ${PLACEHOLDER_COLOURS[vehicleType] ?? DEFAULT_PLACEHOLDER_COLOUR} ${
+      aria-label={vehicleType ? `${vehicleLabel(vehicleType)} trip` : vehicleLabel(vehicleType)}
+      className={`relative overflow-hidden ${large ? 'aspect-[2/1]' : 'aspect-[4/3]'} ${(vehicleType && PLACEHOLDER_COLOURS[vehicleType]) || DEFAULT_PLACEHOLDER_COLOUR} ${
         zoomOnHover ? 'transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none' : ''
       }`}
     >
