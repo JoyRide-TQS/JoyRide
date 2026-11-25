@@ -71,11 +71,11 @@ Feature: Define rules of use: maximum durations, vehicles per hub, opening hours
     @BR4
     Scenario: Enforce the hub's maximum
         Given I am logged in as an operator of "Company A"
-        And "Company A" has a hub "Aveiro Centro" with a maximum of 10 vehicles, open from "09:00" to "19:00"
-        And the hub "Aveiro Centro" stores 9 vehicles
-        When I register a vehicle with the code "VH-10" at the hub "Aveiro Centro"
+        And "Company A" has a hub "Aveiro Hub" with a maximum of 10 vehicles, open from "09:00" to "19:00"
+        And the hub "Aveiro Hub" stores 9 vehicles
+        When I register a vehicle with the code "VH-10" at the hub "Aveiro Hub"
         Then the vehicle is created and linked to "Company A"
-        When I register a vehicle with the code "VH-11" at the hub "Aveiro Centro"
+        When I register a vehicle with the code "VH-11" at the hub "Aveiro Hub"
         Then I am told the hub is full
 
     # AC7

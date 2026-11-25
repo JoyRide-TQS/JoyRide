@@ -1,6 +1,7 @@
 package ua.tqs.joyride.service.operator;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -22,7 +23,6 @@ import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.service.NotificationService;
-import ua.tqs.joyride.service.tourist.BookingService;
 
 /**
  * Changing a trip of the operator's company (SCRUM-55). The trip stays SCHEDULED (AC1); its capacity never drops below
@@ -43,15 +43,18 @@ public class TripChangeService {
     private final BookingRepository bookings;
     private final NotificationService notifications;
     private final CurrentUserProvider currentUser;
+    private final RulesOfUseLookup rules;
     private final Clock clock;
 
+    @SuppressWarnings("java:S107") // the repositories, notifications, the current user, the rules and the clock
     public TripChangeService(TripRepository trips, HubRepository hubs, BookingRepository bookings,
-            NotificationService notifications, CurrentUserProvider currentUser, Clock clock) {
+            NotificationService notifications, CurrentUserProvider currentUser, RulesOfUseLookup rules, Clock clock) {
         this.trips = trips;
         this.hubs = hubs;
         this.bookings = bookings;
         this.notifications = notifications;
         this.currentUser = currentUser;
+        this.rules = rules;
         this.clock = clock;
     }
 
@@ -73,8 +76,13 @@ public class TripChangeService {
         TripAssignmentRules.changeProblem(trip, hub, request.capacity(), end).ifPresent(problem -> {
             throw new BusinessRuleException(problem);
         });
+        RulesOfUse companyRules = rules.rulesOf(companyId);
+        if (rescheduled || !hub.getId().equals(trip.getHub().getId())) {
+            // SCRUM-70: a new schedule or departure hub meets the rules of use; other changes keep the trip's own
+            TripAccess.ensureFitsRulesOfUse(start, end, hub, companyRules);
+        }
         if (rescheduled) {
-            ensureVehicleAndDriverFree(trip, start, end);
+            ensureVehicleAndDriverFree(trip, start, end, companyRules.turnaroundGap());
         }
 
         trip.setTitle(request.title().strip());
@@ -90,26 +98,31 @@ public class TripChangeService {
         return TripAccess.toResponse(trip);
     }
 
-    /** AC2: the seats already booked (paid, or unpaid within their 15 minutes) must still fit. */
+    /** AC2: the seats already booked (paid, or unpaid within their time to pay) must still fit. */
     private void ensureCapacityFitsBookings(Trip trip, int capacity, Instant now) {
-        int booked = bookings.seatsHeldOnTrip(trip.getId(), now.minus(BookingService.TIME_TO_PAY));
+        int booked = bookings.seatsHeldOnTrip(trip.getId(), now);
         if (capacity < booked) {
             throw new BusinessRuleException(
                     "The capacity cannot be lower than the %d seats already booked.".formatted(booked));
         }
     }
 
-    /** AC5: the assigned vehicle and driver have no other trip in the new time slot. */
-    private void ensureVehicleAndDriverFree(Trip trip, Instant start, Instant end) {
+    /**
+     * AC5: the assigned vehicle and driver have no other trip in the new time slot, nor within the company's
+     * turnaround gap of it (BR8, SCRUM-70).
+     */
+    private void ensureVehicleAndDriverFree(Trip trip, Instant start, Instant end, Duration gap) {
+        Instant from = start.minus(gap);
+        Instant until = end.plus(gap);
         if (trip.getVehicle() != null) {
-            List<Trip> clashes = trips.findClashesOfVehicle(trip.getVehicle().getId(), trip.getId(), start, end);
+            List<Trip> clashes = trips.findClashesOfVehicle(trip.getVehicle().getId(), trip.getId(), from, until);
             if (!clashes.isEmpty()) {
                 throw unavailable("vehicle " + trip.getVehicle().getCode(), clashes.getFirst());
             }
         }
         Driver driver = trip.getDriver();
         if (driver != null) {
-            List<Trip> clashes = trips.findClashesOfDriver(driver.getId(), trip.getId(), start, end);
+            List<Trip> clashes = trips.findClashesOfDriver(driver.getId(), trip.getId(), from, until);
             if (!clashes.isEmpty()) {
                 throw unavailable("driver " + driver.getFname() + " " + driver.getLname(), clashes.getFirst());
             }

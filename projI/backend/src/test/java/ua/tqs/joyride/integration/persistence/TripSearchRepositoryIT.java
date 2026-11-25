@@ -207,7 +207,7 @@ class TripSearchRepositoryIT {
         booking(trip, 5, BookingState.EXPIRED);
         flushAndClear();
 
-        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE))
+        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null, NOW))
                 .singleElement().extracting(TripSearchRow::bookedSeats).isEqualTo(5L);
     }
 
@@ -219,7 +219,7 @@ class TripSearchRepositoryIT {
         booking(trip, 3, BookingState.PENDING_PAYMENT, UNPAID_SINCE.minusSeconds(1));
         flushAndClear();
 
-        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE))
+        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null, NOW))
                 .singleElement().extracting(TripSearchRow::bookedSeats).isEqualTo(2L);
     }
 
@@ -227,7 +227,7 @@ class TripSearchRepositoryIT {
     void aTripWithoutBookingsHasNoBookedSeats() {
         trip(companyA, "Hub Ria", VehicleCategory.MOLICEIRO, DAY_START);
 
-        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE))
+        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null, NOW))
                 .singleElement().extracting(TripSearchRow::bookedSeats).isEqualTo(0L);
     }
 
@@ -238,7 +238,7 @@ class TripSearchRepositoryIT {
         booking(trip, trip.getCapacity(), BookingState.CONFIRMED);
         flushAndClear();
 
-        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE))
+        assertThat(trips.searchAvailable(CUTOFF, null, null, null, null, NOW))
                 .singleElement().satisfies(row -> {
                     assertThat(row.trip().getId()).isEqualTo(trip.getId());
                     assertThat(row.bookedSeats()).isEqualTo(trip.getCapacity().longValue());
@@ -251,7 +251,7 @@ class TripSearchRepositoryIT {
     private List<Trip> search(Instant notBefore, Instant before, UUID companyId, VehicleCategory vehicleType,
             String departurePoint) {
         flushAndClear();
-        return trips.searchAvailable(notBefore, before, companyId, vehicleType, departurePoint, UNPAID_SINCE)
+        return trips.searchAvailable(notBefore, before, companyId, vehicleType, departurePoint, NOW)
                 .stream()
                 .map(TripSearchRow::trip)
                 .toList();

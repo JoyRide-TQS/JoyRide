@@ -102,4 +102,7 @@ public interface TripRepository extends JpaRepository<Trip, UUID>, TripSearchQue
             """)
     List<Trip> findScheduledOfCompanyFrom(@Param("companyId") UUID companyId, @Param("hubId") UUID hubId,
             @Param("from") Instant from);
+
+    /** The hub's trips in this state, soonest first, e.g. those its new opening hours may leave out (SCRUM-70). */
+    List<Trip> findByHubIdAndStatusStatusOrderByScheduledStartAsc(UUID hubId, TripState status);
 }

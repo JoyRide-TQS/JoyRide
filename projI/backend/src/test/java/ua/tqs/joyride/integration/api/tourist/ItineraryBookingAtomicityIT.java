@@ -42,7 +42,7 @@ import ua.tqs.joyride.repository.tourist.BookingRepository;
 class ItineraryBookingAtomicityIT {
 
     private static final Instant TOMORROW_NINE = BookingControllerIT.NOW.plus(Duration.ofDays(1));
-    private static final Instant UNPAID_SINCE = BookingControllerIT.NOW.minus(Duration.ofMinutes(15));
+    private static final Instant NOW = BookingControllerIT.NOW;
 
     @Autowired
     private MockMvc mvc;
@@ -84,9 +84,9 @@ class ItineraryBookingAtomicityIT {
             .andExpect(status().isUnprocessableContent())
             .andExpect(jsonPath("$.detail", containsString("Beach train")));
 
-        assertThat(bookings.seatsHeldOnTrip(canal.getId(), UNPAID_SINCE)).isZero();
-        assertThat(bookings.seatsHeldOnTrip(tuktuk.getId(), UNPAID_SINCE)).isZero();
-        assertThat(bookings.seatsHeldOnTrip(train.getId(), UNPAID_SINCE)).isEqualTo(2);
+        assertThat(bookings.seatsHeldOnTrip(canal.getId(), NOW)).isZero();
+        assertThat(bookings.seatsHeldOnTrip(tuktuk.getId(), NOW)).isZero();
+        assertThat(bookings.seatsHeldOnTrip(train.getId(), NOW)).isEqualTo(2);
         assertThat(jdbc.queryForObject("select count(*) from booking where itinerary_id is not null", Integer.class))
                 .isZero();
         mvc.perform(as(me, get(ItineraryControllerIT.DRAFT)))

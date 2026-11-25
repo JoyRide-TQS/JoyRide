@@ -208,9 +208,9 @@ class TripAssignmentControllerIT {
     // ----- AC2, AC8: overlaps, with the real queries -----
 
     @Test
-    void aReservedVehicleCanTakeATripThatDoesNotOverlap() { // AC2, as agreed with the PO
-        Trip evening = trip(companyA, hubA, "Evening canal", Instant.parse("2026-12-02T17:30:00Z"),
-                Instant.parse("2026-12-02T18:30:00Z"));
+    void aReservedVehicleCanTakeATripThatDoesNotOverlap() { // AC2, as agreed with the PO; 15-min gap (SCRUM-70, BR8)
+        Trip evening = trip(companyA, hubA, "Evening canal", Instant.parse("2026-12-02T17:45:00Z"),
+                Instant.parse("2026-12-02T18:45:00Z"));
         assign(evening, bus, ana).then().statusCode(200);
 
         assign(trip, bus, driver(companyA, "Rui", LocalDate.of(2030, 12, 31), LicenceCategory.D))

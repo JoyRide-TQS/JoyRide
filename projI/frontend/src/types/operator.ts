@@ -13,10 +13,37 @@ export interface Hub {
   openingHours: string
   /** Time of day in Portuguese time, HH:mm; earlier than openingHours means the hub closes after midnight */
   closingHours: string
+  /** Only in the answer to an edit: its scheduled trips now outside its opening hours (SCRUM-70 AC13) */
+  scheduledTripsOutsideHours?: TripOutsideHours[]
 }
 
 /** A hub to register or the new values of a hub to edit (backend: HubRequest). The company is never sent. */
-export type HubInput = Omit<Hub, 'id'>
+export type HubInput = Omit<Hub, 'id' | 'scheduledTripsOutsideHours'>
+
+/** A scheduled trip outside a hub's new opening hours (backend: HubResponse.TripOutsideHours, SCRUM-70 AC13). */
+export interface TripOutsideHours {
+  id: string
+  title: string
+  /** Instants, ISO 8601 */
+  scheduledStart: string
+  scheduledEnd: string
+}
+
+/** The rules of use of the operator's company (backend: CompanyRulesResponse, SCRUM-70). Times in minutes. */
+export interface CompanyRules {
+  /** Shortest trip allowed (AC8) */
+  minTripMinutes: number
+  /** Longest trip allowed (AC8) */
+  maxTripMinutes: number
+  /** Bookings close this long before departure (BR12) */
+  bookingCutoffMinutes: number
+  /** Time a tourist has to pay a booking (BR15) */
+  paymentHoldMinutes: number
+  /** Minimum energy level, in %, of a battery vehicle to be assigned (BR7) */
+  minEnergyLevel: number
+  /** Time a vehicle or driver needs between two trips (BR8) */
+  turnaroundGapMinutes: number
+}
 
 /** The states of the vehicle lifecycle (backend: VehicleState). */
 export type VehicleState = 'AVAILABLE' | 'RESERVED' | 'IN_USE' | 'UNDER_MAINTENANCE' | 'INACTIVE' | 'RETIRED'

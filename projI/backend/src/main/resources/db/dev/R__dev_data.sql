@@ -177,8 +177,9 @@ ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.de
 -- have expired: it does not take seats. created_at is set again on every start, so the minutes are always counted from
 -- the start of the application.
 -- ---------------------------------------------------------------------------
-INSERT INTO booking (id, seats, price, status_id, trip_id, code, created_at)
-SELECT v.id::uuid, v.seats, v.price, s.id, v.trip::uuid, v.code, now() - v.minutes_ago * interval '1 minute'
+INSERT INTO booking (id, seats, price, status_id, trip_id, code, created_at, expires_at)
+SELECT v.id::uuid, v.seats, v.price, s.id, v.trip::uuid, v.code, now() - v.minutes_ago * interval '1 minute',
+    now() - v.minutes_ago * interval '1 minute' + interval '15 minutes'
 FROM (VALUES
     ('d0000000-0000-4000-8000-00000000e001', 6, 180.00, 'CONFIRMED',       'd0000000-0000-4000-8000-000000002002', 'DEV-0001', 0),  -- full
     ('d0000000-0000-4000-8000-00000000e002', 2, 50.00,  'CONFIRMED',       'd0000000-0000-4000-8000-000000001004', 'DEV-0002', 0),  -- 2 seats left
@@ -189,4 +190,4 @@ FROM (VALUES
 ) AS v(id, seats, price, status, trip, code, minutes_ago)
 JOIN booking_status s ON s.status = v.status
 ON CONFLICT (id) DO UPDATE SET seats = EXCLUDED.seats, status_id = EXCLUDED.status_id, trip_id = EXCLUDED.trip_id,
-    code = EXCLUDED.code, created_at = EXCLUDED.created_at;
+    code = EXCLUDED.code, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at;

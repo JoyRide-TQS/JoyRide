@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -59,6 +60,7 @@ import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.NotificationService;
 import ua.tqs.joyride.service.operator.TripChangeService;
+import ua.tqs.joyride.service.operator.RulesOfUse;
 
 /**
  * Changing a trip of the operator's company (SCRUM-55): its details are updated and it stays SCHEDULED (AC1), the
@@ -74,7 +76,6 @@ class TripChangeServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
     private static final Instant START = Instant.parse("2026-12-02T16:00:00Z");
     private static final Instant END = Instant.parse("2026-12-02T17:30:00Z");
-    private static final Instant UNPAID_SINCE = NOW.minus(Duration.ofMinutes(15));
     private static final List<BookingState> ACTIVE = List.of(BookingState.PENDING_PAYMENT, BookingState.CONFIRMED);
     private static final RouteStopDto CANAL = new RouteStopDto("Canal Central", new BigDecimal("40.641100"),
             new BigDecimal("-8.653600"));
@@ -98,6 +99,12 @@ class TripChangeServiceTest {
 
     private TripChangeService service;
 
+    /**
+     * The company's rules of use (SCRUM-70): the defaults, but with no gap between trips, as the SCRUM-55 tests below
+     * were written; {@link RulesOfUseOfTheCompany} sets the gap.
+     */
+    private RulesOfUse rules = withGap(Duration.ZERO);
+
     private Company myCompany;
     private Hub myHub;
     private Trip trip;
@@ -105,7 +112,7 @@ class TripChangeServiceTest {
     @BeforeEach
     void setUp() {
         service = new TripChangeService(trips, hubs, bookings, notifications, currentUser,
-                Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
+                companyId -> rules, Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
         myCompany = withId(new Company());
         myHub = hub(myCompany);
         trip = trip(myCompany, myHub);
@@ -195,7 +202,7 @@ class TripChangeServiceTest {
         @Test
         void refusesACapacityBelowTheSeatsBooked() {
             loggedInAsOperatorOf(myCompany);
-            when(bookings.seatsHeldOnTrip(trip.getId(), UNPAID_SINCE)).thenReturn(10);
+            when(bookings.seatsHeldOnTrip(trip.getId(), NOW)).thenReturn(10);
 
             assertThatThrownBy(() -> service.changeTrip(trip.getId(), request(START, END, 8, "15.00")))
                     .isInstanceOf(BusinessRuleException.class)
@@ -206,7 +213,7 @@ class TripChangeServiceTest {
         @Test
         void acceptsACapacityEqualToTheSeatsBooked() {
             loggedInAsOperatorOf(myCompany);
-            when(bookings.seatsHeldOnTrip(trip.getId(), UNPAID_SINCE)).thenReturn(10);
+            when(bookings.seatsHeldOnTrip(trip.getId(), NOW)).thenReturn(10);
 
             CompanyTripResponse changed = service.changeTrip(trip.getId(), request(START, END, 10, "15.00"));
 
@@ -277,6 +284,66 @@ class TripChangeServiceTest {
     }
 
     /** AC5: the assigned vehicle and driver must be free at the new time. */
+    /** SCRUM-70: a new schedule meets the company's rules of use (AC8, AC9) and the turnaround gap (BR8). */
+    @Nested
+    class RulesOfUseOfTheCompany {
+
+        @Test
+        void refusesANewScheduleOutsideTheAllowedDuration() { // AC8
+            loggedInAsOperatorOf(myCompany);
+
+            assertThatThrownBy(() -> service.changeTrip(trip.getId(),
+                    request(START, START.plus(Duration.ofMinutes(20)), 20, "15.00")))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessageContaining("duration");
+            assertThat(trip.getScheduledEnd()).isEqualTo(END);
+        }
+
+        @Test
+        void refusesANewScheduleOutsideTheHubsOpeningHours() { // AC9: the hub closes at 22:00
+            loggedInAsOperatorOf(myCompany);
+            Instant late = Instant.parse("2026-12-02T21:30:00Z");
+
+            assertThatThrownBy(() -> service.changeTrip(trip.getId(), request(late, late.plus(Duration.ofHours(1)),
+                    20, "15.00")))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessageContaining("opening hours");
+        }
+
+        @Test
+        void aChangeThatKeepsTheScheduleIsNotCheckedAgainstNewRules() { // the rules apply to new schedules only
+            loggedInAsOperatorOf(myCompany);
+            rules = new RulesOfUse(Duration.ofHours(2), Duration.ofHours(3), Duration.ofMinutes(30),
+                    Duration.ofMinutes(15), RulesOfUse.defaults().minEnergyLevel(), Duration.ZERO);
+
+            service.changeTrip(trip.getId(), request(START, END, 20, "20.00"));
+
+            assertThat(trip.getPrice()).isEqualByComparingTo("20.00");
+        }
+
+        @Test
+        void looksForClashesWithinTheGapAroundTheNewSchedule() { // BR8
+            loggedInAsOperatorOf(myCompany);
+            assignVehicleAndDriver();
+            rules = withGap(Duration.ofMinutes(15));
+            Instant newStart = START.plus(Duration.ofHours(2));
+            Instant newEnd = END.plus(Duration.ofHours(2));
+            Duration gap = Duration.ofMinutes(15);
+            when(trips.findClashesOfVehicle(trip.getVehicle().getId(), trip.getId(), newStart.minus(gap),
+                    newEnd.plus(gap))).thenReturn(List.of(otherTrip("Evening canal")));
+
+            assertThatThrownBy(() -> service.changeTrip(trip.getId(), request(newStart, newEnd, 20, "15.00")))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessageContaining("not available");
+        }
+    }
+
+    private static RulesOfUse withGap(Duration gap) {
+        RulesOfUse defaults = RulesOfUse.defaults();
+        return new RulesOfUse(defaults.minTripDuration(), defaults.maxTripDuration(), defaults.bookingCutoff(),
+                defaults.paymentHold(), defaults.minEnergyLevel(), gap);
+    }
+
     @Nested
     class AssignedVehicleAndDriver {
 
@@ -510,6 +577,9 @@ class TripChangeServiceTest {
         Hub hub = withId(new Hub());
         hub.setName("Aveiro Hub");
         hub.setCompany(company);
+        // Open from 08:00 to 22:00: every trip of these tests fits (SCRUM-70 AC9)
+        hub.setOpeningHours(LocalTime.of(8, 0));
+        hub.setClosingHours(LocalTime.of(22, 0));
         return hub;
     }
 

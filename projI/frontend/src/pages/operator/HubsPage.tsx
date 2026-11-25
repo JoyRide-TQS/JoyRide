@@ -3,12 +3,13 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Dialog } from '../../components/operator/Dialog'
 import { HubForm } from '../../components/operator/HubForm'
+import { TripsOutsideHoursNotice } from '../../components/operator/TripsOutsideHoursNotice'
 import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
 import { primaryButton, secondaryButton, wholeCardLink } from '../../components/operator/ui'
 import { PinIcon, VehicleIcon } from '../../components/tourist/icons'
 import { hubKeys, listHubs } from '../../services/hubs'
 import { listVehicles, vehicleKeys } from '../../services/vehicles'
-import type { Hub } from '../../types/operator'
+import type { Hub, TripOutsideHours } from '../../types/operator'
 
 /** The form is closed, registers a new hub, or edits one. */
 type Editing = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; hub: Hub }
@@ -20,6 +21,7 @@ type Editing = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; hub: Hu
 export function HubsPage() {
   const [editing, setEditing] = useState<Editing>({ mode: 'closed' })
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
+  const [outsideHours, setOutsideHours] = useState<TripOutsideHours[]>([])
 
   const hubs = useQuery({ queryKey: hubKeys.all, queryFn: ({ signal }) => listHubs(signal) })
   // Only to show how full each hub is; the hubs still show if the fleet cannot be loaded
@@ -48,6 +50,9 @@ export function HubsPage() {
         <Notice tone="success" onDismiss={() => setSavedMessage(null)}>
           {savedMessage}
         </Notice>
+      )}
+      {outsideHours.length > 0 && (
+        <TripsOutsideHoursNotice trips={outsideHours} onDismiss={() => setOutsideHours([])} />
       )}
 
       <section aria-label="Your hubs" aria-busy={hubs.isFetching}>
@@ -87,6 +92,7 @@ export function HubsPage() {
             onCancel={close}
             onSaved={(saved) => {
               setSavedMessage(editing.mode === 'edit' ? `${saved.name} was updated.` : `${saved.name} was registered.`)
+              setOutsideHours(saved.scheduledTripsOutsideHours ?? [])
               close()
             }}
           />

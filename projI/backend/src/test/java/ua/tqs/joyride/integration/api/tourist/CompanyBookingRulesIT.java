@@ -36,6 +36,8 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.EntityManager;
+
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.Company;
@@ -69,6 +71,10 @@ class CompanyBookingRulesIT {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    /** The test's own transaction: flushed before plain SQL reads or changes what JPA saved, cleared after. */
+    @Autowired
+    private EntityManager em;
 
     @Autowired
     private TripRepository trips;
@@ -169,8 +175,10 @@ class CompanyBookingRulesIT {
             Trip trip = fixtures.trip(VehicleCategory.MOLICEIRO, NOW.plus(Duration.ofHours(3)), 10);
             String id = bookingId(book(me, trip, 4));
             // Made 20 minutes ago, past the default 15, but its company gave it until a minute from now
+            em.flush();
             jdbc.update("update booking set created_at = ?, expires_at = ? where id = ?::uuid",
                     Timestamp.from(NOW.minus(Duration.ofMinutes(20))), Timestamp.from(NOW.plusSeconds(60)), id);
+            em.clear();
 
             mvc.perform(as(me, get(TRIPS + "/" + trip.getId())))
                 .andExpect(jsonPath("$.seatsLeft").value(6));
@@ -211,6 +219,7 @@ class CompanyBookingRulesIT {
 
     /** The company's rules: the defaults, but with this booking cutoff and payment hold. */
     private void rulesOf(Company company, int cutoffMinutes, int holdMinutes) {
+        em.flush();
         jdbc.update("""
                 insert into company_rules (company_id, min_trip_minutes, max_trip_minutes, booking_cutoff_minutes,
                     payment_hold_minutes, min_energy_level, turnaround_gap_minutes)
@@ -221,7 +230,9 @@ class CompanyBookingRulesIT {
     }
 
     private void expiresAt(String bookingId, Instant at) {
+        em.flush();
         jdbc.update("update booking set expires_at = ? where id = ?::uuid", Timestamp.from(at), bookingId);
+        em.clear();
     }
 
     private ResultActions book(Jwt tourist, Trip trip, int seats) {

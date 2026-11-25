@@ -49,11 +49,11 @@ class TripSearchQueriesImpl implements TripSearchQueries {
 
     @Override
     public List<TripSearchRow> searchAvailable(Instant notBefore, Instant before, UUID companyId,
-            VehicleCategory vehicleType, String departurePoint, Instant unpaidSince) {
+            VehicleCategory vehicleType, String departurePoint, Instant now) {
         StringBuilder jpql = new StringBuilder(AVAILABLE_TRIPS);
         Map<String, Object> parameters = new HashMap<>();
         parameters.put("notBefore", notBefore);
-        parameters.put("unpaidSince", unpaidSince);
+        parameters.put("now", now);
 
         if (before != null) {
             jpql.append(" and t.scheduledStart < :before");

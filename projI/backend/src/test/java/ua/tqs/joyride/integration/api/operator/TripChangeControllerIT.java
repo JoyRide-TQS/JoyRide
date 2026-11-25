@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -181,6 +182,10 @@ class TripChangeControllerIT {
         companyA = companies.save(TestData.company());
         companyB = companies.save(TestData.company());
         hubA = hubs.save(TestData.hub(companyA, null));
+        // Open until 02:00 (after midnight, BR31), so every trip of these tests fits its opening hours (SCRUM-70 AC9)
+        hubA.setOpeningHours(LocalTime.of(8, 0));
+        hubA.setClosingHours(LocalTime.of(2, 0));
+        hubA = hubs.save(hubA);
         trip = trip(companyA, hubA, "Ria at sunset", START, END);
         currentUser.logInAsOperatorOf(companyA.getId());
         gateway.clear();
@@ -305,14 +310,14 @@ class TripChangeControllerIT {
     }
 
     @Test
-    void acceptsARescheduleRightAfterAnotherTripOfTheVehicle() { // AC5: back to back is not a clash
+    void acceptsARescheduleRightAfterAnotherTripOfTheVehicle() { // AC5, with the 15-min turnaround gap (SCRUM-70, BR8)
         Vehicle vehicle = vehicle(companyA, "BUS-01");
         assign(trip, vehicle, driver(companyA, "Ana", "Sample", "AV-000001"));
         Trip other = trip(companyA, hubA, "Evening canal", Instant.parse("2026-12-02T18:00:00Z"),
                 Instant.parse("2026-12-02T19:00:00Z"));
         assign(other, vehicle, driver(companyA, "Rui", "Sample", "AV-000002"));
 
-        change(changes("2026-12-02T19:00:00Z", "2026-12-02T20:00:00Z", 20, "15.00")).then().statusCode(200);
+        change(changes("2026-12-02T19:15:00Z", "2026-12-02T20:15:00Z", 20, "15.00")).then().statusCode(200);
     }
 
     // ----- SCRUM-56 AC4, AC5, AC7: the assigned vehicle and driver must still fit (agreed with the PO) -----

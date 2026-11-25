@@ -13,6 +13,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +52,7 @@ import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.operator.CompanyTripService;
+import ua.tqs.joyride.service.operator.RulesOfUse;
 
 /**
  * Business rules of creating a pre-planned trip (SCRUM-54): the trip belongs to the operator's company and leaves from
@@ -99,7 +101,7 @@ class CompanyTripServiceTest {
     @BeforeEach
     void setUp() {
         service = new CompanyTripService(trips, statuses, hubs, companies, currentUser,
-                Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
+                companyId -> RulesOfUse.defaults(), Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
         myCompany = company();
         otherCompany = company();
         myHub = hub(myCompany, "Aveiro Hub");
@@ -108,6 +110,44 @@ class CompanyTripServiceTest {
     }
 
     /** AC1: the trip is created in the operator's company, SCHEDULED, without a vehicle or a driver yet. */
+    /** SCRUM-70: a new trip meets the company's rules of use (AC8, AC9). */
+    @Nested
+    class RulesOfUseOfTheCompany {
+
+        @ParameterizedTest(name = "{0} long: refused {1}")
+        @CsvSource({"PT29M, true", "PT30M, false", "PT8H, false", "PT8H1M, true"})
+        void aNewTripLastsWithinTheCompanysRange(Duration length, boolean refused) { // AC8
+            loggedInAsOperatorOf(myCompany);
+            hubExists();
+            Instant start = Instant.parse("2026-12-02T09:00:00Z");
+            if (!refused) {
+                savesWhatItIsGiven();
+            }
+
+            if (refused) {
+                assertThatThrownBy(() -> service.createTrip(request(start, start.plus(length))))
+                        .isInstanceOf(BusinessRuleException.class)
+                        .hasMessageContaining("duration");
+                verify(trips, never()).save(any());
+            } else {
+                assertThat(service.createTrip(request(start, start.plus(length))).state())
+                        .isEqualTo(TripState.SCHEDULED);
+            }
+        }
+
+        @Test
+        void aNewTripFitsItsHubsOpeningHours() { // AC9: the hub opens at 08:00
+            loggedInAsOperatorOf(myCompany);
+            hubExists();
+
+            assertThatThrownBy(() -> service.createTrip(request(Instant.parse("2026-12-02T07:30:00Z"),
+                    Instant.parse("2026-12-02T09:00:00Z"))))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessageContaining("opening hours");
+            verify(trips, never()).save(any());
+        }
+    }
+
     @Nested
     class CreateATrip {
 
@@ -190,7 +230,7 @@ class CompanyTripServiceTest {
     class DurationFromTheSchedule {
 
         @ParameterizedTest
-        @CsvSource({"PT90M, 90", "PT45M, 45", "PT3H, 180", "PT1M, 1"})
+        @CsvSource({"PT90M, 90", "PT45M, 45", "PT3H, 180", "PT30M, 30"}) // 30 min: the shortest allowed (SCRUM-70)
         void isTheTimeBetweenStartAndEnd(Duration length, long minutes) {
             loggedInAsOperatorOf(myCompany);
             savesWhatItIsGiven();
@@ -397,6 +437,9 @@ class CompanyTripServiceTest {
         Hub hub = entityWithId(new Hub());
         hub.setName(name);
         hub.setCompany(company);
+        // Open from 08:00 to 22:00: every trip of these tests fits (SCRUM-70 AC9)
+        hub.setOpeningHours(LocalTime.of(8, 0));
+        hub.setClosingHours(LocalTime.of(22, 0));
         return hub;
     }
 

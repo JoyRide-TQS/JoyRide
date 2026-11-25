@@ -70,7 +70,6 @@ public class RulesOfUseSteps {
     private static final String BOOKINGS = "/api/v1/bookings";
     private static final String TOURIST_TRIPS = "/api/v1/trips";
     private static final String HUBS = "/api/v1/hubs";
-    private static final String VEHICLES = "/api/v1/vehicles";
     private static final String ROUTE = "{\"stops\": [{\"name\": \"Canal Central\", \"lat\": 40.6411, "
             + "\"lon\": -8.6536}, {\"name\": \"Costa Nova\", \"lat\": 40.6119, \"lon\": -8.7517}]}";
 
@@ -268,8 +267,7 @@ public class RulesOfUseSteps {
     public void theHubShowsVehicles(String name, int stored, int maximum) {
         UUID hubId = hubSteps.hubId(name);
         assertThat(ok(given().when().get(HUBS + "/" + hubId)).<Integer>path("maxVehicles")).isEqualTo(maximum);
-        List<String> hubIds = ok(given().when().get(VEHICLES)).path("hubId");
-        assertThat(hubIds.stream().filter(hubId.toString()::equals)).hasSize(stored);
+        assertThat(vehicles.countByHubId(hubId)).isEqualTo(stored);
     }
 
     @Then("the trip is {scheduleResult}")

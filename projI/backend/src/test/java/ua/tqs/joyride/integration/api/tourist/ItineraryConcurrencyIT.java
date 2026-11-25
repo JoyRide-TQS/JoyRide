@@ -47,7 +47,7 @@ class ItineraryConcurrencyIT {
 
     private static final int TOURISTS = 6;
     private static final Instant TOMORROW_NINE = BookingControllerIT.NOW.plus(Duration.ofDays(1));
-    private static final Instant UNPAID_SINCE = BookingControllerIT.NOW.minus(Duration.ofMinutes(15));
+    private static final Instant NOW = BookingControllerIT.NOW;
 
     @Autowired
     private MockMvc mvc;
@@ -85,8 +85,8 @@ class ItineraryConcurrencyIT {
         assertThat(responses).filteredOn(response -> response.getStatus() == 201).hasSize(1);
         assertThat(responses).filteredOn(response -> response.getStatus() != 201).hasSize(TOURISTS - 1)
                 .allSatisfy(response -> assertThat(response.getStatus()).isEqualTo(422));
-        assertThat(bookings.seatsHeldOnTrip(canal.getId(), UNPAID_SINCE)).isEqualTo(1);
-        assertThat(bookings.seatsHeldOnTrip(tuktuk.getId(), UNPAID_SINCE)).isEqualTo(1);
+        assertThat(bookings.seatsHeldOnTrip(canal.getId(), NOW)).isEqualTo(1);
+        assertThat(bookings.seatsHeldOnTrip(tuktuk.getId(), NOW)).isEqualTo(1);
     }
 
     /** A draft for one person with these trips, added in this order. */

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -55,6 +56,7 @@ import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.operator.TripAssignmentService;
 import ua.tqs.joyride.service.operator.VehicleReservations;
+import ua.tqs.joyride.service.operator.RulesOfUse;
 
 /**
  * Assigning a vehicle and a driver to a trip of the operator's company (SCRUM-56): the trip, vehicle and driver are
@@ -89,6 +91,12 @@ class TripAssignmentServiceTest {
 
     private TripAssignmentService service;
 
+    /**
+     * The company's rules of use (SCRUM-70). The SCRUM-56 tests below were written for a minimum of 20% and no gap
+     * between trips; {@link CompanyRules} sets other values.
+     */
+    private RulesOfUse rules = rules(new BigDecimal("20"), Duration.ZERO);
+
     private Company myCompany;
     private Company otherCompany;
     private Hub hub;
@@ -99,7 +107,7 @@ class TripAssignmentServiceTest {
     @BeforeEach
     void setUp() {
         service = new TripAssignmentService(trips, vehicles, drivers, reservations, currentUser, CLOCK,
-                new BigDecimal("20"));
+                companyId -> rules);
         myCompany = withId(new Company());
         otherCompany = withId(new Company());
         hub = withId(new Hub());
@@ -501,6 +509,72 @@ class TripAssignmentServiceTest {
             assertThatThrownBy(() -> service.assignableDrivers(trip.getId(), null))
                     .isInstanceOf(BusinessRuleException.class);
         }
+    }
+
+    /** SCRUM-70: the company's minimum energy level (BR7) and turnaround gap (BR8). */
+    @Nested
+    class CompanyRules {
+
+        @Test
+        void refusesAnElectricVehicleBelowTheCompanysMinimum() { // BR7
+            rules = rules(new BigDecimal("30"), Duration.ZERO);
+            bus.setEnergyLevel(new BigDecimal("25"));
+
+            assertRefused(both(bus, ana), "The vehicle's energy level is too low");
+        }
+
+        @Test
+        void looksForClashesWithinTheGapAroundTheTrip() { // BR8
+            rules = rules(new BigDecimal("20"), Duration.ofMinutes(15));
+
+            service.assign(trip.getId(), both(bus, ana));
+
+            verify(trips).findClashesOfVehicle(bus.getId(), trip.getId(), START.minus(Duration.ofMinutes(15)),
+                    END.plus(Duration.ofMinutes(15)));
+            verify(trips).findClashesOfDriver(ana.getId(), trip.getId(), START.minus(Duration.ofMinutes(15)),
+                    END.plus(Duration.ofMinutes(15)));
+        }
+
+        @Test
+        void saysTheGapIsMissingWhenTheOtherTripDoesNotOverlap() { // BR8
+            rules = rules(new BigDecimal("20"), Duration.ofMinutes(15));
+            Trip before = trip(TripState.SCHEDULED);
+            before.setTitle("Morning canal");
+            before.setScheduledStart(START.minus(Duration.ofMinutes(70)));
+            before.setScheduledEnd(START.minus(Duration.ofMinutes(10)));
+            when(trips.findClashesOfVehicle(eq(bus.getId()), eq(trip.getId()), any(), any()))
+                    .thenReturn(List.of(before));
+
+            assertRefused(both(bus, ana), "The vehicle needs 15 min between trips");
+            assertThatThrownBy(() -> service.assign(trip.getId(), both(bus, ana)))
+                    .hasMessageContaining("Morning canal");
+        }
+
+        @Test
+        void saysTheDriverNeedsTheGapToo() { // BR8
+            rules = rules(new BigDecimal("20"), Duration.ofMinutes(20));
+            Trip after = trip(TripState.SCHEDULED);
+            after.setScheduledStart(END.plus(Duration.ofMinutes(5)));
+            after.setScheduledEnd(END.plus(Duration.ofMinutes(65)));
+            when(trips.findClashesOfDriver(eq(ana.getId()), eq(trip.getId()), any(), any()))
+                    .thenReturn(List.of(after));
+
+            assertRefused(both(bus, ana), "The driver needs 20 min between trips");
+        }
+
+        private void assertRefused(TripAssignmentRequest request, String reason) {
+            assertThatThrownBy(() -> service.assign(trip.getId(), request))
+                    .isInstanceOf(BusinessRuleException.class)
+                    .hasMessageStartingWith(reason);
+            assertThat(trip.getVehicle()).isNull();
+            assertThat(trip.getDriver()).isNull();
+        }
+    }
+
+    private static RulesOfUse rules(BigDecimal minEnergyLevel, Duration gap) {
+        RulesOfUse defaults = RulesOfUse.defaults();
+        return new RulesOfUse(defaults.minTripDuration(), defaults.maxTripDuration(), defaults.bookingCutoff(),
+                defaults.paymentHold(), minEnergyLevel, gap);
     }
 
     // ---------------------------------------------------------------------------------------------------------------

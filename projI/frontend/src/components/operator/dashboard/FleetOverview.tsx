@@ -9,8 +9,8 @@ import { BatteryIcon, SignalIcon } from './icons'
 
 const energyFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 })
 
-/** Below this a vehicle cannot be assigned to a trip (joyride.trips.min-energy-level in the backend). */
-const LOW_ENERGY = 20
+/** Below this the bar turns red: the default minimum energy level of the rules of use (SCRUM-70). */
+const LOW_ENERGY = 30
 
 /** AC3: the number of vehicles in each state, retired ones included; states with none are greyed out. */
 export function VehicleCounts({ counts }: { counts: Record<VehicleState, number> }) {

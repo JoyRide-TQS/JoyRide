@@ -76,7 +76,7 @@ class DevDataIT {
     @Test
     void hasTheSameDeparturePointInTwoCompanies() {
         List<TripSearchRow> fromCentro =
-                trips.searchAvailable(cutoff(), null, null, null, "Hub Centro", unpaidSince());
+                trips.searchAvailable(cutoff(), null, null, null, "Hub Centro", Instant.now());
 
         assertThat(fromCentro).extracting(row -> row.trip().getCompany().getName())
                 .contains("Ria Tours", "Costa Nova Rides");
@@ -161,16 +161,11 @@ class DevDataIT {
     }
 
     private List<TripSearchRow> searchFromNow() {
-        return trips.searchAvailable(cutoff(), null, null, null, null, unpaidSince());
+        return trips.searchAvailable(cutoff(), null, null, null, null, Instant.now());
     }
 
     /** BR12: trips less than 30 minutes from departure are not offered. */
     private static Instant cutoff() {
         return Instant.now().plus(30, ChronoUnit.MINUTES);
-    }
-
-    /** BR15: unpaid bookings made in the last 15 minutes still hold their seats. */
-    private static Instant unpaidSince() {
-        return Instant.now().minus(15, ChronoUnit.MINUTES);
     }
 }
