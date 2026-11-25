@@ -35,7 +35,6 @@ import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.TripBookedSeats;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.service.tourist.BookingService;
 
 /**
  * The operator's dashboard (SCRUM-69): the company's vehicles and their count per state, today's and future trips
@@ -118,7 +117,7 @@ public class OperatorDashboardService {
         if (tripIds.isEmpty()) {
             return Map.of();
         }
-        return bookings.bookedSeatsOnTrips(tripIds, now.minus(BookingService.TIME_TO_PAY)).stream()
+        return bookings.bookedSeatsOnTrips(tripIds, now).stream()
                 .collect(Collectors.toMap(TripBookedSeats::tripId, TripBookedSeats::seats));
     }
 

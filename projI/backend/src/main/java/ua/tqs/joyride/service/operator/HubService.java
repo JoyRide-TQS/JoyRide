@@ -8,11 +8,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.dto.operator.HubRequest;
 import ua.tqs.joyride.dto.operator.HubResponse;
+import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.DuplicateResourceException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
+import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
@@ -30,13 +32,15 @@ public class HubService {
     private final HubRepository hubs;
     private final VehicleRepository vehicles;
     private final CompanyRepository companies;
+    private final TripRepository trips;
     private final CurrentUserProvider currentUser;
 
     public HubService(HubRepository hubs, VehicleRepository vehicles, CompanyRepository companies,
-            CurrentUserProvider currentUser) {
+            TripRepository trips, CurrentUserProvider currentUser) {
         this.hubs = hubs;
         this.vehicles = vehicles;
         this.companies = companies;
+        this.trips = trips;
         this.currentUser = currentUser;
     }
 
@@ -75,7 +79,19 @@ public class HubService {
         }
         ensureMaximumFitsStoredVehicles(hub, request.maxVehicles());
         apply(request, hub);
-        return HubResponse.from(hub);
+        return HubResponse.from(hub, scheduledTripsOutsideHours(hub));
+    }
+
+    /**
+     * SCRUM-70 AC13: the hub's scheduled trips that its (new) opening hours leave out. They are not changed: the
+     * operator is warned and decides.
+     */
+    private List<HubResponse.TripOutsideHours> scheduledTripsOutsideHours(Hub hub) {
+        return trips.findByHubIdAndStatusStatusOrderByScheduledStartAsc(hub.getId(), TripState.SCHEDULED).stream()
+                .filter(trip -> TripScheduleRules.openingHoursProblem(trip.getScheduledStart(),
+                        trip.getScheduledEnd(), hub.getOpeningHours(), hub.getClosingHours()).isPresent())
+                .map(HubResponse.TripOutsideHours::from)
+                .toList();
     }
 
     /**

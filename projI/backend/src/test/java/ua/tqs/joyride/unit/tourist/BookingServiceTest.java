@@ -59,6 +59,7 @@ import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.tourist.BookingService;
+import ua.tqs.joyride.service.operator.RulesOfUse;
 
 /**
  * Business rules of booking seats (SCRUM-59): BR11 (never more seats than the trip has left), BR12 (no booking less
@@ -233,7 +234,7 @@ class BookingServiceTest {
 
             service.book(new BookingRequest(trip.getId(), 2));
 
-            verify(bookings).seatsHeldOnTrip(trip.getId(), NOW.minus(Duration.ofMinutes(15)));
+            verify(bookings).seatsHeldOnTrip(trip.getId(), NOW);
         }
 
         /** BR33, AC6: the limit counts every seat the tourist already holds on the trip. */
@@ -438,13 +439,13 @@ class BookingServiceTest {
     void expiresUnpaidBookingsMadeMoreThanFifteenMinutesAgo() {
         service.expireUnpaidBookings();
 
-        verify(bookings).expireUnpaidMadeBefore(NOW.minus(Duration.ofMinutes(15)));
+        verify(bookings).expireUnpaidPastDeadline(NOW);
     }
 
     // ----- Helpers -----
 
     private BookingService newService() {
-        return new BookingService(trips, bookings, statuses, tourists, currentUser, clock);
+        return new BookingService(trips, bookings, statuses, tourists, currentUser, companyId -> RulesOfUse.defaults(), clock);
     }
 
     /** A scheduled trip, locked by the service when it is read, with no seat held yet unless a test says so. */
@@ -458,6 +459,7 @@ class BookingServiceTest {
 
         Trip trip = new Trip();
         ReflectionTestUtils.setField(trip, "id", UUID.randomUUID());
+        trip.setCompany(new Company());
         trip.setVehicle(vehicle);
         trip.setDriver(new Driver());
         trip.setStatus(scheduled);

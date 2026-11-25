@@ -91,7 +91,7 @@ public class ItineraryService {
         UUID touristId = touristId();
         Instant now = clock.instant();
         for (Trip trip : draft.getTrips()) {
-            if (BookingService.isBookable(trip, now)) {
+            if (bookingService.isBookable(trip, now)) {
                 try {
                     bookingService.ensureSeatsAvailable(trip, touristId, seats, now);
                 } catch (BusinessRuleException e) {
@@ -175,7 +175,7 @@ public class ItineraryService {
     /** BR12, BR33, BR11 for the group, then BR13 against the {@code others} trips of the itinerary. */
     private void ensureCanJoin(Itinerary draft, List<Trip> others, Trip trip) {
         Instant now = clock.instant();
-        BookingService.ensureBookable(trip, now);
+        bookingService.ensureBookable(trip, now);
         try {
             bookingService.ensureSeatsAvailable(trip, touristId(), draft.getSeats(), now);
         } catch (BusinessRuleException e) {
@@ -192,7 +192,7 @@ public class ItineraryService {
         if (!TripSearchService.isOfferedToTourists(trip)) {
             return TripAvailability.NOT_OFFERED;
         }
-        if (!BookingService.isBookable(trip, now)) {
+        if (!bookingService.isBookable(trip, now)) {
             return TripAvailability.CLOSED;
         }
         if (itinerary.getStatus() == ItineraryState.DRAFT && seatsLeft < itinerary.getSeats()) {

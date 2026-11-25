@@ -208,8 +208,7 @@ class OperatorDashboardServiceTest {
         when(trips.findOfCompanyStartingBetween(company.getId(), null, TODAY, TOMORROW))
                 .thenReturn(List.of(today, unassigned));
         when(trips.findScheduledOfCompanyFrom(company.getId(), null, TOMORROW)).thenReturn(List.of(later));
-        when(bookings.bookedSeatsOnTrips(Set.of(today.getId(), unassigned.getId(), later.getId()),
-                NOW.minusSeconds(15 * 60L)))
+        when(bookings.bookedSeatsOnTrips(Set.of(today.getId(), unassigned.getId(), later.getId()), NOW))
                 .thenReturn(List.of(new TripBookedSeats(today.getId(), 7L)));
 
         OperatorDashboardResponse dashboard = service.dashboard(null, false);

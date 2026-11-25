@@ -561,9 +561,10 @@ class OperatorDashboardControllerIT {
     /** A booking with no tourist: the dashboard only counts its seats. */
     private void booking(Trip trip, int seats, String state, Instant createdAt) {
         jdbc.update("""
-                insert into booking (id, seats, price, status_id, trip_id, created_at)
-                values (?, ?, 15.00, (select id from booking_status where status = ?), ?, ?)
-                """, UUID.randomUUID(), seats, state, trip.getId(), Timestamp.from(createdAt));
+                insert into booking (id, seats, price, status_id, trip_id, created_at, expires_at)
+                values (?, ?, 15.00, (select id from booking_status where status = ?), ?, ?, ?)
+                """, UUID.randomUUID(), seats, state, trip.getId(), Timestamp.from(createdAt),
+                Timestamp.from(createdAt.plus(15, ChronoUnit.MINUTES)));
     }
 
     private MaintenanceTicket ticket(Vehicle vehicle, String title, MaintenanceTicketState state, Instant deadline) {

@@ -81,7 +81,7 @@ class BookingConcurrencyIT {
                     assertThat(response.getStatus()).isEqualTo(422);
                     assertThat(response.getContentAsString()).contains("No seats left");
                 });
-        assertThat(bookings.seatsHeldOnTrip(trip.getId(), BookingControllerIT.NOW.minus(Duration.ofMinutes(15))))
+        assertThat(bookings.seatsHeldOnTrip(trip.getId(), BookingControllerIT.NOW))
                 .isEqualTo(1);
     }
 

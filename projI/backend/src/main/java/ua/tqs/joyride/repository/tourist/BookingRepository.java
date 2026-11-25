@@ -20,8 +20,8 @@ import ua.tqs.joyride.entity.tourist.BookingState;
 
 /**
  * Bookings. A booking holds its seats while it is paid ({@code CONFIRMED}) or unpaid ({@code PENDING_PAYMENT}) and
- * made at or after {@code unpaidSince}, i.e. still within its 15 minutes to pay (BR15), even before the scheduled job
- * marks it {@code EXPIRED}.
+ * {@code now} is not past its own deadline to pay ({@code expiresAt}, its company's hold time from when it was made,
+ * BR15, SCRUM-70), even before the scheduled job marks it {@code EXPIRED}.
  */
 @Repository
 public interface BookingRepository extends JpaRepository<Booking, UUID> {
@@ -29,29 +29,29 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     String HOLDS_SEATS = """
             (b.status.status = ua.tqs.joyride.entity.tourist.BookingState.CONFIRMED
                 or (b.status.status = ua.tqs.joyride.entity.tourist.BookingState.PENDING_PAYMENT
-                    and b.createdAt >= :unpaidSince))
+                    and b.expiresAt >= :now))
             """;
 
     /** Seats held on the trip by every tourist (BR11). */
     @Query("select cast(coalesce(sum(b.seats), 0) as Integer) from Booking b where b.trip.id = :tripId and "
             + HOLDS_SEATS)
-    int seatsHeldOnTrip(@Param("tripId") UUID tripId, @Param("unpaidSince") Instant unpaidSince);
+    int seatsHeldOnTrip(@Param("tripId") UUID tripId, @Param("now") Instant now);
 
     /** Seats held on the trip by this tourist (BR33). */
     @Query("select cast(coalesce(sum(b.seats), 0) as Integer) from Booking b where b.trip.id = :tripId "
             + "and b.tourist.userId = :touristId and " + HOLDS_SEATS)
     int seatsHeldOnTripByTourist(@Param("tripId") UUID tripId, @Param("touristId") UUID touristId,
-            @Param("unpaidSince") Instant unpaidSince);
+            @Param("now") Instant now);
 
     /** Whether the tourist has an unpaid booking on the trip that is still within its time to pay. */
     @Query("""
             select count(b) > 0 from Booking b
             where b.trip.id = :tripId and b.tourist.userId = :touristId
                 and b.status.status = ua.tqs.joyride.entity.tourist.BookingState.PENDING_PAYMENT
-                and b.createdAt >= :unpaidSince
+                and b.expiresAt >= :now
             """)
     boolean existsUnpaid(@Param("tripId") UUID tripId, @Param("touristId") UUID touristId,
-            @Param("unpaidSince") Instant unpaidSince);
+            @Param("now") Instant now);
 
     /** The tourist's own booking; another tourist's booking is not found, so its existence is not revealed. */
     Optional<Booking> findByIdAndTouristUserId(UUID id, UUID touristUserId);
@@ -132,18 +132,18 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     /** The bookings of a trip in these states, e.g. those a change or a cancellation of the trip concerns (SCRUM-55). */
     List<Booking> findByTripIdAndStatusStatusIn(UUID tripId, Collection<BookingState> states);
 
-    /** BR15: marks EXPIRED every unpaid booking made before this instant. Returns how many expired. */
+    /** BR15: marks EXPIRED every unpaid booking whose deadline to pay is before now. Returns how many expired. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(nativeQuery = true, value = """
             update booking set status_id = (select id from booking_status where status = 'EXPIRED')
             where status_id = (select id from booking_status where status = 'PENDING_PAYMENT')
-                and created_at < :madeBefore
+                and expires_at < :now
             """)
-    int expireUnpaidMadeBefore(@Param("madeBefore") Instant madeBefore);
+    int expireUnpaidPastDeadline(@Param("now") Instant now);
 
     /**
-     * The seats booked on each of these trips: paid (CONFIRMED, or COMPLETED once the trip ended) or unpaid and made at
-     * or after unpaidSince (BR15). Trips with none are left out (the operator's dashboard, SCRUM-69).
+     * The seats booked on each of these trips: paid (CONFIRMED, or COMPLETED once the trip ended) or unpaid and still
+     * within their time to pay (BR15). Trips with none are left out (the operator's dashboard, SCRUM-69).
      */
     @Query("""
             select new ua.tqs.joyride.repository.tourist.TripBookedSeats(b.trip.id, sum(b.seats)) from Booking b
@@ -151,9 +151,8 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
                 and (b.status.status in (ua.tqs.joyride.entity.tourist.BookingState.CONFIRMED,
                         ua.tqs.joyride.entity.tourist.BookingState.COMPLETED)
                     or (b.status.status = ua.tqs.joyride.entity.tourist.BookingState.PENDING_PAYMENT
-                        and b.createdAt >= :unpaidSince))
+                        and b.expiresAt >= :now))
             group by b.trip.id
             """)
-    List<TripBookedSeats> bookedSeatsOnTrips(@Param("tripIds") Collection<UUID> tripIds,
-            @Param("unpaidSince") Instant unpaidSince);
+    List<TripBookedSeats> bookedSeatsOnTrips(@Param("tripIds") Collection<UUID> tripIds, @Param("now") Instant now);
 }

@@ -10,6 +10,7 @@ import java.util.Set;
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.Driver;
+import ua.tqs.joyride.entity.operator.EnergyType;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.LicenceCategory;
 import ua.tqs.joyride.entity.operator.Vehicle;
@@ -24,6 +25,9 @@ public final class TripAssignmentRules {
 
     /** The states a vehicle can be assigned in: RESERVED only means it has other trips, which must not overlap. */
     private static final Set<VehicleState> ASSIGNABLE = Set.of(VehicleState.AVAILABLE, VehicleState.RESERVED);
+
+    /** Vehicles without a battery to charge: the minimum energy level does not apply to them (BR7). */
+    private static final Set<EnergyType> FUEL_ONLY = Set.of(EnergyType.DIESEL, EnergyType.PETROL);
 
     private TripAssignmentRules() {
     }
@@ -83,7 +87,14 @@ public final class TripAssignmentRules {
         return Optional.of("The vehicle is not available: %s is %s.".formatted(vehicle.getCode(), described));
     }
 
+    /**
+     * AC3 with the company's minimum (BR7, SCRUM-70): only vehicles that run on a battery are held to it; diesel and
+     * petrol vehicles are not (agreed with the PO).
+     */
     private static Optional<String> tooLittleEnergy(Vehicle vehicle, BigDecimal minEnergyLevel) {
+        if (vehicle.getEnergyType() != null && FUEL_ONLY.contains(vehicle.getEnergyType())) {
+            return Optional.empty();
+        }
         BigDecimal level = vehicle.getEnergyLevel();
         if (level != null && level.compareTo(minEnergyLevel) >= 0) {
             return Optional.empty();

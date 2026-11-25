@@ -37,6 +37,7 @@ import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.operator.HubService;
+import ua.tqs.joyride.repository.TripRepository;
 
 /**
  * Business rules of hub management (SCRUM-50): BR3 (own company only), BR4 (vehicle limit) and
@@ -59,6 +60,9 @@ class HubServiceTest {
     private CompanyRepository companies;
 
     @Mock
+    private TripRepository trips;
+
+    @Mock
     private CurrentUserProvider currentUser;
 
     private HubService service;
@@ -68,7 +72,7 @@ class HubServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new HubService(hubs, vehicles, companies, currentUser);
+        service = new HubService(hubs, vehicles, companies, trips, currentUser);
         myCompany = company();
         otherCompany = company();
     }

@@ -66,6 +66,7 @@ import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.tourist.BookingService;
 import ua.tqs.joyride.service.tourist.ItineraryService;
+import ua.tqs.joyride.service.operator.RulesOfUse;
 
 /**
  * Building and booking an itinerary (SCRUM-60). The BR13 checks themselves are in {@link ItineraryRulesTest}; here,
@@ -111,7 +112,7 @@ class ItineraryServiceTest {
         lenient().when(tourists.getReferenceById(TOURIST_ID)).thenReturn(new Tourist());
         lenient().when(users.getReferenceById(TOURIST_ID)).thenReturn(new User());
         lenient().when(itineraries.save(any(Itinerary.class))).thenAnswer(call -> withId(call.getArgument(0)));
-        BookingService bookingService = new BookingService(trips, bookings, statuses, tourists, currentUser, clock);
+        BookingService bookingService = new BookingService(trips, bookings, statuses, tourists, currentUser, companyId -> RulesOfUse.defaults(), clock);
         service = new ItineraryService(itineraries, trips, bookings, users, bookingService, currentUser, clock);
     }
 
