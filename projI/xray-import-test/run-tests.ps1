@@ -26,7 +26,10 @@ if ($LASTEXITCODE -ne 0) { throw "Nao consegui gerar o cucumber.json de teste." 
 
 $port = Get-Random -Minimum 20000 -Maximum 40000
 $base = "http://127.0.0.1:$port"
-$server = Start-Process -FilePath (Get-Command $python).Source -ArgumentList @((Join-Path $here "mock_xray.py"), "serve", $port) -PassThru -WindowStyle Hidden
+$serverArgs = @{ FilePath = (Get-Command $python).Source; ArgumentList = @((Join-Path $here "mock_xray.py"), "serve", $port); PassThru = $true }
+# -WindowStyle so existe no Windows (no pwsh do Linux do CI da erro)
+if ($PSVersionTable.PSEdition -eq "Desktop" -or $IsWindows) { $serverArgs.WindowStyle = "Hidden" }
+$server = Start-Process @serverArgs
 $secret = "segredo-de-teste-que-nao-pode-aparecer"
 
 $initialState = @{
