@@ -122,7 +122,11 @@ jobs:
   # projI/import-to-xray.ps1 (PowerShell, the same script used locally) tags each scenario with the
   # key of its Test (@TEST_SCRUM-123; Xray rejects results without it), creates a Test Execution
   # named "CI #<run number> - <active sprint>" and moves it to the active sprint of the Jira board.
-  # It never imports the .feature files, which would duplicate the Tests.
+  # Before that it creates the Tests of new features (-ImportNewFeatures: a .feature none of whose
+  # scenarios has a Test yet); it never re-imports a feature that already has Tests, which would
+  # duplicate them. A scenario still without a single Test (e.g. a new scenario in an old feature)
+  # is left out of the Test Execution with a warning, listed in the job summary; the rest is imported.
+  # One import at a time (concurrency), so two pushes never create the same Tests twice.
   # Push to dev or main only: one Test Execution per push (each merged pull request), none for pull
   # requests (whose runs from forks have no secrets). It also runs when tests failed, so that the
   # failures reach Xray. Xray or Jira being down leaves a warning and never fails the run.
@@ -135,6 +139,9 @@ jobs:
       !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' &&
       (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')))
     runs-on: ubuntu-latest
+    concurrency:
+      group: xray-import
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
 
@@ -170,7 +177,7 @@ jobs:
             Write-Host "::warning::XRAY_CLIENT_ID and XRAY_CLIENT_SECRET are not set; the results were not imported into Xray."
             exit 0
           }
-          ./projI/import-to-xray.ps1 -OnlyResults -CucumberJson $results.FullName -ProjectKey $env:XRAY_PROJECT_KEY `
+          ./projI/import-to-xray.ps1 -OnlyResults -ImportNewFeatures -CucumberJson $results.FullName -ProjectKey $env:XRAY_PROJECT_KEY `
             -JiraBaseUrl $env:JIRA_BASE_URL -BoardId $env:JIRA_BOARD_ID -SummaryPrefix "CI #$env:GITHUB_RUN_NUMBER" `
             -DryRun:($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch')
 
