@@ -63,6 +63,7 @@ The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at 
 | JoyRide accounts | `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD`, `JOYRIDE_OPERATOR_EMAIL`, `JOYRIDE_OPERATOR_PASSWORD`, `JOYRIDE_TOURIST_EMAIL`, `JOYRIDE_TOURIST_PASSWORD`, `JOYRIDE_BACKEND_CLIENT_SECRET` |
 | Payments | `JOYRIDE_PAYMENTS_GATEWAY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLIC_KEY` |
 | SonarQube and scans | `SONAR_JDBC_URL`, `SONAR_JDBC_USERNAME`, `SONAR_JDBC_PASSWORD`, `SONAR_HOST_URL`, `SONAR_TOKEN`, `NVD_API_KEY` |
+| Receipt emails | `JOYRIDE_EMAIL_GATEWAY`, `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` |
 | Web UI | `VITE_API_URL`, `VITE_KEYCLOAK_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID`, `VITE_GEOCODING_URL`, `VITE_CONTACT_EMAIL` |
 
 ## Keycloak
@@ -86,6 +87,23 @@ The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at 
 
 - `JOYRIDE_PAYMENTS_GATEWAY` is `fake` (default: no request leaves the backend) or `stripe`. Any other value is refused.
 - With `stripe` (test mode only), set the test keys, get the webhook secret with `docker compose run --rm stripe-cli listen --print-secret`, and start the forwarder with `docker compose --profile stripe up -d`.
+
+## Receipt emails
+
+`JOYRIDE_EMAIL_GATEWAY` is `fake` (default: nothing is sent) or `emailjs`; any other value is refused. The backend also needs `JOYRIDE_BACKEND_CLIENT_SECRET`, to read the tourist's address from Keycloak.
+
+To set up EmailJS (a person does this; the keys go only in `projI/.env`, or `projI/deploy/.env` on the VM):
+
+1. In the EmailJS dashboard, add an email service connected to the JoyRide sender mailbox, and note its service id.
+2. Create a template, and note its template id:
+    - **To Email:** `{{to_email}}`
+    - **Subject:** for example `JoyRide: your payment receipt`
+    - **Content:** the variables `{{to_name}}`, `{{payment_id}}`, `{{payment_date}}`, `{{payment_method}}`, `{{total_paid}}` and `{{reservations}}`. `reservations` is plain text over several lines: put it in `<div style="white-space: pre-line">{{reservations}}</div>`.
+    - Always use two braces. Three (`{{{...}}}`) do not escape HTML, and names and trip titles are typed by people.
+3. In the account's security settings, allow API requests from non-browser applications, and use the private key.
+4. Set `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` and `JOYRIDE_EMAIL_GATEWAY=emailjs`, then recreate the backend (`docker compose up -d --build backend`).
+
+With `emailjs`, real emails are sent to the account's address: use only addresses of your own with development data. A failure is logged as "The receipt of payment ... was not sent".
 
 ## Development data
 

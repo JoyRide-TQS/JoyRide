@@ -48,7 +48,7 @@ Package `ua.tqs.joyride`, layered `controller` → `service` → `repository`, w
 | `service` | Business rules, grouped like the controllers (see below). Pure rules sit in `*Rules` classes with unit tests. |
 | `repository` | Spring Data JPA repositories and read-model queries (`tripsearch`, dashboard rows). |
 | `entity` | JPA entities. |
-| `adapter` | Implementations of the ports that talk to the outside: `payment` (Stripe, fake) and `health` (probes). |
+| `adapter` | Implementations of the ports that talk to the outside: `payment` (Stripe, fake), `email` (EmailJS, fake) and `health` (probes). |
 | `identity` | `AccountDirectory` port and its Keycloak admin API adapter (`identity.keycloak`). |
 | `security` | Token to user: `CurrentUserProvider` port, `KeycloakCurrentUserProvider`, role converter. |
 | `config` | Spring configuration: security, CORS, clock (Lisbon time), scheduling, payments, OpenAPI. |
@@ -79,6 +79,7 @@ The domain never depends on an external system directly:
 | Port | Adapters | External system |
 | :--- | :--- | :--- |
 | `PaymentGatewayPort` (`service.payment`) | `StripePaymentAdapter`, `FakePaymentGatewayAdapter` (`adapter.payment`), chosen by `joyride.payments.gateway` | Stripe HTTP API |
+| `ReceiptEmailPort` (`service.payment`) | `EmailJsReceiptAdapter`, `FakeReceiptEmailAdapter` (`adapter.email`), chosen by `joyride.email.gateway` | EmailJS REST API |
 | `AccountDirectory` (`identity`) | `KeycloakAccountDirectory` | Keycloak admin REST API, as the `joyride-backend` service account |
 | `CurrentUserProvider` (`security`) | `KeycloakCurrentUserProvider` | The validated access token |
 | `ComponentProbe` (`service.health`) | `DatabaseProbe`, `KeycloakProbe`, `PaymentGatewayProbe` (`adapter.health`), `BackendProbe` | Each monitored component |
@@ -131,6 +132,11 @@ OpenStreetMap tiles, Nominatim, the API and Keycloak origins.
 - Refunds go back through the same port, after the cancellation commits, with idempotency keys.
 - Stripe cannot reach a local machine nor the VM (University network only), so the `stripe-cli` service (Compose
   profile `stripe`) forwards test-mode webhooks to the backend, locally and deployed.
+
+### EmailJS
+
+After a payment is committed, the backend sends its receipt through `ReceiptEmailPort` to EmailJS's REST API, which emails
+the tourist from the mailbox connected in EmailJS (SCRUM-279). Off by default (`joyride.email.gateway=fake`).
 
 ### Telemetry *(planned)*
 

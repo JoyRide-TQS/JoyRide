@@ -54,6 +54,7 @@ A new public endpoint must be added to this table, with its protection.
 - The local `User` keeps only the link to Keycloak (`external_id`, the `sub` claim).
 - Problem reports shown to operators do not say who the tourist is.
 - API responses use DTOs; JPA entities are never exposed.
+- With `joyride.email.gateway=emailjs`, receipt emails (SCRUM-279) send the tourist's email address and name, with their payment and reservations, to EmailJS and the sender mailbox's provider. The backend stores neither address nor name, and logs only the payment's id. The default `fake` gateway sends nothing.
 - Error and health reasons are a fixed text, an HTTP status or an SQL state, never an exception message, which could hold a URL or a secret.
 
 ## Logs and diagnostics
@@ -75,7 +76,7 @@ From the TQS observability lecture (TP10). How to write logs is in [OBSERVABILIT
 
 | Where | Secrets |
 |---|---|
-| `projI/.env` (never in Git) | Database and Keycloak passwords, `JOYRIDE_BACKEND_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SONAR_TOKEN`, `NVD_API_KEY` |
+| `projI/.env` (never in Git) | Database and Keycloak passwords, `JOYRIDE_BACKEND_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `EMAILJS_PRIVATE_KEY` (with the other `EMAILJS_*` values), `SONAR_TOKEN`, `NVD_API_KEY` |
 | GitHub Actions secrets | `SONAR_TOKEN`, `SONAR_HOST_URL`, `NVD_API_KEY`, `XRAY_CLIENT_ID`, `XRAY_CLIENT_SECRET`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` |
 
 - Secrets are created and entered by people. AI agents do not ask for, read or write them.

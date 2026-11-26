@@ -68,6 +68,12 @@ services:
       JOYRIDE_PAYMENTS_GATEWAY: ${JOYRIDE_PAYMENTS_GATEWAY:-fake}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Payment receipt emails (SCRUM-279): "fake" (the default, nothing is sent) or "emailjs", with the values from .env
+      JOYRIDE_EMAIL_GATEWAY: ${JOYRIDE_EMAIL_GATEWAY:-fake}
+      EMAILJS_SERVICE_ID: ${EMAILJS_SERVICE_ID:-}
+      EMAILJS_TEMPLATE_ID: ${EMAILJS_TEMPLATE_ID:-}
+      EMAILJS_PUBLIC_KEY: ${EMAILJS_PUBLIC_KEY:-}
+      EMAILJS_PRIVATE_KEY: ${EMAILJS_PRIVATE_KEY:-}
     # edge: reached by the proxy, and reaches Stripe's API on the Internet; internal: database and Keycloak
     networks: [edge, internal]
     depends_on:
