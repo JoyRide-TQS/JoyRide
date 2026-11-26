@@ -397,6 +397,7 @@ All motion should respect `prefers-reduced-motion`.
 - Keep corners square.
 - Use navy text on orange and yellow.
 - Use orange sparingly, to point at one thing.
+- The DESIGN.md must be updated when the tokens change
 
 ### Don't
 - Don't round buttons, cards or inputs.
