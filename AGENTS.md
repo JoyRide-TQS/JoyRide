@@ -22,6 +22,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 | Authentication, authorization, personal data, secrets, payments, the web UI's security or AI workflows | [docs/SECURITY.md](docs/SECURITY.md) |
 | Branches, commits and pull requests | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Use of AI | [docs/AI_POLICY.md](docs/AI_POLICY.md) |
+| Several agents on one story (roles, handoffs, human checkpoints) | [docs/AGENT-COORDINATION.md](docs/AGENT-COORDINATION.md) |
 
 - `docs/BUSINESS-RULES.md` wins over any rule wording in the other documents here. It lists where the code differs from the Product Specification: do not settle a difference on your own, ask.
 - Each fact has one home. Change it there, in the same pull request as the code, instead of copying it elsewhere.
@@ -39,6 +40,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 ├── .editorconfig         # shared formatting rules
 ├── .gitattributes        # LF line endings in Git
 ├── .trivyignore          # accepted Trivy false positives, with a reason
+├── .claude/              # Claude Code: agents/ (story roles) and skills/ (coordinate-story)
 ├── .github/              # PULL_REQUEST_TEMPLATE.md; workflows/: ci.yml, ai-pr.yml, ai-triage.yml
 ├── docs/                 # the documents above, reports (QA Manual, Product Specification) and AI policy
 └── projI/

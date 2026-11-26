@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent coordination</title>
+<style>
+  body { margin: 0; padding: 32px 20px; background: #fff; color: #1a1a1a; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0; }
+  p { margin: 2px 0; }
+  .muted { color: #666; }
+  .notice { color: #8a5300; font-weight: 600; margin-top: 10px; }
+  ol { list-style: none; margin: 20px 0 0; padding: 0; }
+  li { border-top: 1px solid #e5e5e5; padding: 12px 0; }
+  .row { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; }
+  .status { color: #666; }
+  .running .status { color: #1d63d1; }
+  .waiting .status { color: #8a5300; }
+  .approved .status { color: #146c43; }
+  .changes .status, .stopped .status { color: #b42318; }
+  .text { white-space: pre-wrap; overflow-wrap: anywhere; color: #444; }
+  summary { cursor: pointer; color: #666; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Agent coordination</h1>
+  <p class="muted" id="subtitle"></p>
+  <div id="notices" role="status"></div>
+  <ol id="steps"></ol>
+</main>
+<script>
+// The coordinator writes this file; see docs/AGENT-COORDINATION.md. Open with ?demo to see invented example data.
+const STATE_FILE = '../../agent-handoff/state.js';
+const REFRESH_MS = 3000;
+const STEPS = [[1, 'Test author'], [2, 'Implementer'], [3, 'Reviewer'], [4, 'Implementer: fixes']];
+const LABELS = { pending: 'Not started', running: 'Running', waiting: 'Waiting for your decision',
+  approved: 'Approved', changes: 'Changes asked', stopped: 'Stopped', skipped: 'Skipped' };
+const DEMO = {
+  story: { key: 'DEMO-1', title: 'Invented example, not a real run' },
+  updated: 'example',
+  runs: [
+    { step: 1, status: 'changes', handoff: 'Example handoff: 4 criteria, 6 tests.', decision: 'change: the limit case of the second criterion is missing' },
+    { step: 1, status: 'approved', handoff: 'Example handoff: limit case added, 7 tests.', decision: 'approve' },
+    { step: 2, status: 'waiting', handoff: 'Example handoff: files changed and the result of ./mvnw verify.' }
+  ]
+};
+const demo = new URLSearchParams(location.search).has('demo');
+let shown = null;
+
+// Everything from the state file is shown as text, never as HTML.
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function render(state) {
+  const signature = JSON.stringify(state) || '';
+  if (signature === shown) return;
+  shown = signature;
+  const runs = (state && state.runs) || [];
+  const story = state && state.story;
+  document.getElementById('title').textContent = story ? story.key + ': ' + story.title : 'Agent coordination';
+  document.getElementById('subtitle').textContent = state
+    ? 'Last update: ' + (state.updated || 'unknown')
+    : 'No run yet. Start one with /coordinate-story; this page updates by itself.';
+
+  const notices = document.getElementById('notices');
+  notices.replaceChildren();
+  if (demo) notices.append(el('p', 'Demo: invented data. It is not evidence of any run.', 'notice'));
+  if (runs.some(r => r.status === 'waiting')) notices.append(el('p', 'Waiting: answer approve, change or stop in Claude Code.', 'notice'));
+
+  document.getElementById('steps').replaceChildren(...STEPS.map(([step, name]) => {
+    const mine = runs.filter(r => r.step === step);
+    const last = mine[mine.length - 1];
+    const status = last ? last.status : 'pending';
+    const item = el('li', undefined, status);
+    const row = el('div', undefined, 'row');
+    row.append(el('span', step + '. ' + name), el('span', LABELS[status] || status, 'status'));
+    item.append(row);
+    if (last) item.append(...describe(last));
+    if (mine.length > 1) {
+      const earlier = el('details');
+      earlier.append(el('summary', 'Earlier runs: ' + (mine.length - 1)));
+      mine.slice(0, -1).forEach(run => earlier.append(el('p', LABELS[run.status] || run.status, 'muted'), ...describe(run)));
+      item.append(earlier);
+    }
+    return item;
+  }));
+}
+
+function describe(run) {
+  const nodes = [el('p', run.handoff || 'No handoff yet.', 'text')];
+  if (run.decision) nodes.push(el('p', 'Your decision: ' + run.decision, 'text'));
+  return nodes;
+}
+
+// A script tag, because a page opened from disk cannot fetch a local file.
+function load() {
+  const script = document.createElement('script');
+  script.src = STATE_FILE + '?t=' + Date.now();
+  window.AGENT_STATE = undefined;
+  script.onload = script.onerror = () => { render(window.AGENT_STATE || null); script.remove(); setTimeout(load, REFRESH_MS); };
+  document.head.append(script);
+}
+
+if (demo) render(DEMO); else load();
+</script>
+</body>
+</html>

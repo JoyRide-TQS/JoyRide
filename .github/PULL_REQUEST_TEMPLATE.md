@@ -23,6 +23,16 @@ SCRUM-
 
 Tool and model:
 
+## Agent coordination
+
+<!--
+Only if the story used several agents (docs/AGENT-COORDINATION.md); otherwise write "Not used".
+One row per checkpoint, repeated ones included.
+
+| Checkpoint | What the agent handed over | Decision (approve / change / stop) and reason | Decided by |
+|---|---|---|---|
+-->
+
 ## Review checklist
 
 - [ ] The change meets the acceptance criteria of the story
