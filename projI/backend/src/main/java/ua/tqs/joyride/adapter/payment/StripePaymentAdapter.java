@@ -13,6 +13,7 @@ import com.stripe.param.RefundCreateParams;
 
 import ua.tqs.joyride.config.StripeProperties;
 import ua.tqs.joyride.exception.PaymentGatewayException;
+import ua.tqs.joyride.service.health.ComponentDownException;
 import ua.tqs.joyride.service.payment.PaymentGatewayPort;
 
 /**
@@ -77,6 +78,23 @@ public class StripePaymentAdapter implements PaymentGatewayPort {
             stripe.v1().refunds().create(params, withKey(idempotencyKey));
         } catch (StripeException e) {
             throw new PaymentGatewayException("Stripe did not refund the payment " + externalId, e);
+        }
+    }
+
+    /**
+     * Reads the account's balance, which changes nothing, once and without retries: the system health (SCRUM-46) wants
+     * to know whether Stripe answers now.
+     */
+    @Override
+    public void checkReachable() {
+        try {
+            stripe.v1().balance().retrieve(RequestOptions.builder().setMaxNetworkRetries(0).build());
+        } catch (StripeException e) {
+            // Stripe answered with an error; with no answer at all (e.g. connection refused) the status is 0
+            if (e.getStatusCode() != null && e.getStatusCode() > 0) {
+                throw new ComponentDownException("Answered with HTTP " + e.getStatusCode());
+            }
+            throw new PaymentGatewayException("Stripe did not answer the health check", e);
         }
     }
 

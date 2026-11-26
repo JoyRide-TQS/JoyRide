@@ -264,15 +264,24 @@ public class BookingService {
     }
 
     private static BookingDetailsResponse toDetails(Booking booking, Instant now) {
-        Trip trip = booking.getTrip();
-        BookingDetailsResponse.Trip tripDetails = new BookingDetailsResponse.Trip(trip.getId(), trip.getTitle(),
+        return new BookingDetailsResponse(booking.getId(), booking.getSeats(), booking.getPrice(),
+                stateAt(booking, now), booking.getCreatedAt().plus(TIME_TO_PAY),
+                booking.getItinerary() == null ? null : booking.getItinerary().getId(), tripDetails(booking.getTrip()));
+    }
+
+    /** What the web UI shows of a booked trip (the cart, the dashboard). */
+    static BookingDetailsResponse.Trip tripDetails(Trip trip) {
+        return new BookingDetailsResponse.Trip(trip.getId(), trip.getTitle(),
                 trip.getCompany() == null ? null : trip.getCompany().getName(),
                 trip.getVehicle() == null ? null : trip.getVehicle().getType().getType(),
                 trip.getHub() == null ? null : trip.getHub().getName(),
                 trip.getScheduledStart(), trip.getScheduledEnd(), trip.getPrice());
+<<<<<<< HEAD
         return new BookingDetailsResponse(booking.getId(), booking.getSeats(), booking.getPrice(),
                 stateAt(booking, now), booking.getExpiresAt(),
                 booking.getItinerary() == null ? null : booking.getItinerary().getId(), tripDetails);
+=======
+>>>>>>> SCRUM-69-vehicles-todaystrips-tickets-dashboard
     }
 
     private static BookingResponse toResponse(Booking booking) {

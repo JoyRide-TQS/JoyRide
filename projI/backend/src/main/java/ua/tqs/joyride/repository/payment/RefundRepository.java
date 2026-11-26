@@ -36,4 +36,19 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
             order by r.createdAt
             """)
     List<UUID> findPendingRecordedBefore(@Param("before") Instant before);
+
+    /**
+     * Every refund recorded for the tourist's bookings, pending or taken, with the booking's trip and itinerary and the
+     * payment's method, for the dashboard's history (SCRUM-68).
+     */
+    @Query("""
+            select r from Refund r
+                join fetch r.booking b
+                join fetch b.trip
+                left join fetch b.itinerary
+                join fetch r.payment p
+                left join fetch p.method
+            where b.tourist.userId = :touristId
+            """)
+    List<Refund> findAllOfTourist(@Param("touristId") UUID touristId);
 }

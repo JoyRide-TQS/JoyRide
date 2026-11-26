@@ -8,7 +8,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import org.hibernate.Hibernate;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
@@ -16,6 +19,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
+import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentAlloc;
@@ -23,11 +27,13 @@ import ua.tqs.joyride.entity.payment.PaymentChannel;
 import ua.tqs.joyride.entity.payment.PaymentMethodType;
 import ua.tqs.joyride.entity.payment.PaymentStatus;
 import ua.tqs.joyride.entity.tourist.Booking;
+import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.integration.persistence.TestData;
 import ua.tqs.joyride.repository.payment.PaymentAllocRepository;
 import ua.tqs.joyride.repository.payment.PaymentMethodRepository;
 import ua.tqs.joyride.repository.payment.PaymentRepository;
+import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 
 @DataJpaTest
 @Import(TestcontainersConfiguration.class)
@@ -41,6 +47,9 @@ class PaymentRepositoryIT {
 
     @Autowired
     private PaymentMethodRepository paymentMethods;
+
+    @Autowired
+    private BookingStatusRepository bookingStatuses;
 
     @Autowired
     private TestEntityManager em;
@@ -189,6 +198,63 @@ class PaymentRepositoryIT {
         assertThat(payments.lockPaymentOfBooking(unpaid.getId(), online)).isEmpty();
     }
 
+    // ----- The tourist dashboard's history (SCRUM-68) -----
+
+    /** Whatever became of their bookings: a payment of a booking cancelled since still counts. */
+    @Test
+    void findsMyPaymentsThatWentThrough() {
+        Tourist me = tourist();
+        Payment succeeded = charged(me, PaymentStatus.SUCCEEDED, bookingIn(me, BookingState.CONFIRMED));
+        Payment refunded = charged(me, PaymentStatus.REFUNDED, bookingIn(me, BookingState.CANCELLED));
+        em.flush();
+        em.clear();
+
+        assertThat(payments.findChargedOfTourist(me.getUserId())).extracting(Payment::getId)
+                .containsExactlyInAnyOrder(succeeded.getId(), refunded.getId());
+    }
+
+    /** Still waiting for Stripe, or declined: not a charge. */
+    @ParameterizedTest
+    @EnumSource(value = PaymentStatus.class, names = {"PENDING", "FAILED"})
+    void leavesOutPaymentsThatDidNotGoThrough(PaymentStatus status) {
+        Tourist me = tourist();
+        charged(me, status, bookingIn(me, BookingState.PENDING_PAYMENT));
+        em.flush();
+        em.clear();
+
+        assertThat(payments.findChargedOfTourist(me.getUserId())).isEmpty();
+    }
+
+    @Test
+    void leavesOutAnotherTouristsPayments() {
+        Tourist me = tourist();
+        Tourist someoneElse = tourist();
+        charged(someoneElse, PaymentStatus.SUCCEEDED, bookingIn(someoneElse, BookingState.CONFIRMED));
+        em.flush();
+        em.clear();
+
+        assertThat(payments.findChargedOfTourist(me.getUserId())).isEmpty();
+    }
+
+    /** BR25: a payment of three bookings (an itinerary) is found once, with its bookings, their trips and its method. */
+    @Test
+    void findsAPaymentOfSeveralBookingsOnceWithWhatTheHistoryShows() {
+        Tourist me = tourist();
+        Payment payment = charged(me, PaymentStatus.SUCCEEDED, bookingIn(me, BookingState.CONFIRMED),
+                bookingIn(me, BookingState.CONFIRMED), bookingIn(me, BookingState.CONFIRMED));
+        em.flush();
+        em.clear();
+
+        List<Payment> found = payments.findChargedOfTourist(me.getUserId());
+
+        assertThat(found).extracting(Payment::getId).containsExactly(payment.getId());
+        Payment loaded = found.getFirst();
+        assertThat(Hibernate.isInitialized(loaded.getMethod())).as("method").isTrue();
+        assertThat(Hibernate.isInitialized(loaded.getBookings())).as("bookings").isTrue();
+        assertThat(loaded.getBookings()).hasSize(3).allSatisfy(booking ->
+                assertThat(Hibernate.isInitialized(booking.getTrip())).as("trip").isTrue());
+    }
+
     // ----- Helpers -----
 
     private Tourist tourist() {
@@ -239,5 +305,28 @@ class PaymentRepositoryIT {
             em.persist(allocation);
         }
         return booking;
+    }
+
+    /** One seat on a new trip, in this state. */
+    private Booking bookingIn(Tourist tourist, BookingState state) {
+        Trip trip = em.persist(TestData.trip(em.persist(TestData.company()), null, null));
+        Booking booking = new Booking();
+        booking.setTrip(trip);
+        booking.setTourist(tourist);
+        booking.setSeats(1);
+        booking.setPrice(trip.getPrice());
+        booking.setStatus(bookingStatuses.findByStatus(state).orElseThrow());
+        return em.persist(booking);
+    }
+
+    /** A card payment of these bookings, in this state. */
+    private Payment charged(Tourist tourist, PaymentStatus status, Booking... paid) {
+        Payment payment = new Payment();
+        payment.setMethod(paymentMethods.findByMethod(PaymentMethodType.CARD).orElseThrow());
+        payment.setTourist(tourist);
+        payment.setStatus(status);
+        payment.getBookings().addAll(List.of(paid));
+        payment.setAmount(List.of(paid).stream().map(Booking::getPrice).reduce(BigDecimal.ZERO, BigDecimal::add));
+        return em.persist(payment);
     }
 }
