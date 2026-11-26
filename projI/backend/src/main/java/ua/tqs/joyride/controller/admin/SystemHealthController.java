@@ -6,6 +6,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,8 +17,10 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import ua.tqs.joyride.config.OpenApiConfig;
+import ua.tqs.joyride.dto.admin.HealthHistoryResponse;
 import ua.tqs.joyride.dto.admin.OutageResponse;
 import ua.tqs.joyride.dto.admin.SystemHealthResponse;
+import ua.tqs.joyride.service.health.HistoryWindow;
 import ua.tqs.joyride.service.health.OutageHistory;
 import ua.tqs.joyride.service.health.SystemHealthService;
 
@@ -54,20 +57,23 @@ public class SystemHealthController {
     }
 
     @GetMapping("/history")
-    @Operation(summary = "List the latest checks, oldest first",
-        description = "The checks of the last hour (joyride.health.history-size, 120 at one every 30 seconds), for "
-            + "the response-time chart. Kept in memory: they start again when the backend restarts, and work while "
-            + "the database is down.")
-    @ApiResponse(responseCode = "200", description = "The checks (possibly none yet)")
-    public List<SystemHealthResponse> listHistory() {
-        return health.history().stream().map(SystemHealthResponse::from).toList();
+    @Operation(summary = "Get the response times and statuses of a window, in 120 intervals",
+        description = "HOUR (the default), DAY or WEEK, up to now, in 120 equal intervals, oldest first: per component, "
+            + "its average and slowest response time and its worst status. The checks are kept in memory for 7 days: "
+            + "they start again when the backend restarts, and they work while the database is down.")
+    @ApiResponse(responseCode = "200", description = "The intervals; those without checks have no components")
+    @ApiResponse(responseCode = "400", description = "A window that is not HOUR, DAY or WEEK")
+    public HealthHistoryResponse getHistory(@RequestParam(defaultValue = "HOUR") HistoryWindow window) {
+        return HealthHistoryResponse.from(health.history(window));
     }
 
     @GetMapping("/outages")
-    @Operation(summary = "List the latest outages, newest first",
-        description = "When each component went down and came back (at most 50). Needs the database.")
+    @Operation(summary = "List the outages of a window, newest first",
+        description = "HOUR (the default), DAY or WEEK, up to now: the outages still going on or that ended in it (at "
+            + "most 200). Needs the database.")
     @ApiResponse(responseCode = "200", description = "The outages (possibly none)")
-    public List<OutageResponse> listOutages() {
-        return outages.latest().stream().map(OutageResponse::from).toList();
+    @ApiResponse(responseCode = "400", description = "A window that is not HOUR, DAY or WEEK")
+    public List<OutageResponse> listOutages(@RequestParam(defaultValue = "HOUR") HistoryWindow window) {
+        return outages.of(window).stream().map(OutageResponse::from).toList();
     }
 }

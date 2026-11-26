@@ -7,6 +7,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -17,10 +19,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.entity.ComponentOutage;
 import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.repository.ComponentOutageRepository;
 import ua.tqs.joyride.service.NotificationService;
+import ua.tqs.joyride.service.health.HistoryWindow;
 import ua.tqs.joyride.service.health.OutageEvent;
 import ua.tqs.joyride.service.health.OutageHistory;
 import ua.tqs.joyride.service.health.SystemComponent;
@@ -45,7 +49,7 @@ class OutageHistoryTest {
 
     @BeforeEach
     void setUp() {
-        history = new OutageHistory(outages, notifications);
+        history = new OutageHistory(outages, notifications, Clock.fixed(BACK_AT, ClockConfig.PLATFORM_ZONE));
     }
 
     @Test
@@ -94,12 +98,14 @@ class OutageHistoryTest {
         verify(outages, never()).save(any());
     }
 
+    /** The window is counted back from now: those still going on or that ended in it. */
     @Test
-    void theLatestOutagesComeFromTheRepository() {
-        List<ComponentOutage> latest = List.of(outage(SystemComponent.DATABASE));
-        when(outages.findTop50ByOrderByStartedAtDesc()).thenReturn(latest);
+    void theOutagesOfAWindowAreThoseThatEndedInItOrStillGoOn() {
+        List<ComponentOutage> ofTheDay = List.of(outage(SystemComponent.DATABASE));
+        when(outages.findTop200ByEndedAtIsNullOrEndedAtGreaterThanEqualOrderByStartedAtDesc(
+                BACK_AT.minus(Duration.ofDays(1)))).thenReturn(ofTheDay);
 
-        assertThat(history.latest()).isSameAs(latest);
+        assertThat(history.of(HistoryWindow.DAY)).isSameAs(ofTheDay);
     }
 
     private static ComponentOutage outage(SystemComponent component) {

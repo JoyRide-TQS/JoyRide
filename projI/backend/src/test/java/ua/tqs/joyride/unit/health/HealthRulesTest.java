@@ -1,6 +1,7 @@
 package ua.tqs.joyride.unit.health;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
@@ -23,6 +24,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import ua.tqs.joyride.service.health.ComponentDownException;
 import ua.tqs.joyride.service.health.ComponentHealth;
 import ua.tqs.joyride.service.health.ComponentStatus;
+import ua.tqs.joyride.service.health.HealthHistory;
 import ua.tqs.joyride.service.health.HealthRules;
 import ua.tqs.joyride.service.health.OutageEvent;
 import ua.tqs.joyride.service.health.SystemComponent;
@@ -220,6 +222,83 @@ class HealthRulesTest {
             assertThat(HealthRules.changes(
                     database(ComponentStatus.UNKNOWN, EARLIER), database(ComponentStatus.UP, NOW)))
                     .containsExactly(new OutageEvent(SystemComponent.DATABASE, false, NOW, null));
+        }
+    }
+
+    /** The history of the page: the checks of a window in equal intervals. */
+    @Nested
+    class Buckets {
+
+        private static final Instant FROM = NOW;
+        private static final Instant TO = NOW.plusSeconds(120);
+
+        @Test
+        void theWindowIsSplitIntoEqualIntervalsEndingNow() {
+            List<HealthHistory.Bucket> buckets = HealthRules.buckets(List.of(), FROM, TO, 4);
+
+            assertThat(buckets).extracting(HealthHistory.Bucket::start)
+                    .containsExactly(FROM, FROM.plusSeconds(30), FROM.plusSeconds(60), FROM.plusSeconds(90));
+            assertThat(buckets.getLast().end()).isEqualTo(TO);
+            assertThat(buckets).allSatisfy(bucket -> assertThat(bucket.components()).isEmpty());
+        }
+
+        @Test
+        void eachIntervalSummarisesItsChecksPerComponent() {
+            List<SystemHealth> checks = List.of(
+                    check(FROM.plusSeconds(5), ComponentStatus.UP, 10L),
+                    check(FROM.plusSeconds(20), ComponentStatus.DEGRADED, 2_500L),
+                    check(FROM.plusSeconds(25), ComponentStatus.DOWN, 5_000L));
+
+            HealthHistory.ComponentSummary database = HealthRules.buckets(checks, FROM, TO, 4).getFirst()
+                    .components().getFirst();
+
+            // The average and the slowest only over the checks it answered: the DOWN one is left out
+            assertThat(database).isEqualTo(new HealthHistory.ComponentSummary(
+                    SystemComponent.DATABASE, 1_255L, 2_500L, ComponentStatus.DOWN, 3));
+        }
+
+        @Test
+        void anIntervalWhereTheComponentNeverAnsweredHasNoTimes() {
+            List<SystemHealth> checks = List.of(check(FROM.plusSeconds(40), ComponentStatus.DOWN, 5_000L));
+
+            HealthHistory.ComponentSummary database = HealthRules.buckets(checks, FROM, TO, 4).get(1)
+                    .components().getFirst();
+
+            assertThat(database.averageMs()).isNull();
+            assertThat(database.maxMs()).isNull();
+            assertThat(database.worst()).isEqualTo(ComponentStatus.DOWN);
+        }
+
+        /** Both ends belong to the window; a check at its very end goes in the last interval. */
+        @Test
+        void checksAtTheEndsAreInsideAndOthersAreLeftOut() {
+            List<SystemHealth> checks = List.of(
+                    check(FROM.minusSeconds(1), ComponentStatus.UP, 1L),
+                    check(FROM, ComponentStatus.UP, 2L),
+                    check(TO, ComponentStatus.UP, 3L),
+                    check(TO.plusSeconds(1), ComponentStatus.UP, 4L));
+
+            List<HealthHistory.Bucket> buckets = HealthRules.buckets(checks, FROM, TO, 4);
+
+            assertThat(buckets.getFirst().components()).extracting(HealthHistory.ComponentSummary::averageMs)
+                    .containsExactly(2L);
+            assertThat(buckets.getLast().components()).extracting(HealthHistory.ComponentSummary::averageMs)
+                    .containsExactly(3L);
+            assertThat(buckets.get(1).components()).isEmpty();
+        }
+
+        @Test
+        void aWindowTooShortForItsIntervalsIsRefused() {
+            List<SystemHealth> none = List.of();
+
+            assertThatThrownBy(() -> HealthRules.buckets(none, FROM, FROM, 4))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        private static SystemHealth check(Instant at, ComponentStatus status, Long ms) {
+            String reason = status == ComponentStatus.UP ? null : "reason";
+            return new SystemHealth(status, at,
+                    List.of(new ComponentHealth(SystemComponent.DATABASE, status, reason, at, at, ms)));
         }
     }
 

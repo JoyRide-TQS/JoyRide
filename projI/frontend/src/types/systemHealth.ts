@@ -38,3 +38,27 @@ export interface Outage {
   /** When it came back; null while it is still down */
   endedAt: string | null
 }
+
+/** How far back the page looks: its response times and its outages (backend: HistoryWindow). */
+export type HistoryWindow = 'HOUR' | 'DAY' | 'WEEK'
+
+/** One component in one interval of the history (backend: HealthHistoryResponse.Component). */
+export interface ComponentInterval {
+  component: SystemComponent
+  /** Average response time over the checks it answered; null when it answered none */
+  averageMs: number | null
+  /** Slowest answer; null when it answered none */
+  maxMs: number | null
+  /** Worst status in the interval */
+  worst: ComponentStatus
+  checks: number
+}
+
+/** GET /api/v1/system-health/history: a window in 120 equal intervals, oldest first (backend: HealthHistoryResponse). */
+export interface HealthHistory {
+  window: HistoryWindow
+  from: string
+  to: string
+  /** An interval without checks (e.g. before the backend started) has no components */
+  buckets: { start: string; end: string; components: ComponentInterval[] }[]
+}

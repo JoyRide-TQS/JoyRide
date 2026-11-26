@@ -32,7 +32,9 @@ import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.service.health.ComponentHealth;
 import ua.tqs.joyride.service.health.ComponentProbe;
 import ua.tqs.joyride.service.health.ComponentStatus;
+import ua.tqs.joyride.service.health.HealthHistory;
 import ua.tqs.joyride.service.health.HealthProperties;
+import ua.tqs.joyride.service.health.HistoryWindow;
 import ua.tqs.joyride.service.health.OutageEvent;
 import ua.tqs.joyride.service.health.OutageHistory;
 import ua.tqs.joyride.service.health.SystemComponent;
@@ -50,7 +52,7 @@ class SystemHealthServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
     private static final HealthProperties PROPERTIES =
-            new HealthProperties(Duration.ofSeconds(30), Duration.ofSeconds(2), Duration.ofSeconds(5), 3);
+            new HealthProperties(Duration.ofSeconds(30), Duration.ofSeconds(2), Duration.ofSeconds(5), Duration.ofMinutes(1));
     private static final Executor ON_THIS_THREAD = Runnable::run;
 
     @Mock
@@ -175,24 +177,36 @@ class SystemHealthServiceTest {
         }
     }
 
-    /** The response-time chart: the latest checks, oldest first, at most history-size (3 here). */
+    /**
+     * The history of the page: the checks of the last history-retention (a minute here), in 120 intervals of the
+     * window (30 seconds each for an hour).
+     */
     @Nested
     class History {
 
         @Test
-        void noCheckYetIsAnEmptyHistory() {
-            assertThat(service.history()).isEmpty();
+        void noCheckYetIsAWindowOfEmptyIntervals() {
+            HealthHistory history = service.history(HistoryWindow.HOUR);
+
+            assertThat(history.window()).isEqualTo(HistoryWindow.HOUR);
+            assertThat(history.from()).isEqualTo(NOW.minus(Duration.ofHours(1)));
+            assertThat(history.to()).isEqualTo(NOW);
+            assertThat(history.buckets()).hasSize(120).allSatisfy(bucket -> assertThat(bucket.components()).isEmpty());
         }
 
         @Test
-        void onlyTheLatestChecksAreKeptOldestFirst() {
+        void onlyTheChecksOfTheRetentionAreKept() {
             for (int i = 0; i < 4; i++) {
                 clock.setInstant(NOW.plusSeconds(30L * i));
                 service.check();
             }
 
-            assertThat(service.history()).extracting(SystemHealth::checkedAt)
-                    .containsExactly(NOW.plusSeconds(30), NOW.plusSeconds(60), NOW.plusSeconds(90));
+            // Window from NOW+90-1h: the check at NOW was dropped, NOW+30 is in interval 118, NOW+60 and NOW+90 in 119
+            List<HealthHistory.Bucket> buckets = service.history(HistoryWindow.HOUR).buckets();
+            assertThat(checksIn(buckets.get(117))).isZero();
+            assertThat(checksIn(buckets.get(118))).isEqualTo(1);
+            assertThat(checksIn(buckets.get(119))).isEqualTo(2);
+            assertThat(buckets.stream().mapToInt(SystemHealthServiceTest::checksIn).sum()).isEqualTo(3);
         }
 
         @Test
@@ -201,18 +215,18 @@ class SystemHealthServiceTest {
             clock.setInstant(NOW.plusSeconds(10));
             service.current();
 
-            assertThat(service.history()).hasSize(1);
+            assertThat(service.history(HistoryWindow.HOUR).buckets().stream()
+                    .mapToInt(SystemHealthServiceTest::checksIn).sum()).isEqualTo(1);
         }
 
         @Test
-        void withoutASizeAnHourIsKept() {
+        void withoutSettingsTheDefaultsApply() {
             HealthProperties defaults = new HealthProperties(null, null, null, null);
 
-            assertThat(defaults.historySize()).isEqualTo(120);
+            assertThat(defaults.historyRetention()).isEqualTo(Duration.ofDays(7));
             assertThat(defaults.checkInterval()).isEqualTo(Duration.ofSeconds(30));
             assertThat(defaults.degradedAfter()).isEqualTo(Duration.ofSeconds(2));
             assertThat(defaults.checkTimeout()).isEqualTo(Duration.ofSeconds(5));
-            assertThat(new HealthProperties(null, null, null, 0).historySize()).isEqualTo(120);
         }
     }
 
@@ -303,7 +317,7 @@ class SystemHealthServiceTest {
                 }
             };
             HealthProperties shortTimeout =
-                    new HealthProperties(Duration.ofSeconds(30), Duration.ofSeconds(2), Duration.ofMillis(100), 3);
+                    new HealthProperties(Duration.ofSeconds(30), Duration.ofSeconds(2), Duration.ofMillis(100), Duration.ofMinutes(1));
             // On threads of their own, so the check can give up waiting for it
             SystemHealthService withThreads = new SystemHealthService(List.of(backend, hanging), history,
                     shortTimeout, clock, command -> Thread.ofVirtual().start(command), System::nanoTime);
@@ -359,6 +373,11 @@ class SystemHealthServiceTest {
             assertThat(db.status()).isEqualTo(ComponentStatus.UNKNOWN);
             assertThat(db.reason()).isEqualTo("The check could not finish");
         }
+    }
+
+    /** How many checks an interval has: every component is in every check. */
+    private static int checksIn(HealthHistory.Bucket bucket) {
+        return bucket.components().stream().mapToInt(HealthHistory.ComponentSummary::checks).max().orElse(0);
     }
 
     private SystemHealthService service(List<ComponentProbe> probes, Executor executor, HealthProperties properties) {

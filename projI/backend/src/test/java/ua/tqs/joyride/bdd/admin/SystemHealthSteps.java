@@ -220,9 +220,11 @@ public class SystemHealthSteps {
     public void theStatusesAreCheckedAgain() {
         assertThat(page.<String>path("checkedAt")).isEqualTo(NOW.plusSeconds(30).toString());
         assertThat(component("DATABASE")).containsEntry("status", "DOWN");
-        // The new check is also the latest point of the response-time chart
-        List<String> history = given().get(SYSTEM_HEALTH + "/history").path("checkedAt");
-        assertThat(history).last().isEqualTo(NOW.plusSeconds(30).toString());
+        // The new check is also in the last interval of the page's history of the last hour
+        Response history = given().queryParam("window", "HOUR").get(SYSTEM_HEALTH + "/history");
+        assertThat(history.<String>path("to")).isEqualTo(NOW.plusSeconds(30).toString());
+        List<String> lastInterval = history.path("buckets[-1].components.findAll { it.component == 'DATABASE' }.worst");
+        assertThat(lastInterval).containsExactly("DOWN");
     }
 
     @Then("every admin gets an in-app notification")
@@ -240,7 +242,7 @@ public class SystemHealthSteps {
 
     @Then("the time it went down and the time it came back are recorded")
     public void theOutageIsRecorded() {
-        Response outages = given().get(OUTAGES);
+        Response outages = given().queryParam("window", "HOUR").get(OUTAGES);
         assertThat(outages.statusCode()).isEqualTo(200);
         assertThat(outages.<List<Map<String, Object>>>path("$")).singleElement().satisfies(outage -> {
             assertThat(outage).containsEntry("component", "DATABASE")

@@ -7,10 +7,14 @@ import java.net.http.HttpTimeoutException;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.TimeoutException;
@@ -20,6 +24,9 @@ import java.util.concurrent.TimeoutException;
  * status, the reason shown to the admin, and when a component went down or came back.
  */
 public final class HealthRules {
+
+    /** How many intervals a window of the history is split into (e.g. 30 seconds each for an hour). */
+    public static final int HISTORY_BUCKETS = 120;
 
     /** How far down the causes of a failure the reason is looked for, in case they loop. */
     private static final int MAX_CAUSES = 20;
@@ -100,6 +107,61 @@ public final class HealthRules {
             }
         }
         return events;
+    }
+
+    /**
+     * The checks from {@code from} to {@code to} (both included), in {@code count} equal intervals, oldest first: per
+     * component, its average and slowest response time over the checks it answered, its worst status, and how many
+     * checks there were. An interval without checks has no components. Checks outside the window are left out.
+     */
+    public static List<HealthHistory.Bucket> buckets(Collection<SystemHealth> checks, Instant from, Instant to,
+            int count) {
+        long sizeNanos = Duration.between(from, to).toNanos() / count;
+        if (sizeNanos <= 0) {
+            throw new IllegalArgumentException("The window must be longer than " + count + " ns");
+        }
+        List<List<SystemHealth>> grouped = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            grouped.add(new ArrayList<>());
+        }
+        for (SystemHealth check : checks) {
+            Instant at = check.checkedAt();
+            if (!at.isBefore(from) && !at.isAfter(to)) {
+                int index = (int) Math.min(count - 1, Duration.between(from, at).toNanos() / sizeNanos);
+                grouped.get(index).add(check);
+            }
+        }
+        List<HealthHistory.Bucket> buckets = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            Instant start = from.plusNanos(sizeNanos * i);
+            Instant end = i == count - 1 ? to : from.plusNanos(sizeNanos * (i + 1));
+            buckets.add(new HealthHistory.Bucket(start, end, summarize(grouped.get(i))));
+        }
+        return buckets;
+    }
+
+    private static List<HealthHistory.ComponentSummary> summarize(List<SystemHealth> checks) {
+        Map<SystemComponent, List<ComponentHealth>> byComponent = new EnumMap<>(SystemComponent.class);
+        for (SystemHealth check : checks) {
+            for (ComponentHealth component : check.components()) {
+                byComponent.computeIfAbsent(component.component(), key -> new ArrayList<>()).add(component);
+            }
+        }
+        List<HealthHistory.ComponentSummary> summaries = new ArrayList<>();
+        byComponent.forEach((component, healths) -> {
+            List<Long> answered = healths.stream()
+                    .filter(health -> health.status() == ComponentStatus.UP
+                            || health.status() == ComponentStatus.DEGRADED)
+                    .map(ComponentHealth::responseTimeMs)
+                    .filter(Objects::nonNull)
+                    .toList();
+            Long average = answered.isEmpty() ? null
+                    : Math.round(answered.stream().mapToLong(Long::longValue).average().orElseThrow());
+            Long max = answered.stream().max(Comparator.naturalOrder()).orElse(null);
+            ComponentStatus worst = overall(healths.stream().map(ComponentHealth::status).toList());
+            summaries.add(new HealthHistory.ComponentSummary(component, average, max, worst, healths.size()));
+        });
+        return summaries;
     }
 
     private static Optional<String> networkReason(Throwable cause) {

@@ -1,5 +1,6 @@
 package ua.tqs.joyride.service.health;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -29,10 +30,12 @@ public class OutageHistory {
 
     private final ComponentOutageRepository outages;
     private final NotificationService notifications;
+    private final Clock clock;
 
-    public OutageHistory(ComponentOutageRepository outages, NotificationService notifications) {
+    public OutageHistory(ComponentOutageRepository outages, NotificationService notifications, Clock clock) {
         this.outages = outages;
         this.notifications = notifications;
+        this.clock = clock;
     }
 
     /** Records these changes, in their order. */
@@ -46,10 +49,11 @@ public class OutageHistory {
         }
     }
 
-    /** The latest outages, newest first. */
+    /** The outages of this window, up to now: those still going on or that ended in it, newest first. */
     @Transactional(readOnly = true)
-    public List<ComponentOutage> latest() {
-        return outages.findTop50ByOrderByStartedAtDesc();
+    public List<ComponentOutage> of(HistoryWindow window) {
+        return outages.findTop200ByEndedAtIsNullOrEndedAtGreaterThanEqualOrderByStartedAtDesc(
+                clock.instant().minus(window.duration()));
     }
 
     private void wentDown(OutageEvent event) {

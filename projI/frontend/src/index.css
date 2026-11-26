@@ -11,6 +11,14 @@
   --color-brand-navy: #16243f;
 }
 
+/*
+ * The page keeps the room of the scrollbar even when it has none, so a short page and a long one have the same width
+ * and nothing centred moves when switching between them (e.g. the admin navigation).
+ */
+html {
+  scrollbar-gutter: stable;
+}
+
 @layer components {
   /*
    * Rectangular button whose top-left and bottom-right corners are cut off on hover (and keyboard focus).

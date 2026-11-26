@@ -27,8 +27,9 @@ import org.springframework.stereotype.Service;
  * The health of the platform (SCRUM-46). {@link #check()} asks every component at once ({@link ComponentProbe}),
  * times each answer and keeps the result in memory, so the admin still sees it while the database is down. Every
  * {@code joyride.health.check-interval} the {@link SystemHealthMonitor} checks again (AC4); {@link #current()} gives
- * the last result, or checks again when it is that old. The last {@code joyride.health.history-size} checks are kept
- * for the response-time chart ({@link #history()}), in memory too: they start again when the backend restarts.
+ * the last result, or checks again when it is that old. The checks of the last {@code joyride.health.history-retention}
+ * (7 days) are kept for the response times of the page ({@link #history(HistoryWindow)}), in memory too: they start
+ * again when the backend restarts.
  * <p>
  * When a component goes down or comes back, {@link OutageHistory} records it and tells the admins (AC5). If that fails
  * (e.g. the database is the component that is down), the changes wait in memory and are recorded, in their order, at
@@ -49,7 +50,7 @@ public class SystemHealthService {
 
     /** The last check, or null before the first one. Guarded by {@code this}. */
     private SystemHealth last;
-    /** The latest checks, oldest first, at most {@code history-size}. Guarded by {@code this}. */
+    /** The checks of the last {@code history-retention}, oldest first. Guarded by {@code this}. */
     private final Deque<SystemHealth> history = new ArrayDeque<>();
     /** Changes not recorded yet, oldest first. Guarded by {@code this}. */
     private final List<OutageEvent> unrecorded = new ArrayList<>();
@@ -96,14 +97,20 @@ public class SystemHealthService {
         return next;
     }
 
-    /** The latest checks, oldest first: at most {@code history-size}, i.e. the last hour. */
-    public synchronized List<SystemHealth> history() {
-        return List.copyOf(history);
+    /**
+     * The response times and statuses of this window, up to now, in {@link HealthRules#HISTORY_BUCKETS} equal
+     * intervals (e.g. 30 seconds each for the last hour): what the System Health page draws.
+     */
+    public synchronized HealthHistory history(HistoryWindow window) {
+        Instant to = clock.instant();
+        Instant from = to.minus(window.duration());
+        return new HealthHistory(window, from, to, HealthRules.buckets(history, from, to, HealthRules.HISTORY_BUCKETS));
     }
 
     private void remember(SystemHealth health) {
         history.addLast(health);
-        while (history.size() > properties.historySize()) {
+        Instant oldest = health.checkedAt().minus(properties.historyRetention());
+        while (history.getFirst().checkedAt().isBefore(oldest)) {
             history.removeFirst();
         }
     }
