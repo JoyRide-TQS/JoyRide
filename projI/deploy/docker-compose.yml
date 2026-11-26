@@ -47,13 +47,13 @@ services:
       args:
         # Stripe's publishable key (pk_test_...) for the card form; public by design
         STRIPE_PUBLIC_KEY: ${STRIPE_PUBLIC_KEY:-}
-    image: ${IMAGE_REGISTRY:-ghcr.io/joyride-tqs}/joyride-frontend:${IMAGE_TAG:-latest}
+    image: ${IMAGE_REGISTRY:-ghcr.io/joyride-tqs}/joyride-frontend:${IMAGE_TAG:-local}
     restart: unless-stopped
     networks: [edge]
 
   backend:
     build: ../backend
-    image: ${IMAGE_REGISTRY:-ghcr.io/joyride-tqs}/joyride-backend:${IMAGE_TAG:-latest}
+    image: ${IMAGE_REGISTRY:-ghcr.io/joyride-tqs}/joyride-backend:${IMAGE_TAG:-local}
     restart: unless-stopped
     environment:
       # prod: addresses from the environment. The platform starts with no data (no "demo"), and never "dev" here.
@@ -105,7 +105,7 @@ services:
   keycloak:
     # Keycloak 26.4.0 with the JoyRide login theme
     build: ../keycloak-theme
-    image: ${IMAGE_REGISTRY:-ghcr.io/joyride-tqs}/joyride-keycloak:${IMAGE_TAG:-latest}
+    image: ${IMAGE_REGISTRY:-ghcr.io/joyride-tqs}/joyride-keycloak:${IMAGE_TAG:-local}
     restart: unless-stopped
     command: ["start", "--import-realm"]
     environment:
