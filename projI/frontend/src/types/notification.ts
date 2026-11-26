@@ -10,4 +10,6 @@ export interface AppNotification {
   tripId: string | null
   /** An instant, ISO 8601 */
   createdAt: string
+  /** Whether the user has read it */
+  read: boolean
 }

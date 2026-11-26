@@ -18,6 +18,8 @@ const labelClass = 'block text-sm font-medium text-gray-700'
 
 interface OpenTicketFormProps {
   vehicle: Vehicle
+  /** What the description starts with, e.g. what a tourist reported (SCRUM-65) */
+  initialDescription?: string
   onCancel: () => void
   onOpened: (ticket: MaintenanceTicket) => void
 }
@@ -27,10 +29,10 @@ interface OpenTicketFormProps {
  * sets the SLA deadline (BR29). The vehicle goes into maintenance and, if it was reserved, leaves its scheduled trips.
  * The API checks everything: a field it refuses is shown next to it (400), any other reason above the buttons (422).
  */
-export function OpenTicketForm({ vehicle, onCancel, onOpened }: OpenTicketFormProps) {
+export function OpenTicketForm({ vehicle, initialDescription = '', onCancel, onOpened }: OpenTicketFormProps) {
   const queryClient = useQueryClient()
   const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState(initialDescription)
   const [priority, setPriority] = useState<MaintenancePriority | null>(null)
   const [noPriority, setNoPriority] = useState(false)
 

@@ -14,8 +14,9 @@ export function codeLabel(code: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-/** "Tuk-tuk", "Tourist train", "Moliceiro"; a type the web UI does not know yet, e.g. E_BIKE, becomes "E bike". */
-export function vehicleLabel(type: VehicleType): string {
+/** "Tuk-tuk", "Tourist train", "Moliceiro"; a type the web UI does not know yet, e.g. E_BIKE, becomes "E bike". A trip waiting for a vehicle has no type. */
+export function vehicleLabel(type: VehicleType | null): string {
+  if (type === null) return 'Vehicle to be assigned'
   return VEHICLE_LABELS[type] ?? codeLabel(type)
 }
 

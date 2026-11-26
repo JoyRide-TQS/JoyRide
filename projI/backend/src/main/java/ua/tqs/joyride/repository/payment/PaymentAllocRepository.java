@@ -1,6 +1,7 @@
 package ua.tqs.joyride.repository.payment;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -20,4 +21,29 @@ public interface PaymentAllocRepository extends JpaRepository<PaymentAlloc, UUID
             where a.booking.id = :bookingId and a.payment.method.method in :methods
             """)
     boolean isPaidWith(@Param("bookingId") UUID bookingId, @Param("methods") Collection<PaymentMethodType> methods);
+
+    /**
+     * The allocations of the tourist's paid bookings that the dashboard lists (SCRUM-68): a payment that went through
+     * (SUCCEEDED, or REFUNDED once its bookings were cancelled) of a CONFIRMED or COMPLETED booking, with the booking,
+     * its trip (company, hub, vehicle type), its itinerary and the payment's method.
+     */
+    @Query("""
+            select a from PaymentAlloc a
+                join fetch a.payment p
+                left join fetch p.method
+                join fetch a.booking b
+                join fetch b.status s
+                left join fetch b.itinerary
+                join fetch b.trip t
+                left join fetch t.company
+                left join fetch t.hub
+                left join fetch t.vehicle v
+                left join fetch v.type
+            where b.tourist.userId = :touristId
+                and p.status in (ua.tqs.joyride.entity.payment.PaymentStatus.SUCCEEDED,
+                    ua.tqs.joyride.entity.payment.PaymentStatus.REFUNDED)
+                and s.status in (ua.tqs.joyride.entity.tourist.BookingState.CONFIRMED,
+                    ua.tqs.joyride.entity.tourist.BookingState.COMPLETED)
+            """)
+    List<PaymentAlloc> findShownOfTourist(@Param("touristId") UUID touristId);
 }

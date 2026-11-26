@@ -38,6 +38,10 @@ public class Notification extends BaseEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** Whether the user has read it (SCRUM-65) */
+    @Column(name = "is_read", nullable = false)
+    private boolean read;
+
     public User getUser() {
         return user;
     }
@@ -76,5 +80,13 @@ public class Notification extends BaseEntity {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public boolean isRead() {
+        return read;
+    }
+
+    public void setRead(boolean read) {
+        this.read = read;
     }
 }
