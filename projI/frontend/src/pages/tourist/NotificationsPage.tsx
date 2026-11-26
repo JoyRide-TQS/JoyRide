@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { MessageCard } from '../../components/notifications/MessageCard'
 import { Notice } from '../../components/operator/PageParts'
 import { primaryButton } from '../../components/operator/ui'
-import { CalendarIcon, ClockIcon, CloseIcon, MessageIcon, VehicleIcon } from '../../components/tourist/icons'
+import { BellIcon, CalendarIcon, ClockIcon, CloseIcon, MessageIcon, VehicleIcon } from '../../components/tourist/icons'
 import { useMarkRead } from '../../hooks/useMarkRead'
 import { useNotifications } from '../../hooks/useNotifications'
 import { apiErrorMessage } from '../../services/ApiError'
@@ -16,6 +16,8 @@ const KINDS: Record<NotificationType, { title: string; icon: typeof CalendarIcon
   TRIP_TIMES_CORRECTED: { title: 'Trip times corrected', icon: ClockIcon },
   // SCRUM-56: the trip's vehicle was taken out of service; the booking stays while another one is assigned
   TRIP_VEHICLE_WITHDRAWN: { title: 'Vehicle taken out of service', icon: VehicleIcon },
+  // SCRUM-46: only admins get these, on their own page (AdminNotificationsPage)
+  SYSTEM_COMPONENT_DOWN: { title: 'Component down', icon: BellIcon },
 }
 
 /**
