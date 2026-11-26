@@ -8,7 +8,8 @@
 #     /auth/     -> keycloak (login and sign-up pages; KC_HTTP_RELATIVE_PATH=/auth)
 #     /          -> frontend (the web UI's own nginx, with the Content Security Policy)
 # HTTPS is required: the login (keycloak-js) only works in a secure context (HTTPS or localhost).
-# The backend's /actuator is never forwarded. /grafana joins when Grafana exists (planned).
+# The backend's /actuator, Keycloak's admin console and API (/auth/admin) and its master realm are never forwarded.
+# /grafana joins when Grafana exists (planned).
 
 server {
     listen 80;
@@ -52,6 +53,13 @@ server {
         set $backend http://backend:8080;
         # No URI part after the variable: the request's path (/api/v1/...) is passed unchanged
         proxy_pass $backend;
+    }
+
+    # Keycloak's admin console and admin API, and the master realm, stay inside the Docker networks: the backend and
+    # keycloak-init reach them at keycloak:8080. Admins use the admin CLI on the VM (README.md). A regex location wins
+    # over the /auth/ prefix below; the anchor keeps it to whole path segments.
+    location ~ ^/auth/(admin|realms/master)(/|$) {
+        return 404;
     }
 
     location /auth/ {

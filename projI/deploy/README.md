@@ -8,11 +8,11 @@ Today there is one environment, project `joyride`, at `https://deti-tqs-11.ua.pt
 | :--- | :--- |
 | `https://deti-tqs-11.ua.pt/` | Web UI |
 | `https://deti-tqs-11.ua.pt/api/` | REST API |
-| `https://deti-tqs-11.ua.pt/auth/` | Keycloak (login pages; admin console at `/auth/admin`) |
+| `https://deti-tqs-11.ua.pt/auth/` | Keycloak (login and sign-up pages of the `joyride` realm) |
 
 HTTP (port 80) only redirects to HTTPS. HTTPS is required: the login (keycloak-js) only works in a secure context.
-Only the proxy publishes ports; the database and the backend's `/actuator` are reachable only inside the Docker
-networks. Prometheus and Grafana (`/grafana`) are planned.
+Only the proxy publishes ports; the database, the backend's `/actuator`, Keycloak's admin console and API
+(`/auth/admin`) and its `master` realm are reachable only inside the Docker networks (the proxy answers 404). Prometheus and Grafana (`/grafana`) are planned.
 
 The deploy is manual for now; continuous delivery (GitHub Actions pushing images to GHCR) is planned. Only one account
 on the VM owns the deploy: the others never run `docker compose` on it, so there is one copy of the repository, of
@@ -87,6 +87,20 @@ docker compose -p joyride logs -f backend     # follow the backend's log
 docker compose -p joyride restart backend     # restart one service
 docker compose -p joyride down                # stop everything, keeping the data
 ```
+
+## Keycloak administration
+
+The proxy does not serve Keycloak's admin console (`/auth/admin`) nor the `master` realm. JoyRide's accounts and roles
+are managed in the web UI (`/admin/accounts`); for anything else, use Keycloak's admin CLI inside its container, logged
+in as the master admin of `.env` (`KEYCLOAK_ADMIN_USER`, `KEYCLOAK_ADMIN_PASSWORD`):
+
+```bash
+docker compose -p joyride exec keycloak /opt/keycloak/bin/kcadm.sh config credentials \
+  --server http://localhost:8080/auth --realm master --user admin   # asks for the password
+docker compose -p joyride exec keycloak /opt/keycloak/bin/kcadm.sh get users -r joyride -q email=someone@example.com
+```
+
+The login is kept in the container (`~/.keycloak/kcadm.config`) until it is recreated.
 
 ## Stripe (test mode)
 
