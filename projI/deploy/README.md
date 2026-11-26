@@ -37,8 +37,6 @@ On the VM, as the deploy account:
     ```
 4. Create `.env` from the example and fill in every empty value: the passwords and secrets with long random values
     (`openssl rand -hex 32`), and the platform admin's email. Compose refuses to start while a required one is empty.
-    The demonstration operator and tourist are optional (created only with both email and password): on a VM
-    reachable beyond the demonstration, leave them empty or give them strong passwords.
     ```bash
     cp .env.example .env
     chmod 600 .env
@@ -57,14 +55,12 @@ On the VM, as the deploy account:
     ```
 6. Open `https://deti-tqs-11.ua.pt` and accept the certificate warning, or import `certs/ca.crt` into the browser as a
     trusted authority (it can only vouch for `deti-tqs-11.ua.pt`). Log in with `JOYRIDE_ADMIN_EMAIL`.
-7. Give the demonstration operator (`JOYRIDE_OPERATOR_EMAIL`) a company: as the admin, in Accounts, set its company to
-    Ria Tours.
+7. Register the companies with their first operators (Companies); tourists sign up themselves.
 
 ## Data
 
-- The `demo` profile loads the demonstration dataset (`backend/src/main/resources/db/demo`: three companies, their
-  hubs, vehicles, drivers and trips over the following 4 weeks) **once, on an empty database**. It never loads again,
-  so what the platform gathers is kept across deploys.
+- The platform starts with no data: Flyway creates the schema, and the only account is the platform admin. No
+  demonstration or development data is loaded (`SPRING_PROFILES_ACTIVE=prod`).
 - The data lives in the `joyride_db-data` volume. `docker compose down` keeps it; **`down -v` deletes it** (and
   Keycloak's accounts with it).
 - Back up the database before risky changes:

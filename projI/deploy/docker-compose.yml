@@ -55,8 +55,7 @@ services:
     image: ${IMAGE_REGISTRY:-ghcr.io/joyride-tqs}/joyride-backend:${IMAGE_TAG:-local}
     restart: unless-stopped
     environment:
-      # prod: addresses from the environment; demo: the demonstration data, loaded once on an empty database (db/demo),
-      # only when .env asks for it (.env.example does). Never "dev" here.
+      # prod: addresses from the environment. The platform starts with no data (no "demo"), and never "dev" here.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       JOYRIDE_PUBLIC_URL: ${JOYRIDE_PUBLIC_URL:?set JOYRIDE_PUBLIC_URL in .env}
       JOYRIDE_KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
@@ -140,7 +139,7 @@ services:
       start_period: 60s
 
   # One-shot, on every `up`: the backend's service account (secret and roles), the web UI's client address
-  # (JOYRIDE_PUBLIC_URL) and the platform admin and demonstration accounts, if they do not exist
+  # (JOYRIDE_PUBLIC_URL) and the platform admin, if it does not exist. No other accounts: the admin creates them
   keycloak-init:
     image: quay.io/keycloak/keycloak:26.4.0
     entrypoint: ["/bin/bash", "/opt/keycloak/init/create-users.sh"]
@@ -152,10 +151,6 @@ services:
       JOYRIDE_BACKEND_CLIENT_SECRET: ${JOYRIDE_BACKEND_CLIENT_SECRET:?set JOYRIDE_BACKEND_CLIENT_SECRET in .env}
       JOYRIDE_ADMIN_EMAIL: ${JOYRIDE_ADMIN_EMAIL:?set JOYRIDE_ADMIN_EMAIL in .env}
       JOYRIDE_ADMIN_PASSWORD: ${JOYRIDE_ADMIN_PASSWORD:?set JOYRIDE_ADMIN_PASSWORD in .env}
-      JOYRIDE_OPERATOR_EMAIL: ${JOYRIDE_OPERATOR_EMAIL:-}
-      JOYRIDE_OPERATOR_PASSWORD: ${JOYRIDE_OPERATOR_PASSWORD:-}
-      JOYRIDE_TOURIST_EMAIL: ${JOYRIDE_TOURIST_EMAIL:-}
-      JOYRIDE_TOURIST_PASSWORD: ${JOYRIDE_TOURIST_PASSWORD:-}
     volumes:
       - ../keycloak/create-users.sh:/opt/keycloak/init/create-users.sh:ro
     networks: [internal]
