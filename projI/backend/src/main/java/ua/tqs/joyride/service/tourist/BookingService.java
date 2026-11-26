@@ -265,7 +265,7 @@ public class BookingService {
 
     private static BookingDetailsResponse toDetails(Booking booking, Instant now) {
         return new BookingDetailsResponse(booking.getId(), booking.getSeats(), booking.getPrice(),
-                stateAt(booking, now), booking.getCreatedAt().plus(TIME_TO_PAY),
+                stateAt(booking, now), booking.getExpiresAt(),
                 booking.getItinerary() == null ? null : booking.getItinerary().getId(), tripDetails(booking.getTrip()));
     }
 
@@ -276,12 +276,6 @@ public class BookingService {
                 trip.getVehicle() == null ? null : trip.getVehicle().getType().getType(),
                 trip.getHub() == null ? null : trip.getHub().getName(),
                 trip.getScheduledStart(), trip.getScheduledEnd(), trip.getPrice());
-<<<<<<< HEAD
-        return new BookingDetailsResponse(booking.getId(), booking.getSeats(), booking.getPrice(),
-                stateAt(booking, now), booking.getExpiresAt(),
-                booking.getItinerary() == null ? null : booking.getItinerary().getId(), tripDetails);
-=======
->>>>>>> SCRUM-69-vehicles-todaystrips-tickets-dashboard
     }
 
     private static BookingResponse toResponse(Booking booking) {

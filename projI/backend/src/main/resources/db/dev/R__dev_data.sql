@@ -190,10 +190,7 @@ FROM (VALUES
 ) AS v(id, seats, price, status, trip, code, minutes_ago)
 JOIN booking_status s ON s.status = v.status
 ON CONFLICT (id) DO UPDATE SET seats = EXCLUDED.seats, status_id = EXCLUDED.status_id, trip_id = EXCLUDED.trip_id,
-<<<<<<< HEAD
     code = EXCLUDED.code, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at;
-=======
-    code = EXCLUDED.code, created_at = EXCLUDED.created_at;
 
 -- ---------------------------------------------------------------------------
 -- A trip taken five days ago (SCRUM-57: COMPLETED, with its actual times), for the past bookings of the dashboard.
@@ -241,9 +238,9 @@ FROM (VALUES
 WHERE pg_temp.dev_tourist() IS NOT NULL
 ON CONFLICT DO NOTHING;
 
-INSERT INTO booking (id, seats, price, status_id, tourist_id, trip_id, itinerary_id, code, created_at)
+INSERT INTO booking (id, seats, price, status_id, tourist_id, trip_id, itinerary_id, code, created_at, expires_at)
 SELECT v.id::uuid, v.seats, v.price, s.id, pg_temp.dev_tourist(), v.trip::uuid, v.itinerary::uuid, v.code,
-    now() - v.minutes_ago * INTERVAL '1 minute'
+    now() - v.minutes_ago * INTERVAL '1 minute', now() - v.minutes_ago * INTERVAL '1 minute' + INTERVAL '15 minutes'
 FROM (VALUES
     ('d0000000-0000-4000-8000-00000000f001', 2, 44.00, 'CONFIRMED', 'd0000000-0000-4000-8000-000000001002', NULL,                                   'DEV-T001', 2 * 1440 + 5),
     ('d0000000-0000-4000-8000-00000000f002', 2, 44.00, 'COMPLETED', 'd0000000-0000-4000-8000-000000001008', NULL,                                   'DEV-T002', 7 * 1440 + 5),
@@ -256,7 +253,7 @@ JOIN booking_status s ON s.status = v.status
 WHERE pg_temp.dev_tourist() IS NOT NULL
 ON CONFLICT (id) DO UPDATE SET seats = EXCLUDED.seats, price = EXCLUDED.price, status_id = EXCLUDED.status_id,
     tourist_id = EXCLUDED.tourist_id, trip_id = EXCLUDED.trip_id, itinerary_id = EXCLUDED.itinerary_id,
-    code = EXCLUDED.code, created_at = EXCLUDED.created_at;
+    code = EXCLUDED.code, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at;
 
 -- One card payment per purchase (the itinerary's three trips in one, BR25); the one given back whole is REFUNDED
 INSERT INTO payment (id, method_id, amount, tourist_id, status, external_id, created_at)
@@ -327,4 +324,3 @@ JOIN booking b ON b.id = 'd0000000-0000-4000-8000-00000000f002'
 JOIN trip t ON t.id = b.trip_id AND t.vehicle_id IS NOT NULL
 WHERE pg_temp.dev_tourist() IS NOT NULL
 ON CONFLICT (id) DO UPDATE SET description = EXCLUDED.description, created_at = EXCLUDED.created_at;
->>>>>>> SCRUM-69-vehicles-todaystrips-tickets-dashboard
