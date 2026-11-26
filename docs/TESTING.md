@@ -119,6 +119,16 @@ Do not rename the workflow: `ai-triage.yml` depends on its name.
 | `xray-script-test` | Tests of the Xray import script | PRs and pushes to `dev` or `main` |
 | `xray-import` | Cucumber results into Xray; only warns when Xray or Jira are down | Pushes to `dev` or `main` (a manual run is a dry run) |
 | `e2e` | Playwright against Docker Compose; skips while there are no tests | Pushes to `main` and manual runs |
+| `publish-images` | Builds and pushes `backend`, `frontend` and `keycloak` images to GHCR (`sha-<commit>`, `latest`) | Pushes to `main` after all quality and security checks pass |
+
+### Delivery and runner workflows
+
+| Workflow | What it does | When |
+|---|---|---|
+| `cd.yml` | Syncs `~/joyride` on the VM, pulls the `sha-<commit>` images from GHCR, runs `docker compose up -d --no-build`, checks health and prunes unused images | After `CI` succeeds on a push to `main` (self-hosted runner `joyride-vm`) |
+| `runner-test.yml` | Prints `whoami`, Docker/Compose versions and checks that `~/joyride/projI/deploy/.env` exists | Manual (`workflow_dispatch`, self-hosted runner `joyride-vm`) |
+
+Self-hosted workflows never run on `pull_request`. See [`projI/deploy/README.md`](../projI/deploy/README.md#continuous-deployment) for setup and rollback.
 
 Load tests are not in CI *(planned)*.
 

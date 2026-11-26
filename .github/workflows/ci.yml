@@ -12,11 +12,14 @@
 #   xray-import       Cucumber results imported into Xray, in the active Jira sprint (never fails the run)
 # Push to main or manual run only:
 #   e2e               Playwright end-to-end tests of the web UI against the Docker Compose stack
+# Push to main only (after all quality and security jobs pass):
+#   publish-images    builds and pushes backend, frontend and keycloak images to GHCR (sha-<commit> and latest)
 #
 # Repository secrets: SONAR_TOKEN, SONAR_HOST_URL, NVD_API_KEY, XRAY_CLIENT_ID, XRAY_CLIENT_SECRET,
 #                     JIRA_EMAIL, JIRA_API_TOKEN
 # Repository variables: SONAR_ORGANIZATION (SonarCloud only), XRAY_PROJECT_KEY (defaults to SCRUM),
-#                       JIRA_BASE_URL (defaults to https://joyride-tqs.atlassian.net), JIRA_BOARD_ID (defaults to 1)
+#                       JIRA_BASE_URL (defaults to https://joyride-tqs.atlassian.net), JIRA_BOARD_ID (defaults to 1),
+#                       STRIPE_PUBLIC_KEY (optional Stripe test publishable key built into the frontend image)
 # Failure notification: GitHub emails the author of the run when a job fails.
 
 name: CI
@@ -342,3 +345,49 @@ jobs:
         if: always() && steps.tests.outputs.present == 'true'
         working-directory: projI
         run: docker compose down -v
+
+  # GHCR: builds and publishes the container images of every service we own after all quality and
+  # security checks pass on main. Continuous deployment (.github/workflows/cd.yml) pulls the
+  # sha-<commit> tag on the VM.
+  publish-images:
+    name: Publish images (${{ matrix.service }})
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [lint, build, dependency-check, container-scan, xray-script-test, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: backend
+            context: projI/backend
+          - service: frontend
+            context: projI/frontend
+          - service: keycloak
+            context: projI/keycloak-theme
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.service }} image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ghcr.io/joyride-tqs/joyride-${{ matrix.service }}:sha-${{ github.sha }}
+            ghcr.io/joyride-tqs/joyride-${{ matrix.service }}:latest
+          build-args: ${{ matrix.service == 'frontend' && format('STRIPE_PUBLIC_KEY={0}', vars.STRIPE_PUBLIC_KEY) || '' }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}

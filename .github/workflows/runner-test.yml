@@ -1,0 +1,23 @@
+# Manual smoke test of the self-hosted runner on the DETI VM.
+# Checks the runner user, Docker / Compose versions and that the deploy .env file is present
+# without ever printing its contents.
+
+name: Runner test
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check-runner:
+    name: Verify self-hosted runner
+    runs-on: [self-hosted, joyride-vm]
+    timeout-minutes: 5
+    steps:
+      - name: Check user, Docker and deploy environment file
+        run: |
+          whoami
+          docker --version
+          docker compose version
+          ls -l "$HOME/joyride/projI/deploy/.env"

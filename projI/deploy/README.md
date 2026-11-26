@@ -15,9 +15,9 @@ Only the proxy publishes ports; the database, the backend's `/actuator`, Keycloa
 (`/auth/admin`) and its `master` realm are reachable only inside the Docker networks (the proxy answers 404).
 Prometheus and Grafana (`/grafana`) are planned.
 
-The deploy is manual for now; continuous delivery (GitHub Actions pushing images to GHCR) is planned. Only one account
-on the VM owns the deploy: the others never run `docker compose` on it, so there is one copy of the repository, of
-`.env` and of the certificate.
+Merges into `main` deploy automatically through GitHub Actions and GHCR (see [Continuous deployment](#continuous-deployment));
+manual deploys (`up -d --build`) remain supported as a fallback. Only one account on the VM owns the deploy: the others
+never run `docker compose` on it, so there is one copy of the repository, of `.env` and of the certificate.
 
 ## First deploy
 
@@ -68,7 +68,7 @@ On the VM, as the deploy account:
   docker compose -p joyride exec -T db pg_dumpall -U joyride > ~/joyride-backup-$(date +%F).sql
   ```
 
-## Later deploys
+## Later deploys (manual)
 
 ```bash
 cd ~/joyride/projI/deploy
@@ -77,6 +77,73 @@ docker compose -p joyride --env-file .env up -d --build
 ```
 
 Flyway applies new migrations when the backend starts. Changes to `.env` are applied by the same command.
+
+## Continuous deployment
+
+Pushes to `main` (merged pull requests) deploy automatically without building images on the VM:
+
+1. **CI (`.github/workflows/ci.yml`)** runs formatting, unit/integration/Cucumber tests, coverage, SonarQube, OWASP
+    Dependency-Check, Trivy container scan, Xray script tests and Playwright E2E tests.
+2. When every quality and security check passes on `main`, the `publish-images` job builds and pushes `backend`,
+    `frontend` and `keycloak` to GHCR (`ghcr.io/joyride-tqs/joyride-<service>`) with two tags: `sha-<commit>` and
+    `latest`. If the `STRIPE_PUBLIC_KEY` repository variable is set, it is baked into the `frontend` image.
+3. **CD (`.github/workflows/cd.yml`)** triggers on `workflow_run` when `CI` succeeds on a push to `main`. It runs on
+    the VM's self-hosted runner (`[self-hosted, joyride-vm]`, `environment: production`, concurrency group `deploy`) and:
+    - updates `~/joyride` with `git fetch origin` and `git checkout --detach <head_sha>` so Compose and config files
+      match the built images;
+    - logs in to GHCR with `GITHUB_TOKEN`;
+    - runs `docker compose -p joyride --env-file .env pull` and `up -d --no-build --remove-orphans` with
+      `IMAGE_TAG=sha-<head_sha>`;
+    - waits (up to ~2.5 min) for the backend's `/actuator/health` inside the container and for the HTTPS proxy at
+      `https://localhost/` (failing with the last 50 backend log lines if unhealthy);
+    - runs `docker image prune -f`.
+
+### Setting up the self-hosted runner on the VM
+
+Run these steps once as the deploy account (the owner of `~/joyride`, with access to Docker and SSH pull access to
+`origin`):
+
+1. In GitHub, open **Settings → Actions → Runners → New self-hosted runner** (Linux x64) and follow the download and
+    configure commands on the VM, adding the custom label `joyride-vm`:
+    ```bash
+    ./config.sh --url https://github.com/JoyRide-TQS/JoyRide --token <REGISTRATION_TOKEN> --labels joyride-vm
+    ```
+2. Install and start the runner as a systemd service so it survives reboots:
+    ```bash
+    sudo ./svc.sh install
+    sudo ./svc.sh start
+    sudo ./svc.sh status
+    ```
+3. If the GHCR packages (`joyride-backend`, `joyride-frontend`, `joyride-keycloak`) are private, grant the repository
+    read access in each package's **Package settings → Manage Actions access**.
+4. Verify the runner by triggering **Runner test** (`.github/workflows/runner-test.yml`) manually from the Actions tab;
+    it prints the user, Docker and Compose versions and confirms `~/joyride/projI/deploy/.env` exists without printing
+    its contents.
+
+### Rollback
+
+To roll back to a previous commit `<previous-sha>` whose images were published to GHCR:
+
+```bash
+cd ~/joyride
+git fetch origin
+git checkout --detach <previous-sha>
+cd ~/joyride/projI/deploy
+IMAGE_TAG=sha-<previous-sha> docker compose -p joyride --env-file .env pull
+IMAGE_TAG=sha-<previous-sha> docker compose -p joyride --env-file .env up -d --no-build --remove-orphans
+```
+
+If the newer release applied an incompatible Flyway migration, restore the database backup taken before the change.
+
+### Limitations
+
+- Deployment only runs while the VM is up and the self-hosted runner service is online (if offline, the job queues
+  until the runner reconnects or times out).
+- CD does not run tests; it relies on `CI` succeeding on `main` before deploying.
+- `.env` and the TLS certificates in `certs/` are managed manually on the VM and never touched by CD.
+- GitHub only evaluates `workflow_run` workflows present on the default branch, so `cd.yml` activates only after it is
+  merged into `main`.
+- Self-hosted workflows are never triggered on `pull_request` events.
 
 ## Useful commands
 
