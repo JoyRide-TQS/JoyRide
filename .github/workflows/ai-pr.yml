@@ -36,9 +36,9 @@ jobs:
 
             Follow AGENTS.md.
             1. Post ONE top-level comment with `gh pr comment`, titled "AI summary":
-               what changed, which story it belongs to, risks, and missing tests.
+                what changed, which story it belongs to, risks, and missing tests.
             2. Review the diff. Post each concrete finding as an inline comment,
-               prefixed "AI finding:". Suggest a fix when you can.
+                prefixed "AI finding:". Suggest a fix when you can.
             Flag any deleted, disabled or weakened test and any lowered coverage limit.
             Do not approve the pull request.
           claude_args: |
