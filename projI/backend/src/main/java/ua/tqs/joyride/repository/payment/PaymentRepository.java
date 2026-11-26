@@ -1,6 +1,7 @@
 package ua.tqs.joyride.repository.payment;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,4 +48,20 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
             """)
     Optional<Payment> lockPaymentOfBooking(@Param("bookingId") UUID bookingId,
             @Param("methods") Collection<PaymentMethodType> methods);
+
+    /**
+     * The tourist's payments that went through (SUCCEEDED or REFUNDED), whatever became of their bookings, with their
+     * method and the bookings they paid (and their trips and itineraries), for the dashboard's history (SCRUM-68).
+     */
+    @Query("""
+            select distinct p from Payment p
+                left join fetch p.method
+                left join fetch p.bookings b
+                left join fetch b.trip
+                left join fetch b.itinerary
+            where p.tourist.userId = :touristId
+                and p.status in (ua.tqs.joyride.entity.payment.PaymentStatus.SUCCEEDED,
+                    ua.tqs.joyride.entity.payment.PaymentStatus.REFUNDED)
+            """)
+    List<Payment> findChargedOfTourist(@Param("touristId") UUID touristId);
 }

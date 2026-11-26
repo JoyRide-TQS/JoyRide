@@ -16,7 +16,7 @@ export const AREA_PAGES: Record<Role, { to: LinkProps['to']; label: string }[]> 
   TOURIST: [
     { to: '/tourist', label: 'Search' },
     { to: '/tourist/itinerary', label: 'Make your itinerary' },
-    { to: '/tourist/notifications', label: 'Notifications' },
+    { to: '/tourist/bookings', label: 'My bookings' },
   ],
   OPERATOR: [
     { to: '/operator/dashboard', label: 'Dashboard' },
@@ -26,8 +26,6 @@ export const AREA_PAGES: Record<Role, { to: LinkProps['to']; label: string }[]> 
     { to: '/operator/drivers', label: 'Drivers' },
     { to: '/operator/maintenance', label: 'Maintenance' },
   ],
-  ADMIN: [
-    { to: '/admin/companies', label: 'Companies' },
-    { to: '/admin/accounts', label: 'Accounts' },
-  ],
+  // The admin's pages are grouped in their own bar (AdminNav, ADMIN_NAV), so the navbar lists none
+  ADMIN: [],
 }

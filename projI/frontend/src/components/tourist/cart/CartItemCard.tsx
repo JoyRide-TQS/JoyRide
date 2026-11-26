@@ -157,7 +157,7 @@ function RemoveButton({ label, onClick, disabled, corner = false }: RemoveButton
   )
 }
 
-function VehicleBadge({ type }: { type: string }) {
+function VehicleBadge({ type }: { type: string | null }) {
   return (
     <span
       className="flex h-12 w-12 shrink-0 items-center justify-center bg-brand-yellow/25 text-brand-navy"

@@ -35,4 +35,10 @@ public class FakePaymentGatewayAdapter implements PaymentGatewayPort {
     public void refund(String externalId, BigDecimal amount, String idempotencyKey) {
         LOG.info("Fake payment gateway: refund of {} EUR of charge {}", amount, externalId);
     }
+
+    /** Nothing to reach: the fake gateway is always up. */
+    @Override
+    public void checkReachable() {
+        // No request leaves the backend
+    }
 }

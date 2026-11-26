@@ -4,9 +4,10 @@ import { CompanyForm } from '../../components/admin/CompanyForm'
 import { inputClass } from '../../components/admin/FormField'
 import { Initial } from '../../components/admin/Initial'
 import { StatusBadge } from '../../components/admin/StatusBadge'
-import { dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
+import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
+import { dangerButton, dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
 import { Dialog } from '../../components/operator/Dialog'
-import { EmptyState, LoadError, Notice, PageHeader } from '../../components/operator/PageParts'
+import { EmptyState, LoadError, Notice } from '../../components/operator/PageParts'
 import { errorMessage, primaryButton, secondaryButton } from '../../components/operator/ui'
 import { adminKeys, listCompanies, setCompanyActive } from '../../services/admin'
 import type { Company } from '../../types/admin'
@@ -66,15 +67,14 @@ export function CompaniesPage() {
 
   return (
     <div className="mx-auto max-w-[100rem] px-6 py-10 lg:px-16">
-      <PageHeader eyebrow="Admin" title="Companies">
+      <AdminPageHeader
+        title="Companies"
+        description="The companies that offer trips on JoyRide. Each one is registered with its first operator, who then manages its hubs, vehicles, trips and services."
+      >
         <button type="button" className={primaryButton} onClick={() => setOpen({ kind: 'register' })}>
           Register company
         </button>
-      </PageHeader>
-      <p className="mt-3 max-w-2xl text-gray-600">
-        The companies that offer trips on JoyRide. Each one is registered with its first operator, who then manages its
-        hubs, vehicles, trips and services.
-      </p>
+      </AdminPageHeader>
 
       <div role="search" className="mt-6 max-w-xl">
         <label htmlFor="company-search" className="sr-only">
@@ -103,10 +103,17 @@ export function CompaniesPage() {
           <LoadError title="Could not load the companies" error={companies.error} onRetry={() => void companies.refetch()} />
         )}
         {companies.data && companies.data.length === 0 && (
-          <EmptyState title="No companies yet" text="Register the first company and its operator." />
+          <EmptyState title="No companies yet" text="Register the first company, with its operator.">
+            <button type="button" className={primaryButton} onClick={() => setOpen({ kind: 'register' })}>
+              Register company
+            </button>
+          </EmptyState>
         )}
         {companies.data && companies.data.length > 0 && shown.length === 0 && (
-          <EmptyState title="No companies found" text={`Nothing matches “${search.trim()}”.`} />
+          <EmptyState
+            title="No companies found"
+            text={`Nothing matches “${search.trim()}”. Search by name, email or NIF.`}
+          />
         )}
         {shown.length > 0 && (
           <div className={tableCard}>
@@ -208,7 +215,7 @@ export function CompaniesPage() {
               </button>
               <button
                 type="button"
-                className={primaryButton}
+                className={open.company.active ? dangerButton : primaryButton}
                 disabled={changeStatus.isPending}
                 onClick={() => changeStatus.mutate(open.company)}
               >

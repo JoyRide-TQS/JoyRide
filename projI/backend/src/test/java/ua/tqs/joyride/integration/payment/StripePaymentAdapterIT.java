@@ -2,6 +2,8 @@ package ua.tqs.joyride.integration.payment;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
@@ -30,6 +32,8 @@ import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import ua.tqs.joyride.adapter.payment.StripePaymentAdapter;
 import ua.tqs.joyride.config.StripeProperties;
 import ua.tqs.joyride.exception.PaymentGatewayException;
+import ua.tqs.joyride.service.health.ComponentDownException;
+import ua.tqs.joyride.service.health.HealthRules;
 import ua.tqs.joyride.service.payment.PaymentGatewayPort.GatewayCharge;
 
 /**
@@ -43,6 +47,7 @@ class StripePaymentAdapterIT {
     private static final String TEST_KEY = "sk_test_wiremock_only";
     private static final String PAYMENT_INTENTS = "/v1/payment_intents";
     private static final String REFUNDS = "/v1/refunds";
+    private static final String BALANCE = "/v1/balance";
 
     private static final WireMockServer stripe = new WireMockServer(options().dynamicPort());
 
@@ -189,6 +194,45 @@ class StripePaymentAdapterIT {
             assertThatThrownBy(() -> adapter.refund("pi_unknown", amount, "refund-2"))
                     .isInstanceOf(PaymentGatewayException.class)
                     .hasMessageContaining("pi_unknown");
+        }
+    }
+
+    /** SCRUM-46: whether Stripe answers, for the admin's system health. */
+    @Nested
+    class HealthCheck {
+
+        @Test
+        void stripeAnswersWhenItReturnsTheBalance() {
+            stripe.stubFor(get(urlEqualTo(BALANCE)).willReturn(okJson("""
+                    {"object": "balance", "available": [], "pending": [], "livemode": false}
+                    """)));
+
+            adapter.checkReachable();
+
+            stripe.verify(1, getRequestedFor(urlEqualTo(BALANCE))
+                    .withHeader("Authorization", equalTo("Bearer " + TEST_KEY)));
+        }
+
+        /** Asked once, never retried: the system health wants to know whether Stripe answers now. */
+        @Test
+        void anErrorIsReportedWithItsHttpStatusOnlyAndNotRetried() {
+            stripe.stubFor(get(urlEqualTo(BALANCE)).willReturn(aResponse().withStatus(500)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody("{\"error\": {\"type\": \"api_error\", \"message\": \"Something went wrong\"}}")));
+
+            assertThatThrownBy(adapter::checkReachable)
+                    .isInstanceOf(ComponentDownException.class)
+                    .hasMessage("Answered with HTTP 500");
+            stripe.verify(1, getRequestedFor(urlEqualTo(BALANCE)));
+        }
+
+        @Test
+        void noAnswerIsAGatewayError() {
+            StripePaymentAdapter unreachable = new StripePaymentAdapter(new StripeProperties(TEST_KEY, null,
+                    "http://localhost:1", Duration.ofSeconds(2), Duration.ofSeconds(2)));
+
+            assertThatThrownBy(unreachable::checkReachable).isInstanceOf(PaymentGatewayException.class)
+                    .satisfies(failure -> assertThat(HealthRules.reasonOf(failure)).isEqualTo("Connection refused"));
         }
     }
 

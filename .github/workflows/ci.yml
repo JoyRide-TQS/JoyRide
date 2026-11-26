@@ -7,6 +7,7 @@
 #                     (pull requests and main only: SonarCloud analyses no other branch)
 #   dependency-check  OWASP Dependency-Check on the Maven dependencies (fails on CVSS >= 7)
 #   container-scan    builds the backend Docker image and scans it with Trivy (fails on HIGH/CRITICAL)
+#   xray-script-test  tests of projI/import-to-xray.ps1 against an imitation of Xray and Jira
 # Push to dev or main only (a manual run only does a dry run of it):
 #   xray-import       Cucumber results imported into Xray, in the active Jira sprint (never fails the run)
 # Push to main or manual run only:
@@ -122,7 +123,13 @@ jobs:
   # projI/import-to-xray.ps1 (PowerShell, the same script used locally) tags each scenario with the
   # key of its Test (@TEST_SCRUM-123; Xray rejects results without it), creates a Test Execution
   # named "CI #<run number> - <active sprint>" and moves it to the active sprint of the Jira board.
-  # It never imports the .feature files, which would duplicate the Tests.
+  # Before that it creates the Tests of the scenarios that have none yet (-CreateMissingTests): a
+  # temporary copy of each .feature with only those scenarios (story tags and Background kept, the
+  # Background pointing to the existing Pre-Condition), at most 50 Tests per run. A scenario that
+  # has a Test is never sent, so no Test is duplicated. A scenario still without a single Test is
+  # left out of the Test Execution with a warning; the rest is imported. The job summary lists the
+  # Tests created, the scenarios linked and left out, the Test Execution and its sprint.
+  # One import at a time (concurrency), so two pushes never create the same Tests twice.
   # Push to dev or main only: one Test Execution per push (each merged pull request), none for pull
   # requests (whose runs from forks have no secrets). It also runs when tests failed, so that the
   # failures reach Xray. Xray or Jira being down leaves a warning and never fails the run.
@@ -135,6 +142,9 @@ jobs:
       !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' &&
       (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')))
     runs-on: ubuntu-latest
+    concurrency:
+      group: xray-import
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
 
@@ -170,13 +180,25 @@ jobs:
             Write-Host "::warning::XRAY_CLIENT_ID and XRAY_CLIENT_SECRET are not set; the results were not imported into Xray."
             exit 0
           }
-          ./projI/import-to-xray.ps1 -OnlyResults -CucumberJson $results.FullName -ProjectKey $env:XRAY_PROJECT_KEY `
+          ./projI/import-to-xray.ps1 -OnlyResults -CreateMissingTests -CucumberJson $results.FullName -ProjectKey $env:XRAY_PROJECT_KEY `
             -JiraBaseUrl $env:JIRA_BASE_URL -BoardId $env:JIRA_BOARD_ID -SummaryPrefix "CI #$env:GITHUB_RUN_NUMBER" `
             -DryRun:($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch')
 
       - name: Warn that the results did not reach Xray
         if: steps.reports.outcome == 'failure' || steps.xray.outcome == 'failure'
         run: echo "::warning::The Cucumber results of this run were not imported into Xray (see the steps above). The tests and the quality gate are not affected."
+
+  # Tests of projI/import-to-xray.ps1 (projI/xray-import-test): the real script against an
+  # imitation of Xray and Jira (mock_xray.py) with synthetic features. No secrets, nothing real.
+  xray-script-test:
+    name: Xray import script tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run the tests of the Xray import script
+        shell: pwsh
+        run: ./projI/xray-import-test/run-tests.ps1
 
   # OWASP Dependency-Check: compares the Maven dependencies (and their transitive ones)
   # with the known vulnerabilities (CVEs) of the NVD database.
