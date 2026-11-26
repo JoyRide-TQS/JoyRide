@@ -1,0 +1,193 @@
+# JoyRide architecture
+
+JoyRide is a light-mobility fleet-as-a-service platform: tourists search, book and pay for trips (alone or combined
+into itineraries across companies), operators run their fleet (hubs, vehicles, drivers, trips, maintenance) and
+administrators onboard companies and manage accounts.
+
+This document describes how the system is put together. Rules of behaviour (business rules, conventions, how to run and
+test) live in [`AGENTS.md`](AGENTS.md); keep both consistent. Components marked *(planned)* are in the diagram but do
+not exist in the code yet.
+
+![JoyRide architecture diagram](docs/architecture-diagram.png)
+
+## Overview
+
+Every component runs in its own container, started together by Docker Compose: `projI/docker-compose.yaml` locally and
+`projI/deploy/docker-compose.yml` on the deployed platform (see [Deployment](#deployment)).
+
+| Component | Technology | Role | Status |
+| :--- | :--- | :--- | :--- |
+| Reverse proxy | nginx (`projI/proxy/nginx.conf`; `projI/deploy/nginx` with HTTPS) | The browser's single entry point: `/` to the frontend, `/api/` to the backend, `/auth/` to Keycloak | In place (`/grafana` planned) |
+| Frontend | React 19, TypeScript, Vite, TanStack Router and Query, Tailwind (`projI/frontend`) | Web UI for tourists, operators and admins, served by its own nginx with a Content Security Policy | In place |
+| Backend | Spring Boot 4.1, Java 21 (`projI/backend`) | REST API (`/api/v1/...`), business rules, scheduled jobs | In place |
+| Identity provider | Keycloak 26 (`projI/keycloak`, `projI/keycloak-theme`) | Sign-up, login (OIDC), users and roles; served under `/auth` behind the proxy | In place |
+| Database | PostgreSQL 17 | Application data (`joyride` database, Flyway migrations) and Keycloak's own `keycloak` database | In place |
+| Payment gateway | Stripe (test mode) | Card payments and refunds; reports results by webhook | In place (`fake` gateway by default) |
+| Message broker | RabbitMQ (MQTT) | Carries telemetry and events from the fleet simulator to the backend | *(planned)* |
+| Fleet simulator | `projI/simulator` | Publishes battery/energy levels, positions, lock state and fault events | *(planned)* |
+| Metrics | Prometheus | Scrapes the backend's `/actuator/prometheus` and stores the time series | *(planned)* |
+| Dashboards | Grafana (behind the proxy at `/grafana`) | Dashboards and SLO alerts on Prometheus data | *(planned)* |
+| Code quality | SonarQube (local container, SonarCloud in CI) | Static analysis and quality gate | In place (development tooling) |
+
+## Request flow
+
+1. The **actor** (tourist, operator or admin) opens the platform: `https://deti-tqs-11.ua.pt` when deployed, `http://localhost` locally. nginx routes `/` to the frontend container, which serves the single-page app.
+2. To log in or sign up, the frontend's **Keycloak JS adapter** redirects the browser to Keycloak's pages, also through nginx (`/auth/`, on the app's own origin), using the authorization code flow with PKCE and the public client `joyride-frontend`. The adapter only works in a secure context (HTTPS or localhost), which is why the deployed platform is served over HTTPS.
+3. The frontend calls the API with the access token as a bearer token. The calls go through nginx (`/api/`) to the backend.
+4. The backend is an **OAuth 2 resource server**: it validates the JWT against Keycloak's keys, fetched inside the Docker network at `keycloak:8080/auth` without going through the proxy (the diagram's "Validate JWT"). It accepts the token only if its issuer is `<public URL>/auth/realms/joyride` and its audience is `joyride-backend`, and maps the realm roles `TOURIST`, `OPERATOR` and `ADMIN` to Spring authorities. Controllers check them with `@PreAuthorize`.
+5. **REST controllers** call **services**, which hold the business rules and call **repositories** (Spring Data JPA) that read and write PostgreSQL over JDBC.
+
+## Backend
+
+Package `ua.tqs.joyride`, layered `controller` → `service` → `repository`, with ports and adapters at the edges.
+
+| Package | Content |
+| :--- | :--- |
+| `controller` | REST endpoints, grouped by role: `tourist`, `operator`, `admin`, `payment` (Stripe webhook). No business logic. |
+| `dto` | Request and response bodies; JPA entities never leave the backend. |
+| `service` | Business rules, grouped like the controllers (see below). Pure rules sit in `*Rules` classes with unit tests. |
+| `repository` | Spring Data JPA repositories and read-model queries (`tripsearch`, dashboard rows). |
+| `entity` | JPA entities. |
+| `adapter` | Implementations of the ports that talk to the outside: `payment` (Stripe, fake) and `health` (probes). |
+| `identity` | `AccountDirectory` port and its Keycloak admin API adapter (`identity.keycloak`). |
+| `security` | Token to user: `CurrentUserProvider` port, `KeycloakCurrentUserProvider`, role converter. |
+| `config` | Spring configuration: security, CORS, clock (Lisbon time), scheduling, payments, OpenAPI. |
+| `exception` | Domain exceptions and the single `GlobalExceptionHandler` (`@RestControllerAdvice`). |
+
+### Service areas
+
+The diagram's service boxes map to these packages:
+
+| Diagram box | Code |
+| :--- | :--- |
+| Accounts | `service.admin` (`AccountAdminService`, `CompanyAdminService`), `UserService` |
+| Fleet & Hubs | `service.operator`: `HubService`, `VehicleService`, `VehicleRegistrationService`, `VehicleReservations` |
+| Staff | `service.operator`: `DriverService` (drivers have no account) |
+| Trips | `service.operator`: `CompanyTripService`, `TripChangeService`, `TripCancellationService`, `TripAssignmentService`, `TripProgressService`, `TripTimesService`; `service.tourist.TripSearchService` |
+| Booking & Itineraries | `service.tourist`: `BookingService`, `ItineraryService`, `CancellationService`, `BookingExpiryJob` |
+| Payments | `service.payment`: `PaymentService`, `BookingRefunds`, `RefundSender`, `RefundRetryJob` |
+| Maintenance | `service.operator`: `MaintenanceTicketService`, `MaintenanceTicketLifecycle`, `MaintenanceSla`; `service.tourist.ProblemReportService` |
+| Dashboards | `service.tourist.DashboardService`, `service.operator.OperatorDashboardService`, `RevenueService`, `service.health` (platform health) |
+
+Cross-cutting: `NotificationService` (in-app notifications), `CompanyRulesService` and `RulesOfUseLookup` (each
+company's rules of use).
+
+### Ports and adapters
+
+The domain never depends on an external system directly:
+
+| Port | Adapters | External system |
+| :--- | :--- | :--- |
+| `PaymentGatewayPort` (`service.payment`) | `StripePaymentAdapter`, `FakePaymentGatewayAdapter` (`adapter.payment`), chosen by `joyride.payments.gateway` | Stripe HTTP API |
+| `AccountDirectory` (`identity`) | `KeycloakAccountDirectory` | Keycloak admin REST API, as the `joyride-backend` service account |
+| `CurrentUserProvider` (`security`) | `KeycloakCurrentUserProvider` | The validated access token |
+| `ComponentProbe` (`service.health`) | `DatabaseProbe`, `KeycloakProbe`, `PaymentGatewayProbe` (`adapter.health`), `BackendProbe` | Each monitored component |
+| Telemetry port *(planned)* | Telemetry adapter subscribing to the broker *(planned)* | RabbitMQ (MQTT) |
+
+### Scheduled jobs
+
+| Job | What it does | Interval |
+| :--- | :--- | :--- |
+| `BookingExpiryJob` | Marks unpaid bookings past their `expires_at` as `EXPIRED` | `joyride.bookings.expiry-interval` (1 min) |
+| `RefundRetryJob` | Sends again the refunds the provider did not take | `joyride.refunds.retry-interval` (1 min) |
+| `SystemHealthMonitor` | Probes every component, records outages, notifies admins | `joyride.health.check-interval` (30 s) |
+
+## Frontend
+
+React single-page app (`projI/frontend/src`) with file-based routes (`routes/`), one layout per role and pages in
+`pages/tourist`, `pages/operator` and `pages/admin`. API calls are in `services/` (one module per resource, sharing
+`apiClient.ts`); TanStack Query caches them.
+
+| Area | Pages |
+| :--- | :--- |
+| Tourist | Trip search, trip booking, itinerary, cart, checkout (Stripe Payment Element), my bookings (dashboard), notifications |
+| Operator | Dashboard, hubs (with a Leaflet map and Nominatim geocoding), vehicles, drivers, trips, maintenance tickets, rules of use, revenue, notifications |
+| Admin | Companies, accounts, platform health, notifications |
+
+The production image's nginx sends a strict Content Security Policy: only the app's own scripts, plus Stripe,
+OpenStreetMap tiles, Nominatim, the API and Keycloak origins.
+
+## External integrations
+
+### Keycloak
+
+- Served under `/auth` behind the proxy (`KC_HTTP_RELATIVE_PATH=/auth`, `KC_HOSTNAME=<public URL>/auth`), locally and
+  deployed alike. The browser reaches it through nginx; the backend reaches it inside the Docker network.
+- Realm `joyride`, imported from `projI/keycloak/joyride-realm.json` on first start.
+- Clients: `joyride-frontend` (public, login) and `joyride-backend` (token audience, and confidential service account
+  for the admin API).
+- Keycloak is the only source of identity data (email, names, birth date) and roles. The backend's `users` table keeps
+  only the link (`external_id`, the token's `sub`) and one profile per role.
+- `keycloak-init` (`create-users.sh`) sets the service account's secret and roles, sets the `joyride-frontend`
+  client's address from `JOYRIDE_PUBLIC_URL` on the deployed platform, and creates the first admin and the optional
+  demonstration operator and tourist.
+- The backend also calls Keycloak's admin REST API (through the `AccountDirectory` port) to manage accounts.
+
+### Stripe
+
+- `PaymentService` creates a PaymentIntent through `PaymentGatewayPort`; the browser pays with Stripe's card form.
+- Stripe reports the result to `POST /api/v1/payments/webhook` (`StripeWebhookController`), verified by its
+  `Stripe-Signature`. A success confirms the bookings and records each company's share (`payment_alloc`).
+- Refunds go back through the same port, after the cancellation commits, with idempotency keys.
+- Stripe cannot reach a local machine nor the VM (University network only), so the `stripe-cli` service (Compose
+  profile `stripe`) forwards test-mode webhooks to the backend, locally and deployed.
+
+### Telemetry *(planned)*
+
+The fleet simulator will publish telemetry (battery/energy levels, positions, lock state) and events (faults) over MQTT
+to RabbitMQ. A telemetry adapter in the backend will subscribe and update vehicle state through the services. The
+simulator must stay replaceable: business logic reads telemetry only through the telemetry port.
+
+### Observability *(planned)*
+
+Prometheus will scrape `/actuator/prometheus` (not exposed yet: today the actuator only exposes `/actuator/health`,
+which says UP or DOWN) and Grafana, behind the proxy at `/grafana`, will show dashboards and SLO alerts from PromQL
+queries. Neither is in Docker Compose yet. Until then, admins follow component health in the app (`/admin/health`,
+`GET /api/v1/system-health`).
+
+## Data
+
+- PostgreSQL holds two databases: `joyride` (the application) and `keycloak` (Keycloak's users, roles and sessions),
+  created by `projI/db/init` on the first start.
+- The application schema is versioned with Flyway (`projI/backend/src/main/resources/db/migration`, `V1` to `V23`).
+- Development fixtures (`db/dev/R__dev_data.sql`) are loaded only with the `dev` profile, never in CI or production.
+- The deployed platform uses only the curated demonstration dataset (`db/demo/R__demo_data.sql`, `demo` profile),
+  loaded once on an empty database and never again, so later deploys keep the platform's data.
+- All dates follow the platform's time zone, Europe/Lisbon (`ClockConfig.PLATFORM_ZONE`).
+
+## Ports and addresses (local)
+
+| Address | Service |
+| :--- | :--- |
+| `http://localhost` (`JOYRIDE_PROXY_PORT`) | Reverse proxy: the web UI, `/api` and `/auth` |
+| `http://localhost/auth` | Keycloak (login pages; admin console at `/auth/admin`) |
+| `http://localhost:8080` | Backend, for development tools (Swagger UI at `/swagger-ui.html`, curl, `npm run dev`) |
+| `localhost:5432` | PostgreSQL |
+| `http://localhost:9000` | SonarQube |
+
+## Deployment
+
+The platform is deployed on the DETI VM `deti-tqs-11.ua.pt` (University network or VPN only) with
+`projI/deploy/docker-compose.yml`, one Compose project per environment (today one, `joyride`), configured only by its
+`.env`. See [`projI/deploy/README.md`](projI/deploy/README.md) for the manual deploy.
+
+- **Entry point:** only nginx publishes ports. HTTP (80) redirects to HTTPS (443), whose certificate is created on the
+  VM by `scripts/create-certificate.sh`.
+- **Routes:** `/` to the frontend, `/api/` to the backend and `/auth/` to Keycloak. The backend's `/actuator` is never
+  forwarded.
+- **Networks:** `edge` holds nginx and the services it routes to. `internal` holds the database and keycloak-init and
+  has no Internet access.
+- **Backend profiles:** `prod,demo`. `prod` reads every address from the environment (`JOYRIDE_PUBLIC_URL`,
+  `JOYRIDE_KEYCLOAK_INTERNAL_URL`), never localhost; `demo` loads the demonstration data.
+- **Images:** tagged `ghcr.io/joyride-tqs/joyride-<service>:<tag>`, ready for continuous delivery *(planned)*. Today
+  they are built on the VM.
+
+The diagram also shows the parts that will join the deployment later *(planned)*: the fleet simulator, RabbitMQ,
+Prometheus and Grafana (`/grafana`).
+
+## Quality and delivery
+
+The CI pipeline (`.github/workflows/ci.yml`) lints, builds and tests the backend (unit, integration with
+Testcontainers, Cucumber), checks JaCoCo coverage, runs the SonarQube quality gate, OWASP Dependency-Check and a Trivy
+scan of the backend image, and imports the Cucumber results into Xray. See [`AGENTS.md`](AGENTS.md) for the details
+and the test conventions.

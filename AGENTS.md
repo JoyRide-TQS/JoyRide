@@ -12,7 +12,9 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 | When you work on | Read |
 |---|---|
 | Anything that allows or refuses something, or a state change | [docs/BUSINESS-RULES.md](docs/BUSINESS-RULES.md) |
-| Backend or web UI code: how each feature works (endpoints, classes, locks, screens) | Architecture and design documents *(planned)*. Until they exist, read the features you touch in the previous version of this file: `git show a11f688:AGENTS.md` |
+| How the system is put together: components, request flow, packages, ports, jobs | [ARCHITECTURE.md](ARCHITECTURE.md). It also describes work that is not in the code yet without marking it *(planned)* (`projI/deploy/`, Keycloak under `/auth`): check the code, and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how it runs today |
+| Web UI and Keycloak theme: colours, typography, components, notifications, accessibility | [DESIGN.md](DESIGN.md) |
+| Backend or web UI code: how each feature works (endpoints, classes, locks, screens) | Not in the documents above yet. Read the features you touch in the previous version of this file: `git show a11f688:AGENTS.md` |
 | Adding or changing tests: choosing cases, mocks, Spring, browser and Cucumber tests | [docs/TEST-GUIDELINES.md](docs/TEST-GUIDELINES.md) |
 | Test levels, commands, coverage, CI or Xray | [docs/TESTING.md](docs/TESTING.md) |
 | Logs, health checks, metrics, SLOs, monitoring or alerts | [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) |
@@ -29,8 +31,10 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 ```
 .
 ├── AGENTS.md             # this file: instructions for AI agents
+├── ARCHITECTURE.md       # components, request flow, backend packages, ports and adapters (with docs/architecture-diagram.png)
 ├── CLAUDE.md             # imports AGENTS.md for Claude Code
 ├── CONTRIBUTING.md       # contributor guidelines (commit convention, review)
+├── DESIGN.md             # design system of the web UI and Keycloak theme
 ├── README.md             # abstract, team, project bookmarks
 ├── .editorconfig         # shared formatting rules
 ├── .gitattributes        # LF line endings in Git
@@ -123,6 +127,7 @@ Use `./mvnw clean verify` after switching branches: stale files in `target/` can
 - Never put secrets, credentials, tokens or personal data in code, prompts, logs or test fixtures. Do not ask for, read or write tokens or keys: people create them.
 - Do not invent business rules. If a requirement is unclear, ask.
 - Keep changes scoped to the story; do not refactor unrelated code in the same pull request.
+- Update DESIGN.md when the tokens change
 
 ### AI review and agents in CI
 

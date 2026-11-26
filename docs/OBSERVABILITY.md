@@ -24,7 +24,7 @@ There are no custom metrics, traces, Prometheus or Grafana.
 - The API (`GET /api/v1/system-health`, with `/history` and `/outages`) is for the `ADMIN` role.
 - The failure reason is a fixed text, an HTTP status or an SQL state, never an exception message.
 
-Implementation details are in the previous version of `AGENTS.md` (`git show a11f688:AGENTS.md`, "System health") until the architecture document exists.
+Implementation details are in the previous version of `AGENTS.md` (`git show a11f688:AGENTS.md`, "System health"). The components and the scheduled job are in [ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ## Service level objectives
 
