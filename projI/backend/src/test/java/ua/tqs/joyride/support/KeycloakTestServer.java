@@ -16,8 +16,10 @@ import io.restassured.http.ContentType;
 /**
  * The real Keycloak for integration tests, started once per test run and shared by the test classes that need it:
  * the realm the platform uses ({@code projI/keycloak/joyride-realm.json}), configured by the same script as in Docker
- * Compose ({@code projI/keycloak/create-users.sh}), which gives the backend's service account its secret and roles.
- * Passwords and the secret are generated for each run; the container is thrown away afterwards.
+ * Compose ({@code projI/keycloak/create-users.sh}), with the environment of a deployed platform: it gives the backend's
+ * service account its secret and roles, points the joyride-frontend client to {@link #PUBLIC_URL} and creates the
+ * platform admin, the demonstration operator and the demonstration tourist. Passwords and the secret are generated for
+ * each run; the container is thrown away afterwards.
  */
 public final class KeycloakTestServer {
 
@@ -26,6 +28,15 @@ public final class KeycloakTestServer {
     public static final String ADMIN_PASSWORD = UUID.randomUUID().toString();
     /** Secret of the joyride-backend client, as JOYRIDE_BACKEND_CLIENT_SECRET in projI/.env. */
     public static final String BACKEND_CLIENT_SECRET = UUID.randomUUID().toString();
+    /** The platform's address, as JOYRIDE_PUBLIC_URL in projI/deploy/.env (passed with a trailing slash, dropped). */
+    public static final String PUBLIC_URL = "https://joyride.example.test:8443";
+    /** Accounts create-users.sh creates, as JOYRIDE_{ADMIN,OPERATOR,TOURIST}_{EMAIL,PASSWORD} in projI/.env. */
+    public static final String PLATFORM_ADMIN_EMAIL = "init.admin@example.test";
+    public static final String PLATFORM_ADMIN_PASSWORD = UUID.randomUUID().toString();
+    public static final String DEMO_OPERATOR_EMAIL = "init.operator@example.test";
+    public static final String DEMO_OPERATOR_PASSWORD = UUID.randomUUID().toString();
+    public static final String DEMO_TOURIST_EMAIL = "init.tourist@example.test";
+    public static final String DEMO_TOURIST_PASSWORD = UUID.randomUUID().toString();
 
     private static final GenericContainer<?> CONTAINER =
         new GenericContainer<>("quay.io/keycloak/keycloak:26.4.0")
@@ -83,6 +94,13 @@ public final class KeycloakTestServer {
                 "KEYCLOAK_ADMIN_USER=" + ADMIN_USER,
                 "KEYCLOAK_ADMIN_PASSWORD=" + ADMIN_PASSWORD,
                 "JOYRIDE_BACKEND_CLIENT_SECRET=" + BACKEND_CLIENT_SECRET,
+                "JOYRIDE_PUBLIC_URL=" + PUBLIC_URL + "/",
+                "JOYRIDE_ADMIN_EMAIL=" + PLATFORM_ADMIN_EMAIL,
+                "JOYRIDE_ADMIN_PASSWORD=" + PLATFORM_ADMIN_PASSWORD,
+                "JOYRIDE_OPERATOR_EMAIL=" + DEMO_OPERATOR_EMAIL,
+                "JOYRIDE_OPERATOR_PASSWORD=" + DEMO_OPERATOR_PASSWORD,
+                "JOYRIDE_TOURIST_EMAIL=" + DEMO_TOURIST_EMAIL,
+                "JOYRIDE_TOURIST_PASSWORD=" + DEMO_TOURIST_PASSWORD,
                 "bash", "/opt/keycloak/init/create-users.sh");
             if (result.getExitCode() != 0) {
                 throw new IllegalStateException("create-users.sh failed: " + result.getStdout() + result.getStderr());

@@ -68,6 +68,7 @@ From the TQS observability lecture (TP10). How to write logs is in [OBSERVABILIT
 - The backend manages accounts only through the `AccountDirectory` port, as the service account of `joyride-backend` (client credentials).
 - Its realm-management roles are `manage-users`, `view-users`, `query-users` and `view-realm`. Do not add more without need.
 - Its secret comes only from `JOYRIDE_BACKEND_CLIENT_SECRET`. The realm file has no users or passwords.
+- On the deployed platform, the proxy never forwards Keycloak's admin console and API (`/auth/admin`), its `master` realm or the backend's `/actuator`.
 - An admin cannot remove their own `ADMIN` role or deactivate themselves.
 
 ## Secrets
@@ -103,7 +104,7 @@ The production image (`projI/frontend/nginx.conf.template`) sends a Content Secu
 | `JOYRIDE_GEOCODING_URL` | Address lookup with Nominatim (`connect-src`) |
 | `JOYRIDE_API_URL`, `JOYRIDE_KEYCLOAK_URL` | The API and Keycloak |
 
-- Each URL must equal its `VITE_` counterpart; their defaults are in `projI/frontend/Dockerfile`. The image is built with `VITE_API_URL=/`, so the API is on the app's own origin, `JOYRIDE_API_URL` is empty and `'self'` covers it.
+- Each URL must equal its `VITE_` counterpart; their defaults are in `projI/frontend/Dockerfile`. The image is built with `VITE_API_URL=/` and Keycloak at `/auth`, both on the app's own origin, so `JOYRIDE_API_URL` and `JOYRIDE_KEYCLOAK_URL` are empty and `'self'` covers them.
 - Address lookup follows Nominatim's usage policy: at most one request per second and no search while typing. What the operator types or picks is sent to that service.
 
 ## Dependency and image scanning

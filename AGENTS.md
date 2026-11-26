@@ -12,13 +12,13 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 | When you work on | Read |
 |---|---|
 | Anything that allows or refuses something, or a state change | [docs/BUSINESS-RULES.md](docs/BUSINESS-RULES.md) |
-| How the system is put together: components, request flow, packages, ports, jobs | [ARCHITECTURE.md](ARCHITECTURE.md). It also describes work that is not in the code yet without marking it *(planned)* (`projI/deploy/`, Keycloak under `/auth`): check the code, and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for how it runs today |
+| How the system is put together: components, request flow, packages, ports, jobs, deployment | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Web UI and Keycloak theme: colours, typography, components, notifications, accessibility | [DESIGN.md](DESIGN.md) |
-| Backend or web UI code: how each feature works (endpoints, classes, locks, screens) | Not in the documents above yet. Read the features you touch in the previous version of this file: `git show a11f688:AGENTS.md` |
+| Backend or web UI code: how each feature works (endpoints, classes, locks, screens) | Not in the documents above yet. Read the features you touch in the last long version of this file: `git show 7e61930:AGENTS.md` |
 | Adding or changing tests: choosing cases, mocks, Spring, browser and Cucumber tests | [docs/TEST-GUIDELINES.md](docs/TEST-GUIDELINES.md) |
 | Test levels, commands, coverage, CI or Xray | [docs/TESTING.md](docs/TESTING.md) |
 | Logs, health checks, metrics, SLOs, monitoring or alerts | [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) |
-| Running the app, configuration, Keycloak or development data | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
+| Running or deploying the app, configuration, Keycloak, development or demonstration data | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | Authentication, authorization, personal data, secrets, payments, the web UI's security or AI workflows | [docs/SECURITY.md](docs/SECURITY.md) |
 | Branches, commits and pull requests | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Use of AI | [docs/AI_POLICY.md](docs/AI_POLICY.md) |
@@ -45,7 +45,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
     ├── backend/          # Spring Boot API (Java 21, Maven wrapper)
     │   └── src/
     │       ├── main/java/               # application code
-    │       ├── main/resources/          # application*.properties; db/migration (Flyway), db/dev (development data)
+    │       ├── main/resources/          # application*.properties; db/migration (Flyway), db/dev and db/demo (data)
     │       ├── e2e/java/                # end-to-end tests (*E2EIT.java) (planned)
     │       └── test/
     │           ├── java/                # unit (*Test.java) and integration (*IT.java) tests; bdd/ has CucumberIT and steps
@@ -54,7 +54,8 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
     ├── frontend/         # web UI (React, TypeScript, Vite, Tailwind)
     ├── keycloak/         # realm file and create-users.sh
     ├── keycloak-theme/   # look of Keycloak's login and sign-up pages
-    ├── proxy/            # nginx.conf: the browser's entry point
+    ├── proxy/            # nginx.conf of the local stack: the browser's entry point (/, /api, /auth)
+    ├── deploy/           # the deployed platform: Compose file, HTTPS nginx and manual deploy (README.md)
     ├── import-to-xray.ps1  # imports Cucumber tests and results into Xray
     └── xray-import-test/   # tests of that script against an imitation of Xray and Jira
 ```

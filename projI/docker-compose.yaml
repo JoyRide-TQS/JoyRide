@@ -29,8 +29,10 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-joyride}
       # "dev" also loads synthetic development data (application-dev.properties); empty (the default) loads none
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
-      # Tokens keep the issuer the browser sees (localhost:8180); the keys are fetched inside the Docker network
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/joyride/protocol/openid-connect/certs
+      # Tokens keep the issuer the browser sees (Keycloak under /auth on the proxy); the keys are fetched inside the
+      # Docker network
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${JOYRIDE_PUBLIC_URL:-http://localhost}/auth/realms/joyride
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/auth/realms/joyride/protocol/openid-connect/certs
       # Behind the proxy: trust its X-Forwarded-* headers (only from private addresses, such as the Docker network)
       SERVER_FORWARD_HEADERS_STRATEGY: native
       # Online payments: "fake" (the default, no Stripe) or "stripe" (test mode, with the keys from .env)
@@ -39,7 +41,7 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # Admin features (SCRUM-48): Keycloak's admin API, called inside the Docker network as the service account of
       # the joyride-backend client (its secret is set in Keycloak by keycloak-init)
-      JOYRIDE_KEYCLOAK_ADMIN_BASEURL: http://keycloak:8080
+      JOYRIDE_KEYCLOAK_ADMIN_BASEURL: http://keycloak:8080/auth
       JOYRIDE_BACKEND_CLIENT_SECRET: ${JOYRIDE_BACKEND_CLIENT_SECRET:-}
     # The browser reaches the API through the proxy (/api). This port is only for development tools: `npm run dev`,
     # Swagger UI and curl.
@@ -73,7 +75,8 @@ services:
       backend:
         condition: service_healthy
 
-  # Identity provider: login and sign-up pages, users and roles. Admin console: http://localhost:8180/admin
+  # Identity provider: login and sign-up pages, users and roles. Served under /auth behind the proxy, like the deployed
+  # platform (projI/deploy). Admin console: http://localhost/auth/admin
   keycloak:
     # Keycloak 26.4.0 with the JoyRide login theme (projI/keycloak-theme)
     build: ./keycloak-theme
@@ -81,17 +84,20 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
-      # Public URL, used in the "iss" claim of the tokens; the backend reaches Keycloak at keycloak:8080
-      KC_HOSTNAME: http://localhost:8180
+      # Public URL, used in the "iss" claim of the tokens; the backend reaches Keycloak at keycloak:8080/auth
+      KC_HOSTNAME: ${JOYRIDE_PUBLIC_URL:-http://localhost}/auth
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      # The health checks (management port 9000) stay at /health
+      KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
+      # Behind the proxy: the client's address and scheme come from its X-Forwarded-* headers
+      KC_PROXY_HEADERS: xforwarded
       KC_HEALTH_ENABLED: "true"
       # Users, roles and sessions live in Keycloak's own database on the PostgreSQL server
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://db:5432/keycloak
       KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
-    ports:
-      - "8180:8080"
     volumes:
       # Imported only when the realm does not exist yet in Keycloak's database
       - ./keycloak/joyride-realm.json:/opt/keycloak/data/import/joyride-realm.json:ro
@@ -112,13 +118,16 @@ services:
     image: quay.io/keycloak/keycloak:26.4.0
     entrypoint: ["/bin/bash", "/opt/keycloak/init/create-users.sh"]
     environment:
-      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_URL: http://keycloak:8080/auth
+      JOYRIDE_PUBLIC_URL: ${JOYRIDE_PUBLIC_URL:-}
       KEYCLOAK_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:-admin}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       JOYRIDE_ADMIN_EMAIL: ${JOYRIDE_ADMIN_EMAIL:-}
       JOYRIDE_ADMIN_PASSWORD: ${JOYRIDE_ADMIN_PASSWORD:-}
       JOYRIDE_OPERATOR_EMAIL: ${JOYRIDE_OPERATOR_EMAIL:-}
       JOYRIDE_OPERATOR_PASSWORD: ${JOYRIDE_OPERATOR_PASSWORD:-}
+      JOYRIDE_TOURIST_EMAIL: ${JOYRIDE_TOURIST_EMAIL:-}
+      JOYRIDE_TOURIST_PASSWORD: ${JOYRIDE_TOURIST_PASSWORD:-}
       JOYRIDE_BACKEND_CLIENT_SECRET: ${JOYRIDE_BACKEND_CLIENT_SECRET:-}
     volumes:
       - ./keycloak/create-users.sh:/opt/keycloak/init/create-users.sh:ro
@@ -137,8 +146,8 @@ services:
     depends_on:
       - backend
 
-  # Reverse proxy, the browser's single entry point (http://localhost): / to the frontend, /api to the backend.
-  # Keycloak keeps its own address (localhost:8180) for the login pages.
+  # Reverse proxy, the browser's single entry point (http://localhost): / to the frontend, /api to the backend, /auth to
+  # Keycloak.
   proxy:
     image: nginxinc/nginx-unprivileged:1.30-alpine
     ports:
@@ -148,6 +157,7 @@ services:
     depends_on:
       - frontend
       - backend
+      - keycloak
 
   sonarqube:
     image: sonarqube:community

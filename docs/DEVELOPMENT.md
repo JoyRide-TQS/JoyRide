@@ -2,7 +2,7 @@
 
 How to run and configure JoyRide locally. Tests and CI are in [TESTING.md](TESTING.md); secrets and security rules in [SECURITY.md](SECURITY.md).
 
-Everything here works today, except the last section, [Target deployment *(planned)*](#target-deployment-planned).
+How the deployed platform runs is in [Deployed platform](#deployed-platform). Everything here works today, except the last section, [Target deployment *(planned)*](#target-deployment-planned).
 
 ## Requirements
 
@@ -20,7 +20,7 @@ Everything here works today, except the last section, [Target deployment *(plann
 |---|---|---|
 | `proxy` (nginx) | `http://localhost` | The browser's entry point; port set by `JOYRIDE_PROXY_PORT` (default 80) |
 | `backend` | `http://localhost:8080` | Published only for development tools (`npm run dev`, Swagger UI, curl) |
-| `keycloak` | `http://localhost:8180` | Admin console at `/admin` |
+| `keycloak` | `http://localhost/auth` | Through the proxy; admin console at `/auth/admin` |
 | `db` (PostgreSQL) | `localhost:5432` | Also holds the `keycloak` database |
 | `sonarqube` | `http://localhost:9000` | Local SonarQube, with its own database |
 | `frontend` | Through the proxy | Not published on its own |
@@ -29,10 +29,11 @@ Everything here works today, except the last section, [Target deployment *(plann
 
 ### Reverse proxy
 
-- `projI/proxy/nginx.conf` sends `/api/` to the backend and everything else to the frontend.
-- The backend trusts the proxy's `X-Forwarded-*` headers (`SERVER_FORWARD_HEADERS_STRATEGY=native`).
-- Keycloak is not behind the proxy: the browser opens it at `http://localhost:8180`, and the backend reaches it at `keycloak:8080` inside Docker.
-- The `joyride-frontend` client accepts `http://localhost` and `http://localhost:3000`. If you change the proxy's host or port, add it to the realm too.
+- `projI/proxy/nginx.conf` sends `/api/` to the backend, `/auth/` to Keycloak and everything else to the frontend.
+- The backend trusts the proxy's `X-Forwarded-*` headers (`SERVER_FORWARD_HEADERS_STRATEGY=native`), and so does Keycloak (`KC_PROXY_HEADERS=xforwarded`).
+- Keycloak is served under `/auth` behind the proxy (`KC_HTTP_RELATIVE_PATH=/auth`, `KC_HOSTNAME=<public URL>/auth`), locally and deployed alike. The tokens' issuer is `<public URL>/auth/realms/joyride`; the backend fetches the keys and calls the admin API at `keycloak:8080/auth` inside Docker.
+- The web UI finds Keycloak on its own origin (`services/keycloak.ts`: `/auth`, or `http://localhost/auth` under `npm run dev`).
+- The `joyride-frontend` client accepts `http://localhost` and `http://localhost:3000`. If you change the proxy's host or port, set `JOYRIDE_PUBLIC_URL` in `projI/.env` (for example `http://localhost:8081`): `keycloak-init` then makes it the client's only address.
 
 ## Running parts on their own
 
@@ -56,10 +57,10 @@ The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at 
 
 | Group | Variables |
 |---|---|
-| Proxy and profile | `JOYRIDE_PROXY_PORT`, `SPRING_PROFILES_ACTIVE` |
+| Proxy and profile | `JOYRIDE_PROXY_PORT`, `JOYRIDE_PUBLIC_URL`, `SPRING_PROFILES_ACTIVE` |
 | Database | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` |
 | Keycloak | `KEYCLOAK_DB_USER`, `KEYCLOAK_DB_PASSWORD`, `KEYCLOAK_ADMIN_USER`, `KEYCLOAK_ADMIN_PASSWORD` |
-| JoyRide accounts | `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD`, `JOYRIDE_OPERATOR_EMAIL`, `JOYRIDE_OPERATOR_PASSWORD`, `JOYRIDE_BACKEND_CLIENT_SECRET` |
+| JoyRide accounts | `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD`, `JOYRIDE_OPERATOR_EMAIL`, `JOYRIDE_OPERATOR_PASSWORD`, `JOYRIDE_TOURIST_EMAIL`, `JOYRIDE_TOURIST_PASSWORD`, `JOYRIDE_BACKEND_CLIENT_SECRET` |
 | Payments | `JOYRIDE_PAYMENTS_GATEWAY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLIC_KEY` |
 | SonarQube and scans | `SONAR_JDBC_URL`, `SONAR_JDBC_USERNAME`, `SONAR_JDBC_PASSWORD`, `SONAR_HOST_URL`, `SONAR_TOKEN`, `NVD_API_KEY` |
 | Web UI | `VITE_API_URL`, `VITE_KEYCLOAK_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID`, `VITE_GEOCODING_URL`, `VITE_CONTACT_EMAIL` |
@@ -71,6 +72,8 @@ The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at 
 - To import a changed realm file, drop that database (`DROP DATABASE keycloak`, then run `projI/db/init/01-keycloak-database.sh` again), or run `docker compose down -v`, **which also deletes the application data**.
 - `keycloak-init` (`projI/keycloak/create-users.sh`) sets the backend client's secret and roles, and creates the first platform admin. It skips users that already exist.
 - It can also create a development operator from `JOYRIDE_OPERATOR_EMAIL` and `JOYRIDE_OPERATOR_PASSWORD` (leave them empty for none). It has no company until an admin sets one.
+- It can also create a development tourist (an adult) from `JOYRIDE_TOURIST_EMAIL` and `JOYRIDE_TOURIST_PASSWORD` (leave them empty for none).
+- The backend reaches the admin API at `joyride.keycloak.admin.base-url` (`http://keycloak:8080/auth` in Docker Compose, `JOYRIDE_KEYCLOAK_ADMIN_BASEURL`; `JOYRIDE_KEYCLOAK_INTERNAL_URL` in the `prod` profile).
 - The admin registers companies and manages accounts at `/admin/companies` and `/admin/accounts`.
 - Without `JOYRIDE_BACKEND_CLIENT_SECRET`, the admin endpoints answer 502.
 - The tourist sign-up page requires a birth date. The realm's "verify profile" action is disabled, so operators and admins are never asked for one.
@@ -104,6 +107,25 @@ The `dev` profile also runs `db/dev/R__dev_data.sql`: synthetic companies, hubs,
 | Operator dashboard | Ria Tours has two hubs, a vehicle in maintenance with an overdue and an assigned ticket, and a retired vehicle. Give the development operator this company |
 | Revenue | Card payments confirmed on earlier days, and one full refund |
 
+## Demonstration data
+
+The `demo` profile runs `db/demo/R__demo_data.sql`: synthetic companies, hubs, vehicles, drivers and trips for the 4 weeks after the first load, with no users or bookings.
+
+- It loads only on an empty database (it skips itself when any company exists). Keep it valid against new migrations.
+- `DemoDataIT` checks that it loads, fits the assignment and itinerary rules, and never loads again.
+- Never use `dev` and `demo` together. The deployed platform does not use `demo`.
+- Development and test data never run in CI or production.
+
+## Deployed platform
+
+`projI/deploy` holds the platform on the DETI VM `deti-tqs-11.ua.pt` (University network or VPN only), at `https://deti-tqs-11.ua.pt`. The deploy is manual: follow [the deploy guide](../projI/deploy/README.md).
+
+- `docker-compose.yml` is configured only by its `.env` (see `.env.example`; never commit `.env`), so another environment is another `.env` and Compose project. There is one environment today, project `joyride`.
+- It runs the `prod` profile and starts with no data: only the platform admin. `application-prod.properties` reads every address from `JOYRIDE_PUBLIC_URL` and `JOYRIDE_KEYCLOAK_INTERNAL_URL`, and the backend does not start without them. `ProdProfileIT` checks it.
+- Only the proxy publishes ports. HTTP redirects to HTTPS, which is required for the login. The certificate comes from `scripts/create-certificate.sh`.
+- The `internal` network (database and `keycloak-init`) has no Internet access.
+- Images are tagged `ghcr.io/joyride-tqs/joyride-<service>:${IMAGE_TAG}`, ready for continuous delivery *(planned)*.
+
 ## Formatting
 
 - `.editorconfig`: UTF-8, LF line endings, 4 spaces for Java, and 2 for XML, YAML, JSON, Markdown and web UI code.
@@ -122,15 +144,13 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Target deployment *(planned)*
 
-The Product Specification report (version 2026-11-03, section 4) describes where the setup is going. **None of this is how the local setup works today**; check `projI/docker-compose.yaml`.
+The Product Specification report (version 2026-11-03, section 4) describes more than exists today. For what is already deployed, see [Deployed platform](#deployed-platform).
 
-| Topic | Target | Today |
-|---|---|---|
-| Entry point | Only nginx publishes a port; it routes `/`, `/api`, `/auth` (Keycloak) and `/grafana` | Keycloak, backend, database and SonarQube ports are also published; no `/auth` or `/grafana` |
-| Networks | An `edge` network and an `internal` one that keeps the database and broker unexposed | Not set up |
-| Telemetry | A fleet simulator in its own container publishes over MQTT to RabbitMQ; the backend reads it only through a replaceable adapter | No simulator or broker |
-| Monitoring | Prometheus scrapes the backend every 15 s; Grafana shows dashboards and SLO alerts | Not set up |
-| Delivery | On `main`, CI pushes images to GHCR tagged with the commit; a self-hosted runner deploys to staging (`http://localhost:8081`), then the verified image is promoted to production (`http://localhost`) | No delivery pipeline |
-| Environments | One `.env` per environment on the deployment host and GitHub environment secrets; Spring profiles `staging` and `prod` | Local `.env` and the `dev` profile |
+| Topic | Still planned |
+|---|---|
+| Telemetry | A fleet simulator in its own container publishes over MQTT to RabbitMQ; the backend reads it only through a replaceable adapter |
+| Monitoring | Prometheus scrapes the backend; Grafana, at `/grafana`, shows dashboards and SLO alerts |
+| Delivery | CI pushes images to GHCR and a self-hosted runner deploys them automatically |
+| Environments | A staging environment, with the verified image promoted to production |
 
-The specification's deployment table also lists older versions (for example, Spring Boot 3, PostgreSQL 16 and nginx 1.27) than the repository uses. The repository's files are the reference for versions.
+The specification's deployment table also lists older versions than the repository uses. The repository's files are the reference for versions.

@@ -61,6 +61,8 @@ Run Maven from `projI/backend/`. Integration tests need Docker.
 | Payment gateway | Fake gateway, or `RecordingPaymentGateway` to check refunds | No request leaves the backend |
 | Company rules | `companyId -> RulesOfUse.defaults()` | Unit tests |
 
+`ProdProfileIT` checks the `prod` profile, and `DemoDataIT` and `DevDataIT` check the demonstration and development data.
+
 ## Coverage and quality gate
 
 - JaCoCo (`jacoco-maven-plugin`) merges unit and integration coverage: `target/site/jacoco-merged/index.html`, and `jacoco.xml` for SonarQube. `JoyrideApplication` is excluded.
