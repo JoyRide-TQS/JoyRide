@@ -27,6 +27,8 @@ services:
     environment:
       # Filled into nginx/templates/default.conf.template when the container starts
       JOYRIDE_PUBLIC_URL: ${JOYRIDE_PUBLIC_URL:?set JOYRIDE_PUBLIC_URL in .env}
+      # The public HTTPS port, sent to the services behind as X-Forwarded-Port
+      HTTPS_PORT: ${HTTPS_PORT:-443}
     volumes:
       - ./nginx/templates:/etc/nginx/templates:ro
       # TLS certificate and key, created on the VM by scripts/create-certificate.sh; never in Git
