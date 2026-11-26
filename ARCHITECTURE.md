@@ -12,14 +12,15 @@ not exist in the code yet.
 
 ## Overview
 
-Every component runs in its own container, started together by Docker Compose (`projI/docker-compose.yaml`).
+Every component runs in its own container, started together by Docker Compose: `projI/docker-compose.yaml` locally and
+`projI/deploy/docker-compose.yml` on the deployed platform (see [Deployment](#deployment)).
 
 | Component | Technology | Role | Status |
 | :--- | :--- | :--- | :--- |
-| Reverse proxy | nginx (`projI/proxy/nginx.conf`) | The browser's single entry point (`http://localhost`): `/` to the frontend, `/api/` to the backend | In place |
+| Reverse proxy | nginx (`projI/proxy/nginx.conf`; `projI/deploy/nginx` with HTTPS) | The browser's single entry point: `/` to the frontend, `/api/` to the backend, `/auth/` to Keycloak | In place (`/grafana` planned) |
 | Frontend | React 19, TypeScript, Vite, TanStack Router and Query, Tailwind (`projI/frontend`) | Web UI for tourists, operators and admins, served by its own nginx with a Content Security Policy | In place |
 | Backend | Spring Boot 4.1, Java 21 (`projI/backend`) | REST API (`/api/v1/...`), business rules, scheduled jobs | In place |
-| Identity provider | Keycloak 26 (`projI/keycloak`, `projI/keycloak-theme`) | Sign-up, login (OIDC), users and roles | In place |
+| Identity provider | Keycloak 26 (`projI/keycloak`, `projI/keycloak-theme`) | Sign-up, login (OIDC), users and roles; served under `/auth` behind the proxy | In place |
 | Database | PostgreSQL 17 | Application data (`joyride` database, Flyway migrations) and Keycloak's own `keycloak` database | In place |
 | Payment gateway | Stripe (test mode) | Card payments and refunds; reports results by webhook | In place (`fake` gateway by default) |
 | Message broker | RabbitMQ (MQTT) | Carries telemetry and events from the fleet simulator to the backend | *(planned)* |
@@ -30,10 +31,10 @@ Every component runs in its own container, started together by Docker Compose (`
 
 ## Request flow
 
-1. The **actor** (tourist, operator or admin) opens `http://localhost`. nginx routes `/` to the frontend container, which serves the single-page app.
-2. To log in or sign up, the frontend's **Keycloak JS adapter** redirects the browser to Keycloak's pages (`http://localhost:8180`, not behind the proxy), using the authorization code flow with PKCE and the public client `joyride-frontend`.
+1. The **actor** (tourist, operator or admin) opens the platform: `https://deti-tqs-11.ua.pt` when deployed, `http://localhost` locally. nginx routes `/` to the frontend container, which serves the single-page app.
+2. To log in or sign up, the frontend's **Keycloak JS adapter** redirects the browser to Keycloak's pages, also through nginx (`/auth/`, on the app's own origin), using the authorization code flow with PKCE and the public client `joyride-frontend`. The adapter only works in a secure context (HTTPS or localhost), which is why the deployed platform is served over HTTPS.
 3. The frontend calls the API with the access token as a bearer token. The calls go through nginx (`/api/`) to the backend.
-4. The backend is an **OAuth 2 resource server**: it validates the JWT against Keycloak's keys (fetched inside the Docker network at `keycloak:8080`), accepts it only if its audience is `joyride-backend`, and maps the realm roles `TOURIST`, `OPERATOR` and `ADMIN` to Spring authorities. Controllers check them with `@PreAuthorize`.
+4. The backend is an **OAuth 2 resource server**: it validates the JWT against Keycloak's keys, fetched inside the Docker network at `keycloak:8080/auth` without going through the proxy (the diagram's "Validate JWT"). It accepts the token only if its issuer is `<public URL>/auth/realms/joyride` and its audience is `joyride-backend`, and maps the realm roles `TOURIST`, `OPERATOR` and `ADMIN` to Spring authorities. Controllers check them with `@PreAuthorize`.
 5. **REST controllers** call **services**, which hold the business rules and call **repositories** (Spring Data JPA) that read and write PostgreSQL over JDBC.
 
 ## Backend
@@ -110,12 +111,17 @@ OpenStreetMap tiles, Nominatim, the API and Keycloak origins.
 
 ### Keycloak
 
+- Served under `/auth` behind the proxy (`KC_HTTP_RELATIVE_PATH=/auth`, `KC_HOSTNAME=<public URL>/auth`), locally and
+  deployed alike. The browser reaches it through nginx; the backend reaches it inside the Docker network.
 - Realm `joyride`, imported from `projI/keycloak/joyride-realm.json` on first start.
 - Clients: `joyride-frontend` (public, login) and `joyride-backend` (token audience, and confidential service account
   for the admin API).
 - Keycloak is the only source of identity data (email, names, birth date) and roles. The backend's `users` table keeps
   only the link (`external_id`, the token's `sub`) and one profile per role.
-- `keycloak-init` (`create-users.sh`) sets the service account's secret and roles and creates the first admin.
+- `keycloak-init` (`create-users.sh`) sets the service account's secret and roles, sets the `joyride-frontend`
+  client's address from `JOYRIDE_PUBLIC_URL` on the deployed platform, and creates the first admin and the optional
+  demonstration operator and tourist.
+- The backend also calls Keycloak's admin REST API (through the `AccountDirectory` port) to manage accounts.
 
 ### Stripe
 
@@ -123,7 +129,8 @@ OpenStreetMap tiles, Nominatim, the API and Keycloak origins.
 - Stripe reports the result to `POST /api/v1/payments/webhook` (`StripeWebhookController`), verified by its
   `Stripe-Signature`. A success confirms the bookings and records each company's share (`payment_alloc`).
 - Refunds go back through the same port, after the cancellation commits, with idempotency keys.
-- Locally, the `stripe-cli` service (Compose profile `stripe`) forwards test-mode webhooks to the backend.
+- Stripe cannot reach a local machine nor the VM (University network only), so the `stripe-cli` service (Compose
+  profile `stripe`) forwards test-mode webhooks to the backend, locally and deployed.
 
 ### Telemetry *(planned)*
 
@@ -135,25 +142,48 @@ simulator must stay replaceable: business logic reads telemetry only through the
 
 Prometheus will scrape `/actuator/prometheus` (not exposed yet: today the actuator only exposes `/actuator/health`,
 which says UP or DOWN) and Grafana, behind the proxy at `/grafana`, will show dashboards and SLO alerts from PromQL
-queries. Until then, admins follow component health in the app (`/admin/health`, `GET /api/v1/system-health`).
+queries. Neither is in Docker Compose yet. Until then, admins follow component health in the app (`/admin/health`,
+`GET /api/v1/system-health`).
 
 ## Data
 
 - PostgreSQL holds two databases: `joyride` (the application) and `keycloak` (Keycloak's users, roles and sessions),
   created by `projI/db/init` on the first start.
 - The application schema is versioned with Flyway (`projI/backend/src/main/resources/db/migration`, `V1` to `V23`).
-- Development data (`db/dev/R__dev_data.sql`) is loaded only with the `dev` profile.
+- Development fixtures (`db/dev/R__dev_data.sql`) are loaded only with the `dev` profile, never in CI or production.
+- The deployed platform uses only the curated demonstration dataset (`db/demo/R__demo_data.sql`, `demo` profile),
+  loaded once on an empty database and never again, so later deploys keep the platform's data.
 - All dates follow the platform's time zone, Europe/Lisbon (`ClockConfig.PLATFORM_ZONE`).
 
 ## Ports and addresses (local)
 
 | Address | Service |
 | :--- | :--- |
-| `http://localhost` (`JOYRIDE_PROXY_PORT`) | Reverse proxy: the web UI and `/api` |
+| `http://localhost` (`JOYRIDE_PROXY_PORT`) | Reverse proxy: the web UI, `/api` and `/auth` |
+| `http://localhost/auth` | Keycloak (login pages; admin console at `/auth/admin`) |
 | `http://localhost:8080` | Backend, for development tools (Swagger UI at `/swagger-ui.html`, curl, `npm run dev`) |
-| `http://localhost:8180` | Keycloak (login pages; admin console at `/admin`) |
 | `localhost:5432` | PostgreSQL |
 | `http://localhost:9000` | SonarQube |
+
+## Deployment
+
+The platform is deployed on the DETI VM `deti-tqs-11.ua.pt` (University network or VPN only) with
+`projI/deploy/docker-compose.yml`, one Compose project per environment (today one, `joyride`), configured only by its
+`.env`. See [`projI/deploy/README.md`](projI/deploy/README.md) for the manual deploy.
+
+- **Entry point:** only nginx publishes ports. HTTP (80) redirects to HTTPS (443), whose certificate is created on the
+  VM by `scripts/create-certificate.sh`.
+- **Routes:** `/` to the frontend, `/api/` to the backend and `/auth/` to Keycloak. The backend's `/actuator` is never
+  forwarded.
+- **Networks:** `edge` holds nginx and the services it routes to. `internal` holds the database and keycloak-init and
+  has no Internet access.
+- **Backend profiles:** `prod,demo`. `prod` reads every address from the environment (`JOYRIDE_PUBLIC_URL`,
+  `JOYRIDE_KEYCLOAK_INTERNAL_URL`), never localhost; `demo` loads the demonstration data.
+- **Images:** tagged `ghcr.io/joyride-tqs/joyride-<service>:<tag>`, ready for continuous delivery *(planned)*. Today
+  they are built on the VM.
+
+The diagram also shows the parts that will join the deployment later *(planned)*: the fleet simulator, RabbitMQ,
+Prometheus and Grafana (`/grafana`).
 
 ## Quality and delivery
 
