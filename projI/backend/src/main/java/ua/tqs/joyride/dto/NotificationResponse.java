@@ -15,11 +15,13 @@ public record NotificationResponse(
         String message,
         @Schema(description = "The trip it is about, if any")
         UUID tripId,
-        Instant createdAt) {
+        Instant createdAt,
+        @Schema(description = "Whether the user has read it")
+        boolean read) {
 
     public static NotificationResponse from(Notification notification) {
         UUID tripId = notification.getTrip() == null ? null : notification.getTrip().getId();
         return new NotificationResponse(notification.getId(), notification.getType(), notification.getMessage(),
-                tripId, notification.getCreatedAt());
+                tripId, notification.getCreatedAt(), notification.isRead());
     }
 }

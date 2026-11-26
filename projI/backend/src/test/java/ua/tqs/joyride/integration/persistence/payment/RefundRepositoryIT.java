@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import org.hibernate.Hibernate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -172,7 +173,64 @@ class RefundRepositoryIT {
         assertThatThrownBy(() -> refunds.saveAndFlush(wrong)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
+    // ----- The tourist dashboard's history (SCRUM-68) -----
+
+    /** Every refund of my bookings, the ones the payment provider has not taken yet too; never another tourist's. */
+    @Test
+    void findsTheRefundsOfMyBookingsPendingOrTaken() {
+        Booking first = bookingOnATrip(tourist);
+        Booking second = bookingOnATrip(tourist);
+        Payment payment = payment("30.00", first, second);
+        Refund pending = refunds.save(refund(payment, first, "15.00", 100));
+        Refund taken = refund(payment, second, "7.50", 50);
+        taken.setStatus(RefundStatus.SUCCEEDED);
+        refunds.save(taken);
+
+        Tourist someoneElse = new Tourist();
+        someoneElse.setUser(em.persist(TestData.user()));
+        em.persist(someoneElse);
+        Booking theirs = bookingOnATrip(someoneElse);
+        Payment theirPayment = payment("20.00", theirs);
+        theirPayment.setTourist(someoneElse);
+        refunds.saveAndFlush(refund(theirPayment, theirs, "20.00", 100));
+        em.clear();
+
+        assertThat(refunds.findAllOfTourist(tourist.getUserId())).extracting(Refund::getId)
+                .containsExactlyInAnyOrder(pending.getId(), taken.getId());
+    }
+
+    @Test
+    void findsNoRefundsOfATouristWithNone() {
+        assertThat(refunds.findAllOfTourist(tourist.getUserId())).isEmpty();
+    }
+
+    /** The refunded booking's trip and itinerary and the payment's method come with the refund. */
+    @Test
+    void loadsWhatTheHistoryShows() {
+        Booking booking = bookingOnATrip(tourist);
+        booking.setItinerary(em.persist(TestData.itinerary(tourist.getUser(), booking.getTrip().getCompany())));
+        refunds.saveAndFlush(refund(payment("30.00", booking), booking, "15.00", 50));
+        em.clear();
+
+        Refund found = refunds.findAllOfTourist(tourist.getUserId()).getFirst();
+
+        assertThat(Hibernate.isInitialized(found.getBooking())).as("booking").isTrue();
+        assertThat(Hibernate.isInitialized(found.getBooking().getTrip())).as("trip").isTrue();
+        assertThat(Hibernate.isInitialized(found.getBooking().getItinerary())).as("itinerary").isTrue();
+        assertThat(Hibernate.isInitialized(found.getPayment())).as("payment").isTrue();
+        assertThat(Hibernate.isInitialized(found.getPayment().getMethod())).as("method").isTrue();
+        assertThat(found.getBooking().getTrip().getTitle()).isEqualTo("Test Trip");
+    }
+
     // ----- Helpers -----
+
+    /** A booking of the tourist on a new trip (the dashboard's history names it). */
+    private Booking bookingOnATrip(Tourist owner) {
+        Booking booking = new Booking();
+        booking.setTourist(owner);
+        booking.setTrip(em.persist(TestData.trip(em.persist(TestData.company()), null, null)));
+        return em.persist(booking);
+    }
 
     private Booking booking() {
         Booking booking = new Booking();

@@ -9,6 +9,8 @@ interface VehicleTableProps {
   hubNames: Map<string, string>
   /** The vehicle whose state change is on its way, if any */
   pendingId?: string
+  /** The vehicle to point out, e.g. the one of a problem report (SCRUM-65) */
+  highlightedId?: string
   /** The list is being reloaded */
   busy: boolean
   onAction: (vehicle: Vehicle, action: VehicleAction) => void
@@ -18,7 +20,16 @@ interface VehicleTableProps {
 }
 
 /** The fleet as a table, one row per vehicle; the type and energy labels come from the backend. */
-export function VehicleTable({ vehicles, hubNames, pendingId, busy, onAction, onEdit, onOpenTicket }: VehicleTableProps) {
+export function VehicleTable({
+  vehicles,
+  hubNames,
+  pendingId,
+  highlightedId,
+  busy,
+  onAction,
+  onEdit,
+  onOpenTicket,
+}: VehicleTableProps) {
   const options = useVehicleOptions()
   return (
     <div className="mt-6 overflow-x-auto border border-gray-200 bg-white">
@@ -43,6 +54,7 @@ export function VehicleTable({ vehicles, hubNames, pendingId, busy, onAction, on
               hubName={vehicle.hubId ? hubNames.get(vehicle.hubId) : undefined}
               typeLabel={vehicle.type ? optionLabel(options.types.data, vehicle.type) : undefined}
               energyLabel={vehicle.energyType ? optionLabel(options.energyTypes.data, vehicle.energyType) : undefined}
+              highlighted={highlightedId === vehicle.id}
               pending={pendingId === vehicle.id}
               onAction={(action) => onAction(vehicle, action)}
               onEdit={() => onEdit(vehicle)}

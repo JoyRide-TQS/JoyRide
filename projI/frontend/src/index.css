@@ -11,6 +11,14 @@
   --color-brand-navy: #16243f;
 }
 
+/*
+ * The page keeps the room of the scrollbar even when it has none, so a short page and a long one have the same width
+ * and nothing centred moves when switching between them (e.g. the admin navigation).
+ */
+html {
+  scrollbar-gutter: stable;
+}
+
 @layer components {
   /*
    * Rectangular button whose top-left and bottom-right corners are cut off on hover (and keyboard focus).
@@ -47,8 +55,8 @@
   }
 }
 
-/* The cart in the header when a trip or an itinerary is booked (CartButton): it wiggles and its count pops */
-@keyframes cart-bump {
+/* An icon with a count in the header (CountLink: the cart, the notifications): when it grows, it wiggles and pops */
+@keyframes count-bump {
   0% {
     transform: scale(1) rotate(0);
   }
@@ -66,7 +74,7 @@
   }
 }
 
-@keyframes cart-count-pop {
+@keyframes count-pop {
   0% {
     transform: scale(0);
   }
@@ -78,17 +86,17 @@
   }
 }
 
-.cart-bump {
-  animation: cart-bump 650ms ease-out;
+.count-bump {
+  animation: count-bump 650ms ease-out;
 }
 
-.cart-count-pop {
-  animation: cart-count-pop 450ms cubic-bezier(0.3, 1.6, 0.5, 1);
+.count-pop {
+  animation: count-pop 450ms cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cart-bump,
-  .cart-count-pop {
+  .count-bump,
+  .count-pop {
     animation: none;
   }
 }
