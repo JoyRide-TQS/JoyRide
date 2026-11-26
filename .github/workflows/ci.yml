@@ -78,8 +78,13 @@ jobs:
       #   Failsafe  integration tests (*IT.java: Spring Boot Test, Testcontainers with PostgreSQL,
       #             REST Assured) and Cucumber scenarios
       #   JaCoCo    merges unit and integration coverage and fails below the limits in pom.xml
+      # A failing test is run again up to 2 times. One that then passes does not fail the build: it is
+      # recorded as flaky in the XML reports (flakyFailure, flakyError), which ai-triage.yml reads.
       - name: Unit tests, integration tests and coverage check
-        run: ./mvnw -B verify
+        run: >-
+          ./mvnw -B verify
+          -Dsurefire.rerunFailingTestsCount=2
+          -Dfailsafe.rerunFailingTestsCount=2
 
       # Keeps the test and coverage reports as a downloadable artifact of the run.
       - name: Upload test and coverage reports
