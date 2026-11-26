@@ -32,5 +32,6 @@ It is built for tourists who want to plan their trip easily, and for companies t
 - [QA Manual](<docs/TQS26- Quality Manual report (template).docx>)
 - [Product Specification](<docs/TQS26- Product Specs report (template).docx>)
 - [AI Policy](docs/AI_POLICY.md)
+- [Architecture](ARCHITECTURE.md)
 - [Agent instructions](AGENTS.md)
 - [Contributing guide](CONTRIBUTING.md)
