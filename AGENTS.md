@@ -9,6 +9,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 ```
 .
 ├── AGENTS.md            # this file: instructions for AI agents
+├── ARCHITECTURE.md      # components, request flow, backend packages, ports and adapters (with docs/architecture-diagram.png)
 ├── CONTRIBUTING.md      # contributor guidelines (commit convention, review)
 ├── DESIGN.md            # design system of the web UI and Keycloak theme
 ├── README.md            # abstract, team, project bookmarks
