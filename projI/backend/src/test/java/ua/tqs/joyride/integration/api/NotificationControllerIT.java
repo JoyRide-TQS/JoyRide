@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.equalTo;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,7 +36,7 @@ import ua.tqs.joyride.support.TestCurrentUserProvider;
 
 /**
  * REST API of in-app notifications (SCRUM-55): {@code GET /api/v1/notifications}, the logged-in user's own
- * notifications, newest first.
+ * notifications, newest first, and {@code PUT /api/v1/notifications/{id}/read} (SCRUM-65).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({TestcontainersConfiguration.class, TestCurrentUserConfiguration.class})
@@ -115,13 +116,42 @@ class NotificationControllerIT {
         given().when().get(NOTIFICATIONS).then().statusCode(401);
     }
 
-    private void notification(User user, NotificationType type, String message, String at) {
+    @Test
+    void marksMyNotificationAsRead() {
+        UUID read = notification(me, NotificationType.TRIP_CANCELLED, "Cancelled.", "2026-12-01T10:00:00Z");
+        notification(me, NotificationType.TRIP_RESCHEDULED, "Rescheduled.", "2026-12-01T09:00:00Z");
+        currentUser.logInAsTourist(me.getId());
+        given().when().get(NOTIFICATIONS).then().body("read", contains(false, false));
+
+        given().when().put(NOTIFICATIONS + "/" + read + "/read").then().statusCode(204);
+        given().when().put(NOTIFICATIONS + "/" + read + "/read").then().statusCode(204);
+
+        given().when().get(NOTIFICATIONS).then().body("read", contains(true, false));
+    }
+
+    @Test
+    void someoneElsesNotificationIsNotFoundAndStaysUnread() {
+        UUID theirs = notification(someoneElse, NotificationType.TRIP_CANCELLED, "Not mine.", "2026-12-01T10:00:00Z");
+        currentUser.logInAsTourist(me.getId());
+
+        given().when().put(NOTIFICATIONS + "/" + theirs + "/read").then().statusCode(404);
+
+        currentUser.logInAsTourist(someoneElse.getId());
+        given().when().get(NOTIFICATIONS).then().body("read", contains(false));
+    }
+
+    @Test
+    void markingAsReadRequiresALoggedInUser() {
+        given().when().put(NOTIFICATIONS + "/" + UUID.randomUUID() + "/read").then().statusCode(401);
+    }
+
+    private UUID notification(User user, NotificationType type, String message, String at) {
         Notification notification = new Notification();
         notification.setUser(user);
         notification.setTrip(trip);
         notification.setType(type);
         notification.setMessage(message);
         notification.setCreatedAt(Instant.parse(at));
-        notifications.save(notification);
+        return notifications.save(notification).getId();
     }
 }

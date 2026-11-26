@@ -16,7 +16,7 @@ vi.mock('../../services/notifications', async (importOriginal) => ({
 const ADMIN_PATHS = ADMIN_NAV.flatMap((group) => group.pages.map((page) => page.to))
 
 function notification(id: string, createdAt: string): AppNotification {
-  return { id, type: 'SYSTEM_COMPONENT_DOWN', message: 'Database is down.', tripId: null, createdAt }
+  return { id, type: 'SYSTEM_COMPONENT_DOWN', message: 'Database is down.', tripId: null, createdAt, read: false }
 }
 
 function renderNavAt(path: string) {

@@ -394,8 +394,11 @@ public class CancelSteps {
                 assertThat(statusOf(booked.bookingId())).as(booked.trip().title()).isEqualTo("CONFIRMED"));
     }
 
-    /** Starts the payment and plays Stripe accepting the card; returns the amount charged. */
-    private static BigDecimal pay(String path) {
+    /**
+     * Starts the payment and plays Stripe accepting the card; returns the amount charged. Also used by
+     * {@link DashboardSteps} to pay the bookings of the dashboard.
+     */
+    static BigDecimal pay(String path) {
         Response payment = given().contentType(ContentType.JSON).body(Map.of("method", "CARD")).when().post(path);
         assertStatus(payment, 201);
         BigDecimal amount = decimal(payment.path("amount"));

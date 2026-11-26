@@ -21,7 +21,8 @@ export interface BookedTrip {
   id: string
   title: string
   companyName: string
-  vehicleType: string
+  /** Null while the trip waits for another vehicle, e.g. its own was taken out of service (SCRUM-56) */
+  vehicleType: string | null
   departurePoint: string
   startTime: string
   endTime: string

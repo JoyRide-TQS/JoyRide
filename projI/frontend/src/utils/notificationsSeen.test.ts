@@ -3,7 +3,7 @@ import type { AppNotification } from '../types/notification'
 import { markSeen, newestOf, onSeenChange, seenAt, unreadCount } from './notificationsSeen'
 
 function at(createdAt: string): AppNotification {
-  return { id: createdAt, type: 'SYSTEM_COMPONENT_DOWN', message: 'Down.', tripId: null, createdAt }
+  return { id: createdAt, type: 'SYSTEM_COMPONENT_DOWN', message: 'Down.', tripId: null, createdAt, read: false }
 }
 
 describe('notificationsSeen', () => {

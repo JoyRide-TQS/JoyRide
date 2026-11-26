@@ -83,9 +83,9 @@ const VEHICLE_ICONS: Record<string, (props: IconProps) => React.JSX.Element> = {
   TOURIST_TRAIN: TrainIcon,
 }
 
-/** The icon of a vehicle type; the tuk-tuk and types without their own icon yet use the general vehicle icon. */
-export function VehicleTypeIcon({ type, className }: IconProps & { type: string }) {
-  const Icon = VEHICLE_ICONS[type] ?? VehicleIcon
+/** The icon of a vehicle type; the tuk-tuk, a trip waiting for a vehicle and types without their own icon yet use the general vehicle icon. */
+export function VehicleTypeIcon({ type, className }: IconProps & { type: string | null }) {
+  const Icon = (type && VEHICLE_ICONS[type]) || VehicleIcon
   return <Icon className={className} />
 }
 
@@ -213,6 +213,16 @@ export function ShieldIcon({ className = 'h-5 w-5' }: IconProps) {
     <svg {...base} className={className}>
       <path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6L12 3Z" />
       <path d="M8.8 12.2l2.2 2.2 4.3-4.4" />
+    </svg>
+  )
+}
+
+/** A speech bubble with two lines of text: the operator's notifications. */
+export function MessageIcon({ className = 'h-5 w-5' }: IconProps) {
+  return (
+    <svg {...base} className={className}>
+      <path d="M5.5 3.5h13a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-6.5l-4.5 3.5v-3.5h-2a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3Z" />
+      <path d="M8 8.5h8M8 12.5h8" />
     </svg>
   )
 }
