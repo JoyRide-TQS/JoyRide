@@ -1,6 +1,8 @@
 # Development
 
-How to run and configure JoyRide locally. Tests and CI are in [TESTING.md](TESTING.md); secrets and security rules in [SECURITY.md](SECURITY.md). Items marked *(planned)* do not exist yet.
+How to run and configure JoyRide locally. Tests and CI are in [TESTING.md](TESTING.md); secrets and security rules in [SECURITY.md](SECURITY.md).
+
+Everything here works today, except the last section, [Target deployment *(planned)*](#target-deployment-planned).
 
 ## Requirements
 
@@ -25,11 +27,9 @@ How to run and configure JoyRide locally. Tests and CI are in [TESTING.md](TESTI
 | `keycloak-init` | | Runs once on each `up` to create the first users |
 | `stripe-cli` | | Only with `--profile stripe` |
 
-The message broker and the fleet simulator are not in Docker Compose yet *(planned)*.
-
 ### Reverse proxy
 
-- `projI/proxy/nginx.conf` sends `/api/` to the backend and everything else to the frontend. `/grafana` will go to Grafana *(planned)*.
+- `projI/proxy/nginx.conf` sends `/api/` to the backend and everything else to the frontend.
 - The backend trusts the proxy's `X-Forwarded-*` headers (`SERVER_FORWARD_HEADERS_STRATEGY=native`).
 - Keycloak is not behind the proxy: the browser opens it at `http://localhost:8180`, and the backend reaches it at `keycloak:8080` inside Docker.
 - The `joyride-frontend` client accepts `http://localhost` and `http://localhost:3000`. If you change the proxy's host or port, add it to the realm too.
@@ -104,6 +104,22 @@ The `dev` profile also runs `db/dev/R__dev_data.sql`: synthetic companies, hubs,
 | Operator dashboard | Ria Tours has two hubs, a vehicle in maintenance with an overdue and an assigned ticket, and a retired vehicle. Give the development operator this company |
 | Revenue | Card payments confirmed on earlier days, and one full refund |
 
+## Formatting
+
+- `.editorconfig`: UTF-8, LF line endings, 4 spaces for Java, and 2 for XML, YAML, JSON, Markdown and web UI code.
+- `.gitattributes` (`* text=auto eol=lf`) keeps LF in Git.
+- CI checks the format (`lint` job, which skips the generated `mvnw` scripts).
+
+To run the same check locally, from the repository root:
+
+```sh
+docker run --rm -v "$PWD:/check" -w /check mstruebing/editorconfig-checker:4.0.2 editorconfig-checker -exclude '(^|/)mvnw(\.cmd)?$'
+```
+
+## Branches, commits and pull requests
+
+See [CONTRIBUTING.md](../CONTRIBUTING.md).
+
 ## Target deployment *(planned)*
 
 The Product Specification report (version 2026-11-03, section 4) describes where the setup is going. **None of this is how the local setup works today**; check `projI/docker-compose.yaml`.
@@ -118,15 +134,3 @@ The Product Specification report (version 2026-11-03, section 4) describes where
 | Environments | One `.env` per environment on the deployment host and GitHub environment secrets; Spring profiles `staging` and `prod` | Local `.env` and the `dev` profile |
 
 The specification's deployment table also lists older versions (for example, Spring Boot 3, PostgreSQL 16 and nginx 1.27) than the repository uses. The repository's files are the reference for versions.
-
-## Formatting
-
-`.editorconfig`: UTF-8, LF line endings, 4 spaces for Java and 2 for XML, YAML, JSON, Markdown and web UI code. `.gitattributes` (`* text=auto eol=lf`) keeps LF in Git. CI checks the format (`lint` job, which skips the generated `mvnw` scripts). To run the same check locally, from the repository root:
-
-```sh
-docker run --rm -v "$PWD:/check" -w /check mstruebing/editorconfig-checker:4.0.2 editorconfig-checker -exclude '(^|/)mvnw(\.cmd)?$'
-```
-
-## Branches, commits and pull requests
-
-See [CONTRIBUTING.md](../CONTRIBUTING.md). In short: one branch per Jira story (`SCRUM-<n>-short-description`), created from `dev` and merged into `dev` by pull request. Never push directly to `dev` or `main`.

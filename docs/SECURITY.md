@@ -56,6 +56,14 @@ A new public endpoint must be added to this table, with its protection.
 - API responses use DTOs; JPA entities are never exposed.
 - Error and health reasons are a fixed text, an HTTP status or an SQL state, never an exception message, which could hold a URL or a secret.
 
+## Logs and diagnostics
+
+From the TQS observability lecture (TP10).
+
+- Never log personal data, tokens or passwords. This includes log fields, metric tags and trace attributes.
+- Expose only the Actuator endpoints that are needed. Never expose `env`, `heapdump` or `threaddump` publicly.
+- Log an error once, with its context. Do not log it and then rethrow it to be logged again.
+
 ## Keycloak administration
 
 - The backend manages accounts only through the `AccountDirectory` port, as the service account of `joyride-backend` (client credentials).
@@ -122,13 +130,29 @@ Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY
 
 ### Open risks
 
-| Risk | Possible mitigation |
-|---|---|
-| `Bash(gh pr comment:*)` also allows `--body-file` and other pull request numbers. Malicious text in a diff or log could make the agent publish unintended content, such as a file of the runner | Publish through a step that only accepts the comment text for the current pull request. An instruction in the prompt is not enough |
-| `anthropics/claude-code-action@v1` is a tag that can move, and the action receives the token | Pin it to a commit SHA |
-| Excluding forks does not protect against malicious content on a branch of this repository. `ai-triage.yml` checks out the pull request's code while it has the token | Check whether triage needs that code |
-| The workflows use the Claude account of whoever owns the token | Make sure the team knows; revoke the token if exposed |
+**1. The comment command is too broad.** `Bash(gh pr comment:*)` also allows `--body-file` and other pull request numbers.
+
+- *Risk:* malicious text in a diff or log makes the agent publish unintended content, such as a file of the runner.
+- *Mitigation:* publish through a step that only accepts the comment text for the current pull request. An instruction in the prompt is not enough.
+
+**2. The action is not pinned.** `anthropics/claude-code-action@v1` is a tag that can move, and the action receives the token.
+
+- *Mitigation:* pin it to a commit SHA.
+
+**3. Branches are trusted.** Excluding forks does not protect against malicious content on a branch of this repository. `ai-triage.yml` checks out the pull request's code while it has the token.
+
+- *Mitigation:* check whether triage needs that code.
+
+**4. One person's account.** The workflows use the Claude account of whoever owns the token.
+
+- *Mitigation:* make sure the team knows; revoke the token if exposed.
 
 ## Repository protection
 
-As checked on 2026-11-26, `main` is not protected, and GitHub reports that branch protection and rules are not available for this private repository on the current plan. The rules (pull request, human approval, green CI, no direct or force pushes) therefore depend on the team following them. Protection of `dev` was not checked.
+Checked on 2026-11-26:
+
+- `main` is not protected.
+- GitHub reports that branch protection and rules are not available for this private repository on the current plan.
+- Protection of `dev` was not checked.
+
+So the rules (pull request, human approval, green CI, no direct or force pushes) depend on the team following them.
