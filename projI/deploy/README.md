@@ -12,7 +12,8 @@ Today there is one environment, project `joyride`, at `https://deti-tqs-11.ua.pt
 
 HTTP (port 80) only redirects to HTTPS. HTTPS is required: the login (keycloak-js) only works in a secure context.
 Only the proxy publishes ports; the database, the backend's `/actuator`, Keycloak's admin console and API
-(`/auth/admin`) and its `master` realm are reachable only inside the Docker networks (the proxy answers 404). Prometheus and Grafana (`/grafana`) are planned.
+(`/auth/admin`) and its `master` realm are reachable only inside the Docker networks (the proxy answers 404).
+Prometheus and Grafana (`/grafana`) are planned.
 
 The deploy is manual for now; continuous delivery (GitHub Actions pushing images to GHCR) is planned. Only one account
 on the VM owns the deploy: the others never run `docker compose` on it, so there is one copy of the repository, of
@@ -34,8 +35,10 @@ On the VM, as the deploy account:
     ```bash
     bash scripts/create-certificate.sh deti-tqs-11.ua.pt
     ```
-4. Create `.env` from the example and fill in every `change-me` value with a long random value
-    (`openssl rand -hex 32`), and the emails of the accounts:
+4. Create `.env` from the example and fill in every empty value: the passwords and secrets with long random values
+    (`openssl rand -hex 32`), and the platform admin's email. Compose refuses to start while a required one is empty.
+    The demonstration operator and tourist are optional (created only with both email and password): on a VM
+    reachable beyond the demonstration, leave them empty or give them strong passwords.
     ```bash
     cp .env.example .env
     chmod 600 .env

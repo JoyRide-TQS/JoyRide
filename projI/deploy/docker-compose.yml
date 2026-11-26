@@ -55,9 +55,9 @@ services:
     image: ${IMAGE_REGISTRY:-ghcr.io/joyride-tqs}/joyride-backend:${IMAGE_TAG:-local}
     restart: unless-stopped
     environment:
-      # prod: addresses from the environment; demo: the demonstration data, loaded once on an empty database (db/demo).
-      # Never "dev" here.
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod,demo}
+      # prod: addresses from the environment; demo: the demonstration data, loaded once on an empty database (db/demo),
+      # only when .env asks for it (.env.example does). Never "dev" here.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       JOYRIDE_PUBLIC_URL: ${JOYRIDE_PUBLIC_URL:?set JOYRIDE_PUBLIC_URL in .env}
       JOYRIDE_KEYCLOAK_INTERNAL_URL: http://keycloak:8080/auth
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-joyride}
