@@ -10,6 +10,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 .
 ├── AGENTS.md            # this file: instructions for AI agents
 ├── CONTRIBUTING.md      # contributor guidelines (commit convention, review)
+├── DESIGN.md            # design system of the web UI and Keycloak theme
 ├── README.md            # abstract, team, project bookmarks
 ├── .editorconfig        # shared formatting rules
 ├── .gitattributes       # LF line endings in Git
