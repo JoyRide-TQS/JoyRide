@@ -174,7 +174,7 @@ Buttons are rectangular and use `clip-corners`: an 8px cut on the top-left and b
 - **Trip placeholder:** a block coloured by vehicle type with three slanted white stripes, the vehicle's icon and name. Moliceiro is navy, tuk-tuk orange, kart yellow, tourist train `#2C3F66`.
 - **Tables:** bordered white box with horizontal scroll, `gray-50` header in navy uppercase, rows divided by `gray-100`, cells `px-5 py-4`.
 - **Dialog:** native `<dialog>`, `max-w-md` or `max-w-2xl`, `p-6 sm:p-8`, `shadow-2xl`, navy backdrop at 40%.
-- **Message card:** a navy round avatar and a grey speech bubble with a tail; unread messages have an orange dot and a bold title.
+- **Message card:** used for notifications, see [07 - Notifications](#07---notifications).
 
 ### Page states
 
@@ -254,7 +254,45 @@ The only pill: a 20px orange circle with a navy number over the cart and message
 
 ---
 
-## 07 - Spacing Scale
+## 07 - Notifications
+
+Notifications look like **text messages**. They are the one soft, rounded part of the interface.
+
+### Header button
+
+| Part       | Treatment                                                                                       |
+|------------|-------------------------------------------------------------------------------------------------|
+| Icon       | Message icon, 24px, `text-brand-navy`, `hover:text-brand-orange`                                |
+| Count      | 20px circle at the top right, `bg-brand-orange text-brand-navy text-xs font-semibold`           |
+| Limit      | Hidden at zero; `99+` above 99                                                                  |
+| New item   | The icon wiggles (650ms) and the number pops (450ms), only when the count grows                 |
+| Label      | "Notifications, N left to read"                                                                 |
+
+### Message card
+
+| Part    | Treatment                                                                                    |
+|---------|----------------------------------------------------------------------------------------------|
+| Avatar  | 40px navy circle with a white 20px icon                                                      |
+| Bubble  | `bg-gray-100 rounded-2xl rounded-tl-none px-5 py-4`, with a tail pointing at the avatar      |
+| Width   | At most `max-w-2xl`                                                                          |
+| Title   | Navy; `font-bold` when unread, `font-medium` when read                                       |
+| Unread  | 10px orange dot before the title, and "(unread)" for screen readers                          |
+| Context | Optional line under the title, `text-xs text-gray-500` (trip and booking code)               |
+| Message | `text-gray-800`, keeps line breaks                                                           |
+| Footer  | Under the bubble: date and time on the left (`text-xs text-gray-500`), actions on the right  |
+| Actions | Small buttons: "Mark as read" (secondary, only when unread), then the link (primary)         |
+
+### Notifications page
+- Newest first, 32px between messages (`space-y-8`).
+
+### Behaviour
+- Opening the page marks nothing as read.
+- A message is read after "Mark as read" or after following its link.
+- If marking fails, a dismissible error notice appears above the list.
+
+---
+
+## 08 - Spacing Scale
 
 Tailwind's 4px base unit.
 
@@ -276,7 +314,7 @@ Tailwind's 4px base unit.
 
 ---
 
-## 08 - Border Radius Scale
+## 09 - Border Radius Scale
 
 | Radius         | Value  | Use                                                                       |
 |----------------|--------|---------------------------------------------------------------------------|
@@ -295,7 +333,7 @@ Tailwind's 4px base unit.
 
 ---
 
-## 09 - Elevation and Depth
+## 10 - Elevation and Depth
 
 | Level      | Treatment                    | Use                             |
 |------------|------------------------------|---------------------------------|
@@ -325,7 +363,7 @@ All motion should respect `prefers-reduced-motion`.
 
 ---
 
-## 10 - Responsive Behaviour
+## 11 - Responsive Behaviour
 
 ### Breakpoints
 
