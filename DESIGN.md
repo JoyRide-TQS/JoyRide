@@ -283,7 +283,7 @@ Notifications look like **text messages**. They are the one soft, rounded part o
 | Actions | Small buttons: "Mark as read" (secondary, only when unread), then the link (primary)         |
 
 ### Notifications page
-- Newest first, 32px between messages (`space-y-8`).
+Newest first, 32px between messages (`space-y-8`).
 
 ### Behaviour
 - Opening the page marks nothing as read.
