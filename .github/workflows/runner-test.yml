@@ -12,6 +12,7 @@ permissions: {}
 jobs:
   check-runner:
     name: Verify self-hosted runner
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, joyride-vm]
     timeout-minutes: 5
     steps:

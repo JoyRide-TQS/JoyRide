@@ -32,10 +32,11 @@ jobs:
     runs-on: [self-hosted, joyride-vm]
     environment: production
     timeout-minutes: 10
+    env:
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      IMAGE_TAG: sha-${{ github.event.workflow_run.head_sha }}
     steps:
       - name: Sync repository checkout to tested commit
-        env:
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           cd "$HOME/joyride"
           git fetch origin
@@ -49,8 +50,6 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Pull images and deploy stack
-        env:
-          IMAGE_TAG: sha-${{ github.event.workflow_run.head_sha }}
         run: |
           cd "$HOME/joyride/projI/deploy"
           docker compose -p joyride --env-file .env pull

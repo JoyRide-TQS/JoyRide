@@ -147,6 +147,21 @@ Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY
 
 - *Mitigation:* make sure the team knows; revoke the token if exposed.
 
+## Self-hosted runner and continuous deployment
+
+`.github/workflows/cd.yml` and `.github/workflows/runner-test.yml` run on the self-hosted runner (`joyride-vm`) on the DETI VM `deti-tqs-11.ua.pt`, which has access to Docker and the deployed environment.
+
+### Safeguards
+
+- Self-hosted workflows are never triggered by `pull_request` events, so forks or unmerged branches cannot trigger them automatically.
+- `cd.yml` runs only on `workflow_run` after `CI` finishes with `conclusion == 'success'` on a `push` to `main`, with `permissions: contents: read, packages: read` and only `GITHUB_TOKEN`.
+- `runner-test.yml` runs only on manual `workflow_dispatch` on `main`, with `permissions: {}`, and checks `.env` with `ls -l` without ever printing its contents.
+- `environment: production` intentionally has no required reviewers so pushes to `main` deploy continuously.
+
+### Open risk
+
+- Because the repository is private on a plan without branch or environment protection rules (see below), collaborators with write access could push workflow changes directly or dispatch workflows manually unless team review rules are followed.
+
 ## Repository protection
 
 Checked on 2026-11-26:
