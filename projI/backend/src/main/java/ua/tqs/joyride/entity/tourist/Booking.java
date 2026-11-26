@@ -1,6 +1,7 @@
 package ua.tqs.joyride.entity.tourist;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 
 import jakarta.persistence.Column;
@@ -18,6 +19,9 @@ import ua.tqs.joyride.entity.Trip;
 @Entity
 @Table(name = "booking")
 public class Booking extends BaseEntity {
+
+    /** BR15: the platform's default time to pay, the hold of a company that keeps the default rules (SCRUM-70). */
+    public static final Duration DEFAULT_HOLD = Duration.ofMinutes(15);
 
     private Integer seats;
 
@@ -44,11 +48,18 @@ public class Booking extends BaseEntity {
     private Itinerary itinerary;
 
     /**
-     * When the booking was made; the 15 minutes to pay it start here (BR15). Set by the service from the platform
-     * clock, so the rule can be tested at its exact boundary.
+     * When the booking was made. Set by the service from the platform clock, so the rules can be tested at their exact
+     * boundary.
      */
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    /**
+     * Until when an unpaid booking holds its seats and can be paid (BR15): its creation time plus its company's
+     * payment hold time when it was made (SCRUM-70), so a later change of the rules does not move it.
+     */
+    @Column(name = "expires_at", nullable = false)
+    private Instant expiresAt;
 
     @Column(name = "checked_in_at")
     private Instant checkedInAt;
@@ -124,11 +135,32 @@ public class Booking extends BaseEntity {
         this.createdAt = createdAt;
     }
 
-    /** Bookings saved without a creation time (e.g. test data) get the current time, as the column requires one. */
+    /**
+     * The end of the time to pay (BR15). A booking that was never given one (e.g. test data) has the platform's
+     * default hold from its creation.
+     */
+    public Instant getExpiresAt() {
+        if (expiresAt == null && createdAt != null) {
+            return createdAt.plus(DEFAULT_HOLD);
+        }
+        return expiresAt;
+    }
+
+    public void setExpiresAt(Instant expiresAt) {
+        this.expiresAt = expiresAt;
+    }
+
+    /**
+     * Bookings saved without a creation time or a deadline (e.g. test data) get the current time and the platform's
+     * default hold, as the columns require them.
+     */
     @PrePersist
-    void defaultCreatedAt() {
+    void defaultTimes() {
         if (createdAt == null) {
             createdAt = Instant.now();
+        }
+        if (expiresAt == null) {
+            expiresAt = createdAt.plus(DEFAULT_HOLD);
         }
     }
 

@@ -12,6 +12,7 @@ import static org.hamcrest.Matchers.notNullValue;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -101,6 +102,10 @@ class CompanyTripControllerIT {
         companyA = companies.save(TestData.company());
         companyB = companies.save(TestData.company());
         hubA = hub(companyA, "Aveiro Hub");
+        // Open until 02:00 (after midnight, BR31), so every trip of these tests fits its opening hours (SCRUM-70 AC9)
+        hubA.setOpeningHours(LocalTime.of(8, 0));
+        hubA.setClosingHours(LocalTime.of(2, 0));
+        hubA = hubs.save(hubA);
         hubB = hub(companyB, "Porto Hub");
         currentUser.logInAsOperatorOf(companyA.getId());
     }

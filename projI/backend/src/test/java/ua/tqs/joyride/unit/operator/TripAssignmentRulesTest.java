@@ -18,6 +18,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.Driver;
+import ua.tqs.joyride.entity.operator.EnergyType;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.LicenceCategory;
 import ua.tqs.joyride.entity.operator.Vehicle;
@@ -149,6 +150,44 @@ class TripAssignmentRulesTest {
 
             assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, MIN_ENERGY))
                     .hasValueSatisfying(problem -> assertThat(problem).startsWith("The vehicle is not available"));
+        }
+    }
+
+    /**
+     * SCRUM-70: the minimum energy level is the company's (30% by default) and is for vehicles that run on a battery;
+     * diesel and petrol vehicles are not held to it (agreed with the PO).
+     */
+    @Nested
+    class EnergyByEnergyType {
+
+        private final BigDecimal companyMinimum = new BigDecimal("30");
+
+        @ParameterizedTest(name = "{0} at 5% refused: {1}")
+        @CsvSource({"ELECTRIC, true", "HYBRID, true", "DIESEL, false", "PETROL, false"})
+        void onlyBatteryVehiclesNeedTheMinimum(EnergyType energyType, boolean refused) {
+            vehicle.setEnergyType(energyType);
+            vehicle.setEnergyLevel(new BigDecimal("5"));
+
+            assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, companyMinimum).isPresent())
+                    .isEqualTo(refused);
+        }
+
+        @ParameterizedTest(name = "electric at {0}% refused: {1}")
+        @CsvSource({"29.99, true", "30, false", "31, false"})
+        void anElectricVehicleNeedsTheCompanysMinimum(String level, boolean refused) { // AC11, BR7
+            vehicle.setEnergyType(EnergyType.ELECTRIC);
+            vehicle.setEnergyLevel(new BigDecimal(level));
+
+            assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, companyMinimum).isPresent())
+                    .isEqualTo(refused);
+        }
+
+        @Test
+        void aFuelVehicleWithNoReportedLevelCanBeAssigned() {
+            vehicle.setEnergyType(EnergyType.DIESEL);
+            vehicle.setEnergyLevel(null);
+
+            assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, companyMinimum)).isEmpty();
         }
     }
 

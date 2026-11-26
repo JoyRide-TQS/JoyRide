@@ -4,6 +4,7 @@ import { getRouteApi, Link } from '@tanstack/react-router'
 import { BackLink, DetailRow, DetailsError, LoadingDetails } from '../../components/operator/DetailParts'
 import { Dialog } from '../../components/operator/Dialog'
 import { HubForm } from '../../components/operator/HubForm'
+import { TripsOutsideHoursNotice } from '../../components/operator/TripsOutsideHoursNotice'
 import { Notice } from '../../components/operator/PageParts'
 import { RoutePreview } from '../../components/operator/trips/RoutePreview'
 import { StateTag } from '../../components/operator/trips/TripParts'
@@ -11,7 +12,7 @@ import { secondaryButton } from '../../components/operator/ui'
 import { companyTripKeys, listCompanyTrips } from '../../services/companyTrips'
 import { getHub, hubKeys } from '../../services/hubs'
 import { listVehicles, vehicleKeys } from '../../services/vehicles'
-import type { Hub } from '../../types/operator'
+import type { Hub, TripOutsideHours } from '../../types/operator'
 import { scheduleText } from '../../utils/companyTrip'
 import { openingHoursText } from '../../utils/hub'
 import { STATE_BADGES, STATE_LABELS } from '../../utils/vehicleStates'
@@ -39,6 +40,7 @@ export function HubDetailsPage() {
 function HubView({ hub }: { hub: Hub }) {
   const [editing, setEditing] = useState(false)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
+  const [outsideHours, setOutsideHours] = useState<TripOutsideHours[]>([])
   const vehicles = useQuery({ queryKey: vehicleKeys.all, queryFn: ({ signal }) => listVehicles(signal) })
   const trips = useQuery({ queryKey: companyTripKeys.all, queryFn: ({ signal }) => listCompanyTrips(signal) })
   const stored = vehicles.data?.filter((vehicle) => vehicle.hubId === hub.id)
@@ -62,6 +64,9 @@ function HubView({ hub }: { hub: Hub }) {
         <Notice tone="success" onDismiss={() => setSavedMessage(null)}>
           {savedMessage}
         </Notice>
+      )}
+      {outsideHours.length > 0 && (
+        <TripsOutsideHoursNotice trips={outsideHours} onDismiss={() => setOutsideHours([])} />
       )}
 
       <div className="mt-8 grid gap-8 md:grid-cols-12 md:gap-10">
@@ -170,6 +175,7 @@ function HubView({ hub }: { hub: Hub }) {
             onCancel={() => setEditing(false)}
             onSaved={(saved) => {
               setSavedMessage(`${saved.name} was updated.`)
+              setOutsideHours(saved.scheduledTripsOutsideHours ?? [])
               setEditing(false)
             }}
           />

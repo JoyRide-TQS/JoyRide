@@ -14,7 +14,7 @@ import { AuthContext, type AuthState, type Role } from '../contexts/AuthContext'
 /** A logged-in user with these roles, for tests; login and logout do nothing. */
 export function authAs(roles: Role[], id = 'user-1'): AuthState {
   return {
-    user: { id, name: 'Test User', email: 'test@example.test', roles },
+    user: { id, name: 'Test User', email: 'test@example.test', roles, companyId: null },
     authenticated: true,
     error: null,
     hasRole: (role) => roles.includes(role),

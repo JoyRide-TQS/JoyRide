@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -418,11 +419,15 @@ class PaymentControllerIT {
         return JsonPath.read(body, "$.id");
     }
 
-    /** The booking was made this long ago (its creation time cannot be changed through JPA). */
+    /**
+     * The booking was made this long ago (its creation time cannot be changed through JPA), with the default 15
+     * minutes to pay from then (SCRUM-70: a booking keeps its own deadline).
+     */
     private void madeMinutesAgo(String bookingId, int minutes) {
         em.flush();
-        jdbc.update("update booking set created_at = ? where id = ?",
-                Timestamp.from(BookingControllerIT.NOW.minus(Duration.ofMinutes(minutes))),
+        Instant madeAt = BookingControllerIT.NOW.minus(Duration.ofMinutes(minutes));
+        jdbc.update("update booking set created_at = ?, expires_at = ? where id = ?",
+                Timestamp.from(madeAt), Timestamp.from(madeAt.plus(Duration.ofMinutes(15))),
                 UUID.fromString(bookingId));
         em.clear();
     }

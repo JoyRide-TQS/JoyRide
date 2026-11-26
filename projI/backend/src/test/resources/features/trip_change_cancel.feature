@@ -6,7 +6,8 @@ Feature: Change or cancel a trip
 
     Background:
         Given the companies "Company A" and "Company B" exist
-        And "Company A" has a hub "Aveiro Hub" with a maximum of 10 vehicles, open from "09:00" to "19:00"
+        # Open until 22:00, so the new schedules below fit its opening hours (SCRUM-70 AC9)
+        And "Company A" has a hub "Aveiro Hub" with a maximum of 10 vehicles, open from "09:00" to "22:00"
         And "Company B" has a hub "Porto Hub" with a maximum of 10 vehicles, open from "09:00" to "19:00"
         And it is "2026-12-01T09:00:00Z"
         And "Company A" has a SCHEDULED trip "Ria at sunset" from the hub "Aveiro Hub", from "2026-12-02T16:00:00Z" to "2026-12-02T17:30:00Z", with 20 seats at 15.00 per seat

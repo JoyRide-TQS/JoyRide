@@ -147,9 +147,11 @@ Feature: Assign a vehicle and a driver to a trip
             | SCHEDULED   |
             | IN_PROGRESS |
 
+    # SCRUM-70: "right before" leaves the turnaround gap, 15 minutes by default (BR8)
+    @BR8
     Scenario: Driver on a trip right before
         Given I am logged in as an operator of "Company A"
-        And "Company A" has a SCHEDULED trip "Morning canal" from the hub "Aveiro Hub", from "2026-12-02T15:00:00Z" to "2026-12-02T16:00:00Z", with 20 seats at 15.00 per seat
+        And "Company A" has a SCHEDULED trip "Morning canal" from the hub "Aveiro Hub", from "2026-12-02T14:45:00Z" to "2026-12-02T15:45:00Z", with 20 seats at 15.00 per seat
         And "Company A" has the vehicle "BUS-02" at "Aveiro Hub": AVAILABLE, 80% energy, 20 seats, licence D
         And I have assigned the vehicle "BUS-02" and the driver "Ana Sample" to the trip "Morning canal"
         When I assign the vehicle "BUS-01" and the driver "Ana Sample" to the trip "Ria at sunset"

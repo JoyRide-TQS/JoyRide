@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -31,29 +32,31 @@ import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
+import ua.tqs.joyride.service.operator.RulesOfUseLookup;
 
 /**
  * Search of available trips for tourists (SCRUM-58). Only trips that can still be booked are offered: scheduled,
- * not started and at least {@link #BOOKING_CUTOFF} from departure (BR12). Full trips are listed, marked as full.
+ * not started and at least their company's booking cutoff from departure (BR12, SCRUM-70). Full trips are listed,
+ * marked as full.
  */
 @Service
 public class TripSearchService {
 
     /** BR12: trips less than 30 minutes from departure are not offered. */
-    public static final Duration BOOKING_CUTOFF = Duration.ofMinutes(30);
-
     private final TripRepository trips;
     private final HubRepository hubs;
     private final CompanyRepository companies;
     private final BookingRepository bookings;
+    private final RulesOfUseLookup rules;
     private final Clock clock;
 
     public TripSearchService(TripRepository trips, HubRepository hubs, CompanyRepository companies,
-            BookingRepository bookings, Clock clock) {
+            BookingRepository bookings, RulesOfUseLookup rules, Clock clock) {
         this.trips = trips;
         this.hubs = hubs;
         this.companies = companies;
         this.bookings = bookings;
+        this.rules = rules;
         this.clock = clock;
     }
 
@@ -67,7 +70,7 @@ public class TripSearchService {
                 .filter(TripSearchService::isOfferedToTourists)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip " + id + " not found."));
         Instant now = clock.instant();
-        long seatsHeld = bookings.seatsHeldOnTrip(trip.getId(), now.minus(BookingService.TIME_TO_PAY));
+        long seatsHeld = bookings.seatsHeldOnTrip(trip.getId(), now);
         int seatsLeft = seatsLeft(trip, seatsHeld);
         VehicleCategory vehicleType = trip.getVehicle().getType().getType();
         return new TripDetailsResponse(
@@ -84,7 +87,7 @@ public class TripSearchService {
                 seatsLeft,
                 seatsLeft == 0,
                 vehicleType.maxSeatsPerPerson(),
-                BookingService.isBookable(trip, now));
+                BookingService.isBookable(trip, now, cutoffOf(trip, new HashMap<>())));
     }
 
     /**
@@ -118,27 +121,38 @@ public class TripSearchService {
                 .toList();
     }
 
+    /**
+     * The trips that match the filters and that tourists can still book: the query takes those from now on (or from
+     * the start of the chosen day), then each trip is kept only from its company's booking cutoff (BR12).
+     */
     @Transactional(readOnly = true)
     public List<TripSearchResponse> search(TripSearchFilters filters) {
-        Instant cutoff = clock.instant().plus(BOOKING_CUTOFF);
-        Instant notBefore = cutoff;
+        Instant now = clock.instant();
+        Instant notBefore = now;
         Instant before = null;
 
         LocalDate date = filters.date();
         if (date != null) {
             Instant startOfDay = date.atStartOfDay(ClockConfig.PLATFORM_ZONE).toInstant();
             before = date.plusDays(1).atStartOfDay(ClockConfig.PLATFORM_ZONE).toInstant();
-            if (!before.isAfter(cutoff)) {
+            if (!before.isAfter(now)) {
                 return List.of();
             }
-            notBefore = startOfDay.isAfter(cutoff) ? startOfDay : cutoff;
+            notBefore = startOfDay.isAfter(now) ? startOfDay : now;
         }
 
+        Map<UUID, Duration> cutoffs = new HashMap<>();
         return trips.searchAvailable(notBefore, before, filters.companyId(), filters.vehicleType(),
-                        departurePoint(filters.departurePoint()), clock.instant().minus(BookingService.TIME_TO_PAY))
+                        departurePoint(filters.departurePoint()), now)
                 .stream()
+                .filter(row -> BookingService.isBookable(row.trip(), now, cutoffOf(row.trip(), cutoffs)))
                 .map(TripSearchService::toResponse)
                 .toList();
+    }
+
+    /** The booking cutoff of the trip's company, read once per company (BR12). */
+    private Duration cutoffOf(Trip trip, Map<UUID, Duration> cutoffs) {
+        return cutoffs.computeIfAbsent(trip.getCompany().getId(), companyId -> rules.rulesOf(companyId).bookingCutoff());
     }
 
     /**

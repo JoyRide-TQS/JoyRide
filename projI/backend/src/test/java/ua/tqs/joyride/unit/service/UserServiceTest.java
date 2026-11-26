@@ -26,6 +26,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import ua.tqs.joyride.dto.CurrentUserResponse;
 import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.User;
+import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.exception.BusinessRuleException;
@@ -136,6 +137,32 @@ class UserServiceTest {
         userService.getCurrentUser(signedIn(null, Role.OPERATOR));
 
         verify(operatorRepository, never()).save(any());
+    }
+
+    @Test
+    void anOperatorIsAnsweredWithTheirCompany() { // SCRUM-72: the web UI asks for its company's revenue
+        Company company = new Company();
+        ReflectionTestUtils.setField(company, "id", UUID.fromString("00000000-0000-0000-0000-0000000000c1"));
+        Operator operator = new Operator();
+        operator.setCompany(company);
+        when(userRepository.findByExternalId(EXTERNAL_ID)).thenReturn(Optional.of(existingUser()));
+        when(operatorRepository.existsById(USER_ID)).thenReturn(true);
+        when(operatorRepository.findById(USER_ID)).thenReturn(Optional.of(operator));
+
+        CurrentUserResponse response = userService.getCurrentUser(signedIn(null, Role.OPERATOR));
+
+        assertThat(response.companyId()).isEqualTo(company.getId());
+    }
+
+    @Test
+    void onlyOperatorsAreAnsweredWithACompany() {
+        when(userRepository.findByExternalId(EXTERNAL_ID)).thenReturn(Optional.of(existingUser()));
+        when(adminRepository.existsById(USER_ID)).thenReturn(true);
+
+        CurrentUserResponse response = userService.getCurrentUser(signedIn(null, Role.ADMIN));
+
+        assertThat(response.companyId()).isNull();
+        verify(operatorRepository, never()).findById(any());
     }
 
     @Test

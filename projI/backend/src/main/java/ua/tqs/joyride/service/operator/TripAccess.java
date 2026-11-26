@@ -91,6 +91,19 @@ final class TripAccess {
         }
     }
 
+    /**
+     * SCRUM-70: the trip lasts within the company's minimum and maximum (AC8) and fits one opening of its departure
+     * hub (AC9).
+     */
+    static void ensureFitsRulesOfUse(Instant start, Instant end, Hub hub, RulesOfUse rules) {
+        TripScheduleRules.durationProblem(start, end, rules)
+                .or(() -> TripScheduleRules.openingHoursProblem(start, end, hub.getOpeningHours(),
+                        hub.getClosingHours()))
+                .ifPresent(problem -> {
+                    throw new BusinessRuleException(problem);
+                });
+    }
+
     static CompanyTripResponse toResponse(Trip trip) {
         Hub hub = trip.getHub();
         return new CompanyTripResponse(trip.getId(), trip.getTitle(), hub.getId(), hub.getName(),

@@ -1,6 +1,6 @@
 -- DEVELOPMENT DATA ONLY: loaded by the "dev" profile (application-dev.properties), never in CI or production.
 -- Synthetic companies, hubs, vehicles, drivers, trips and bookings for trying the web UI (e.g. the trip search, SCRUM-58,
--- the tourist dashboard, SCRUM-68, and the problem reports, SCRUM-65).
+-- the tourist dashboard, SCRUM-68, the problem reports, SCRUM-65, and the operator dashboard, SCRUM-69).
 --
 -- Re-applied on every start: Flyway re-runs a repeatable migration whenever its checksum changes, and the
 -- placeholder below changes on every run (applied at ${flyway:timestamp}). Rows have fixed ids, so re-running
@@ -139,14 +139,47 @@ WHERE id::text LIKE 'd0000000-0000-4000-8000-00000000b%'
         WHERE t.vehicle_id = vehicle.id AND ts.status = 'SCHEDULED');
 
 -- ---------------------------------------------------------------------------
+-- The operator dashboard (SCRUM-69), for Ria Tours (two hubs, to try the hub filter): a moliceiro in maintenance with
+-- two open tickets, one past its SLA deadline (overdue) and one assigned to a technician, and a retired tuk-tuk (hidden
+-- by default). Neither has trips. The deadlines are set again on every start, relative to now.
+-- ---------------------------------------------------------------------------
+INSERT INTO vehicle (id, code, energy_type, licence_category, seat_capacity, description, hub_id, type_id, status_id,
+    company_id, energy_level, repairable)
+SELECT v.id::uuid, v.code, 'ELECTRIC', v.licence, v.seats, v.description, v.hub::uuid, t.id, s.id,
+    'd0000000-0000-4000-8000-00000000c001', v.energy, v.repairable
+FROM (VALUES
+    ('d0000000-0000-4000-8000-00000000b008', 'RT-MOL-03', 'BOAT', 20, 'Moliceiro "Barra" (broken rudder)', 'd0000000-0000-4000-8000-00000000a001', 'MOLICEIRO', 'UNDER_MAINTENANCE', 60.00, TRUE),
+    ('d0000000-0000-4000-8000-00000000b009', 'RT-TUK-02', 'B',    4,  'Old green tuk-tuk',                 'd0000000-0000-4000-8000-00000000a002', 'TUKTUK',    'RETIRED',           25.00, FALSE)
+) AS v(id, code, licence, seats, description, hub, type, status, energy, repairable)
+JOIN type t ON t.type = v.type
+JOIN vehicle_status s ON s.status = v.status
+ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, hub_id = EXCLUDED.hub_id, status_id = EXCLUDED.status_id,
+    energy_level = EXCLUDED.energy_level, repairable = EXCLUDED.repairable;
+
+INSERT INTO maintenance_ticket (id, vehicle_id, company_id, title, description, status_id, priority, opened_at,
+    sla_deadline)
+SELECT v.id::uuid, 'd0000000-0000-4000-8000-00000000b008', 'd0000000-0000-4000-8000-00000000c001', v.title,
+    v.description, s.id, v.priority, now() - v.opened_hours_ago * INTERVAL '1 hour',
+    now() - v.opened_hours_ago * INTERVAL '1 hour' + v.sla_hours * INTERVAL '1 hour'
+FROM (VALUES
+    ('d0000000-0000-4000-8000-00000000f501', 'Broken rudder', 'The rudder does not turn to port', 'OPEN',     'HIGH',   6, 4),   -- 2 hours overdue
+    ('d0000000-0000-4000-8000-00000000f502', 'Torn seat',     NULL,                               'ASSIGNED', 'MEDIUM', 4, 24)   -- 20 hours left
+) AS v(id, title, description, status, priority, opened_hours_ago, sla_hours)
+JOIN maintenance_ticket_status s ON s.status = v.status
+ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, description = EXCLUDED.description,
+    status_id = EXCLUDED.status_id, priority = EXCLUDED.priority, opened_at = EXCLUDED.opened_at,
+    sla_deadline = EXCLUDED.sla_deadline, closed_at = NULL, sla_met = NULL, outcome = NULL;
+
+-- ---------------------------------------------------------------------------
 -- Bookings (no tourist: seats taken by "other people"): one trip full, others almost full.
 -- Only paid bookings have a code (it is created when the payment confirms the booking). An unpaid booking holds its
 -- seats for 15 minutes only (BR15), so the one that always holds seats is paid, and the unpaid one is old enough to
 -- have expired: it does not take seats. created_at is set again on every start, so the minutes are always counted from
 -- the start of the application.
 -- ---------------------------------------------------------------------------
-INSERT INTO booking (id, seats, price, status_id, trip_id, code, created_at)
-SELECT v.id::uuid, v.seats, v.price, s.id, v.trip::uuid, v.code, now() - v.minutes_ago * interval '1 minute'
+INSERT INTO booking (id, seats, price, status_id, trip_id, code, created_at, expires_at)
+SELECT v.id::uuid, v.seats, v.price, s.id, v.trip::uuid, v.code, now() - v.minutes_ago * interval '1 minute',
+    now() - v.minutes_ago * interval '1 minute' + interval '15 minutes'
 FROM (VALUES
     ('d0000000-0000-4000-8000-00000000e001', 6, 180.00, 'CONFIRMED',       'd0000000-0000-4000-8000-000000002002', 'DEV-0001', 0),  -- full
     ('d0000000-0000-4000-8000-00000000e002', 2, 50.00,  'CONFIRMED',       'd0000000-0000-4000-8000-000000001004', 'DEV-0002', 0),  -- 2 seats left
@@ -157,7 +190,53 @@ FROM (VALUES
 ) AS v(id, seats, price, status, trip, code, minutes_ago)
 JOIN booking_status s ON s.status = v.status
 ON CONFLICT (id) DO UPDATE SET seats = EXCLUDED.seats, status_id = EXCLUDED.status_id, trip_id = EXCLUDED.trip_id,
-    code = EXCLUDED.code, created_at = EXCLUDED.created_at;
+    code = EXCLUDED.code, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at;
+
+-- ---------------------------------------------------------------------------
+-- Payments of the paid bookings, for the revenue dashboard (SCRUM-72): each confirmed by card on an earlier day, so
+-- the last 30 days show several days, with each company's part (payment_alloc, BR25). The cancelled booking was paid
+-- and then refunded in full the day after. Times are relative to the start, like the bookings.
+-- ---------------------------------------------------------------------------
+INSERT INTO payment (id, method_id, amount, status, created_at, confirmed_at)
+SELECT v.id::uuid, m.id, v.amount, v.status, now() - v.days_ago * interval '1 day' - interval '2 minutes',
+    now() - v.days_ago * interval '1 day'
+FROM (VALUES
+    ('d0000000-0000-4000-8000-00000000f001', 180.00, 'SUCCEEDED', 2),
+    ('d0000000-0000-4000-8000-00000000f002', 50.00,  'SUCCEEDED', 5),
+    ('d0000000-0000-4000-8000-00000000f003', 15.00,  'SUCCEEDED', 5),
+    ('d0000000-0000-4000-8000-00000000f004', 75.00,  'SUCCEEDED', 9),
+    ('d0000000-0000-4000-8000-00000000f005', 72.00,  'REFUNDED',  12)
+) AS v(id, amount, status, days_ago)
+JOIN payment_method m ON m.method = 'CARD'
+ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount, status = EXCLUDED.status, created_at = EXCLUDED.created_at,
+    confirmed_at = EXCLUDED.confirmed_at;
+
+INSERT INTO payment_booking (payment_id, booking_id) VALUES
+    ('d0000000-0000-4000-8000-00000000f001', 'd0000000-0000-4000-8000-00000000e001'),
+    ('d0000000-0000-4000-8000-00000000f002', 'd0000000-0000-4000-8000-00000000e002'),
+    ('d0000000-0000-4000-8000-00000000f003', 'd0000000-0000-4000-8000-00000000e003'),
+    ('d0000000-0000-4000-8000-00000000f004', 'd0000000-0000-4000-8000-00000000e004'),
+    ('d0000000-0000-4000-8000-00000000f005', 'd0000000-0000-4000-8000-00000000e005')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO payment_alloc (id, purpose, amount, booking_id, payment_id, company_id)
+SELECT v.id::uuid, 'BOOKING', b.price, b.id, v.payment::uuid, t.company_id
+FROM (VALUES
+    ('d0000000-0000-4000-8000-0000000fa001', 'd0000000-0000-4000-8000-00000000e001', 'd0000000-0000-4000-8000-00000000f001'),
+    ('d0000000-0000-4000-8000-0000000fa002', 'd0000000-0000-4000-8000-00000000e002', 'd0000000-0000-4000-8000-00000000f002'),
+    ('d0000000-0000-4000-8000-0000000fa003', 'd0000000-0000-4000-8000-00000000e003', 'd0000000-0000-4000-8000-00000000f003'),
+    ('d0000000-0000-4000-8000-0000000fa004', 'd0000000-0000-4000-8000-00000000e004', 'd0000000-0000-4000-8000-00000000f004'),
+    ('d0000000-0000-4000-8000-0000000fa005', 'd0000000-0000-4000-8000-00000000e005', 'd0000000-0000-4000-8000-00000000f005')
+) AS v(id, booking, payment)
+JOIN booking b ON b.id = v.booking::uuid
+JOIN trip t ON t.id = b.trip_id
+ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount, booking_id = EXCLUDED.booking_id,
+    payment_id = EXCLUDED.payment_id, company_id = EXCLUDED.company_id;
+
+INSERT INTO refund (id, payment_id, booking_id, amount, percent, status, created_at) VALUES
+    ('d0000000-0000-4000-8000-0000000fb005', 'd0000000-0000-4000-8000-00000000f005', 'd0000000-0000-4000-8000-00000000e005', 72.00, 100, 'SUCCEEDED', now() - interval '11 days')
+ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount, percent = EXCLUDED.percent, status = EXCLUDED.status,
+    created_at = EXCLUDED.created_at;
 
 -- ---------------------------------------------------------------------------
 -- A trip taken five days ago (SCRUM-57: COMPLETED, with its actual times), for the past bookings of the dashboard.
@@ -205,9 +284,9 @@ FROM (VALUES
 WHERE pg_temp.dev_tourist() IS NOT NULL
 ON CONFLICT DO NOTHING;
 
-INSERT INTO booking (id, seats, price, status_id, tourist_id, trip_id, itinerary_id, code, created_at)
+INSERT INTO booking (id, seats, price, status_id, tourist_id, trip_id, itinerary_id, code, created_at, expires_at)
 SELECT v.id::uuid, v.seats, v.price, s.id, pg_temp.dev_tourist(), v.trip::uuid, v.itinerary::uuid, v.code,
-    now() - v.minutes_ago * INTERVAL '1 minute'
+    now() - v.minutes_ago * INTERVAL '1 minute', now() - v.minutes_ago * INTERVAL '1 minute' + INTERVAL '15 minutes'
 FROM (VALUES
     ('d0000000-0000-4000-8000-00000000f001', 2, 44.00, 'CONFIRMED', 'd0000000-0000-4000-8000-000000001002', NULL,                                   'DEV-T001', 2 * 1440 + 5),
     ('d0000000-0000-4000-8000-00000000f002', 2, 44.00, 'COMPLETED', 'd0000000-0000-4000-8000-000000001008', NULL,                                   'DEV-T002', 7 * 1440 + 5),
@@ -220,12 +299,13 @@ JOIN booking_status s ON s.status = v.status
 WHERE pg_temp.dev_tourist() IS NOT NULL
 ON CONFLICT (id) DO UPDATE SET seats = EXCLUDED.seats, price = EXCLUDED.price, status_id = EXCLUDED.status_id,
     tourist_id = EXCLUDED.tourist_id, trip_id = EXCLUDED.trip_id, itinerary_id = EXCLUDED.itinerary_id,
-    code = EXCLUDED.code, created_at = EXCLUDED.created_at;
+    code = EXCLUDED.code, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at;
 
--- One card payment per purchase (the itinerary's three trips in one, BR25); the one given back whole is REFUNDED
-INSERT INTO payment (id, method_id, amount, tourist_id, status, external_id, created_at)
+-- One card payment per purchase (the itinerary's three trips in one, BR25); the one given back whole is REFUNDED.
+-- Each was confirmed when it was made (confirmed_at, read by the revenue dashboard, SCRUM-72).
+INSERT INTO payment (id, method_id, amount, tourist_id, status, external_id, created_at, confirmed_at)
 SELECT v.id::uuid, m.id, v.amount, pg_temp.dev_tourist(), v.status, v.external_id,
-    now() - v.minutes_ago * INTERVAL '1 minute'
+    now() - v.minutes_ago * INTERVAL '1 minute', now() - v.minutes_ago * INTERVAL '1 minute'
 FROM (VALUES
     ('d0000000-0000-4000-8000-00000000f101', 44.00, 'SUCCEEDED', 'pi_dev_t101', 2 * 1440),
     ('d0000000-0000-4000-8000-00000000f102', 44.00, 'SUCCEEDED', 'pi_dev_t102', 7 * 1440),
@@ -235,7 +315,7 @@ FROM (VALUES
 JOIN payment_method m ON m.method = 'CARD'
 WHERE pg_temp.dev_tourist() IS NOT NULL
 ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount, tourist_id = EXCLUDED.tourist_id,
-    status = EXCLUDED.status, created_at = EXCLUDED.created_at;
+    status = EXCLUDED.status, created_at = EXCLUDED.created_at, confirmed_at = EXCLUDED.confirmed_at;
 
 INSERT INTO payment_booking (payment_id, booking_id)
 SELECT v.payment::uuid, v.booking::uuid

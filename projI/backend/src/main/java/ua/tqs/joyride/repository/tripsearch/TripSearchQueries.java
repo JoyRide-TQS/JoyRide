@@ -17,9 +17,9 @@ public interface TripSearchQueries {
      * Scheduled trips that have not started, starting at {@code notBefore} or later and, when given, before
      * {@code before}, matching the other filters when they are not null ({@code departurePoint} is the whole hub
      * name, ignoring case), soonest first. Each comes with the seats held by its bookings: paid ones, and unpaid ones
-     * made at or after {@code unpaidSince} (still within their time to pay, BR15); company, hub and vehicle type are
-     * loaded in the same query.
+     * whose deadline to pay is not before {@code now} (BR15); company, hub and vehicle type are loaded in the same
+     * query. Each company's booking cutoff (BR12) is applied by the caller.
      */
     List<TripSearchRow> searchAvailable(Instant notBefore, Instant before, UUID companyId,
-            VehicleCategory vehicleType, String departurePoint, Instant unpaidSince);
+            VehicleCategory vehicleType, String departurePoint, Instant now);
 }

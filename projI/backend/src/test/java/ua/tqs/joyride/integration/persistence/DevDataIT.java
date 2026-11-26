@@ -97,7 +97,7 @@ class DevDataIT {
     @Test
     void hasTheSameDeparturePointInTwoCompanies() {
         List<TripSearchRow> fromCentro =
-                trips.searchAvailable(cutoff(), null, null, null, "Hub Centro", unpaidSince());
+                trips.searchAvailable(cutoff(), null, null, null, "Hub Centro", Instant.now());
 
         assertThat(fromCentro).extracting(row -> row.trip().getCompany().getName())
                 .contains("Ria Tours", "Costa Nova Rides");
@@ -147,12 +147,60 @@ class DevDataIT {
         }
     }
 
-    /** With no tourist yet (nobody logged in as one), the dashboard's demo bookings are not created. */
+    /**
+     * SCRUM-69: the operator dashboard of Ria Tours has a vehicle in maintenance with an overdue and an assigned ticket,
+     * and a retired vehicle to hide; neither is on a trip.
+     */
+    @Test
+    void givesTheOperatorDashboardTicketsAndARetiredVehicle() {
+        assertThat(jdbc.queryForList("""
+                select t.title from maintenance_ticket t join maintenance_ticket_status s on s.id = t.status_id
+                where t.company_id = 'd0000000-0000-4000-8000-00000000c001' and s.status = 'OPEN'
+                    and t.sla_deadline < now()
+                """, String.class)).containsExactly("Broken rudder");
+        assertThat(jdbc.queryForList("""
+                select t.title from maintenance_ticket t join maintenance_ticket_status s on s.id = t.status_id
+                where t.company_id = 'd0000000-0000-4000-8000-00000000c001' and s.status = 'ASSIGNED'
+                    and t.sla_deadline > now()
+                """, String.class)).containsExactly("Torn seat");
+        assertThat(jdbc.queryForList("""
+                select v.code || ' ' || s.status from vehicle v join vehicle_status s on s.id = v.status_id
+                where v.code in ('RT-MOL-03', 'RT-TUK-02') order by v.code
+                """, String.class)).containsExactly("RT-MOL-03 UNDER_MAINTENANCE", "RT-TUK-02 RETIRED");
+        assertThat(jdbc.queryForObject("""
+                select count(*) from trip t join vehicle v on v.id = t.vehicle_id
+                where v.code in ('RT-MOL-03', 'RT-TUK-02')
+                """, Long.class)).isZero();
+    }
+
+    /**
+     * SCRUM-72: the revenue dashboard has payments confirmed on several days of the last 30, each split into company
+     * parts that add up to it (BR25), and a refund.
+     */
+    @Test
+    void givesTheRevenueDashboardPaymentsOnSeveralDaysAndARefund() {
+        assertThat(jdbc.queryForObject("""
+                select count(distinct (p.confirmed_at at time zone 'Europe/Lisbon')::date) from payment p
+                where p.confirmed_at > now() - interval '30 days'
+                """, Long.class)).isGreaterThanOrEqualTo(3);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from payment p
+                where p.confirmed_at is not null
+                    and p.amount <> (select sum(a.amount) from payment_alloc a where a.payment_id = p.id)
+                """, Long.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from refund", Long.class)).isEqualTo(1);
+    }
+
+    /**
+     * With no tourist yet (nobody logged in as one), the dashboard's demo bookings and payments are not created (the
+     * revenue dashboard's payments, SCRUM-72, have no tourist).
+     */
     @Test
     void hasNoDashboardDataWithoutATourist() {
         assertThat(jdbc.queryForObject("select count(*) from booking where tourist_id is not null", Long.class))
                 .isZero();
-        assertThat(jdbc.queryForObject("select count(*) from payment", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from payment where tourist_id is not null", Long.class))
+                .isZero();
         assertThat(problemReports.count()).isZero();
     }
 
@@ -251,16 +299,11 @@ class DevDataIT {
     }
 
     private List<TripSearchRow> searchFromNow() {
-        return trips.searchAvailable(cutoff(), null, null, null, null, unpaidSince());
+        return trips.searchAvailable(cutoff(), null, null, null, null, Instant.now());
     }
 
     /** BR12: trips less than 30 minutes from departure are not offered. */
     private static Instant cutoff() {
         return Instant.now().plus(30, ChronoUnit.MINUTES);
-    }
-
-    /** BR15: unpaid bookings made in the last 15 minutes still hold their seats. */
-    private static Instant unpaidSince() {
-        return Instant.now().minus(15, ChronoUnit.MINUTES);
     }
 }

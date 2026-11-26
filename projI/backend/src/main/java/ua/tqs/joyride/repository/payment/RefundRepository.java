@@ -38,6 +38,19 @@ public interface RefundRepository extends JpaRepository<Refund, UUID> {
     List<UUID> findPendingRecordedBefore(@Param("before") Instant before);
 
     /**
+     * The refunds of the company's trips recorded in [start, end), still being sent or not (the money is owed from
+     * then), as positive amounts, with their trip and its vehicle now (the revenue dashboard, SCRUM-72).
+     */
+    @Query("""
+            select new ua.tqs.joyride.repository.payment.RevenueRow(r.createdAt, r.amount, t.id, t.title, t.route,
+                t.scheduledStart, v.id, v.code, vt.type)
+            from Refund r join r.booking b join b.trip t left join t.vehicle v left join v.type vt
+            where t.company.id = :companyId and r.createdAt >= :start and r.createdAt < :end
+            """)
+    List<RevenueRow> findRefundedByCompanyBetween(@Param("companyId") UUID companyId, @Param("start") Instant start,
+            @Param("end") Instant end);
+
+    /**
      * Every refund recorded for the tourist's bookings, pending or taken, with the booking's trip and itinerary and the
      * payment's method, for the dashboard's history (SCRUM-68).
      */

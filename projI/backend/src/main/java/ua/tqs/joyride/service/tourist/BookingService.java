@@ -26,11 +26,13 @@ import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
+import ua.tqs.joyride.service.operator.RulesOfUse;
+import ua.tqs.joyride.service.operator.RulesOfUseLookup;
 
 /**
  * Booking seats on a trip (SCRUM-59). Rules: BR11 (never more seats than the trip has left), BR12 (no booking less
- * than {@link TripSearchService#BOOKING_CUTOFF} before departure), BR15 (an unpaid booking holds its seats for
- * {@link #TIME_TO_PAY}, then expires) and BR33 (seat limit per person, by vehicle type). A tourist has at most one
+ * than the company's booking cutoff before departure), BR15 (an unpaid booking holds its seats for its company's
+ * payment hold time, then expires; SCRUM-70) and BR33 (seat limit per person, by vehicle type). A tourist has at most one
  * unpaid booking per trip and adds seats to it instead of booking again; a paid booking does not change (the tourist
  * cancels it and books again). The booking code is created when the payment confirms the booking, not here.
  */
@@ -38,23 +40,23 @@ import ua.tqs.joyride.security.CurrentUserProvider;
 @Transactional
 public class BookingService {
 
-    /** BR15: time a tourist has to pay a booking before it expires and its seats are released. */
-    public static final Duration TIME_TO_PAY = Duration.ofMinutes(15);
-
     private final TripRepository trips;
     private final BookingRepository bookings;
     private final BookingStatusRepository statuses;
     private final TouristRepository tourists;
     private final CurrentUserProvider currentUser;
+    private final RulesOfUseLookup rules;
     private final Clock clock;
 
+    @SuppressWarnings("java:S107") // the repositories, the current user, the companies' rules and the clock
     public BookingService(TripRepository trips, BookingRepository bookings, BookingStatusRepository statuses,
-            TouristRepository tourists, CurrentUserProvider currentUser, Clock clock) {
+            TouristRepository tourists, CurrentUserProvider currentUser, RulesOfUseLookup rules, Clock clock) {
         this.trips = trips;
         this.bookings = bookings;
         this.statuses = statuses;
         this.tourists = tourists;
         this.currentUser = currentUser;
+        this.rules = rules;
         this.clock = clock;
     }
 
@@ -81,7 +83,7 @@ public class BookingService {
                     "Only unpaid bookings can get more seats; cancel this booking and book again.");
         }
         if (isOverdue(booking, now)) {
-            throw new BusinessRuleException("This booking has expired: its 15 minutes to pay are over.");
+            throw new BusinessRuleException("This booking has expired: its time to pay is over.");
         }
         int added = seats - booking.getSeats();
         if (added <= 0) {
@@ -107,7 +109,7 @@ public class BookingService {
 
     /**
      * The tourist's own bookings, newest first, optionally only those in one state (e.g. the cart: PENDING_PAYMENT).
-     * An unpaid booking past its 15 minutes to pay is listed as EXPIRED (BR15), even before the job marks it.
+     * An unpaid booking past its time to pay is listed as EXPIRED (BR15), even before the job marks it.
      */
     @Transactional(readOnly = true)
     public List<BookingDetailsResponse> listMine(BookingState status) {
@@ -120,7 +122,7 @@ public class BookingService {
 
     /** BR15: expires every unpaid booking whose time to pay is over. Run regularly by a scheduled job. */
     public int expireUnpaidBookings() {
-        return bookings.expireUnpaidMadeBefore(unpaidSince(clock.instant()));
+        return bookings.expireUnpaidPastDeadline(clock.instant());
     }
 
     // ----- Rules, also applied to each trip of an itinerary (ItineraryService) -----
@@ -143,14 +145,14 @@ public class BookingService {
      */
     public void ensureCanBook(Trip trip, UUID touristId, int seats, Instant now) {
         ensureBookable(trip, now);
-        if (bookings.existsUnpaid(trip.getId(), touristId, unpaidSince(now))) {
+        if (bookings.existsUnpaid(trip.getId(), touristId, now)) {
             throw new BusinessRuleException(
                     "You already have an unpaid booking on this trip; add seats to it instead of booking again.");
         }
         ensureSeatsAvailable(trip, touristId, seats, now);
     }
 
-    /** A new unpaid booking of these seats, not saved yet; its 15 minutes to pay start now (BR15). */
+    /** A new unpaid booking of these seats, not saved yet; its company's time to pay starts now (BR15). */
     public Booking newBooking(Trip trip, UUID touristId, int seats, Instant now) {
         Booking booking = new Booking();
         booking.setTrip(trip);
@@ -159,26 +161,37 @@ public class BookingService {
         booking.setPrice(priceOf(trip, seats));
         booking.setStatus(status(BookingState.PENDING_PAYMENT));
         booking.setCreatedAt(now);
+        booking.setExpiresAt(now.plus(rulesOf(trip).paymentHold()));
         return booking;
     }
 
     /** Seats of the trip not held by bookings (BR11, BR15); never negative. */
     public int seatsLeft(Trip trip, Instant now) {
-        return TripSearchService.seatsLeft(trip, bookings.seatsHeldOnTrip(trip.getId(), unpaidSince(now)));
+        return TripSearchService.seatsLeft(trip, bookings.seatsHeldOnTrip(trip.getId(), now));
     }
 
-    /** BR12: whether the trip can still be booked: scheduled, not started and leaving 30 minutes from now or later. */
-    public static boolean isBookable(Trip trip, Instant now) {
-        return isRunAsScheduled(trip) && isBeforeCutoff(trip, now);
+    /**
+     * BR12: whether the trip can still be booked: scheduled, not started and leaving at its company's booking cutoff
+     * from now or later.
+     */
+    public boolean isBookable(Trip trip, Instant now) {
+        return isBookable(trip, now, rulesOf(trip).bookingCutoff());
+    }
+
+    /** BR12 with this booking cutoff. */
+    public static boolean isBookable(Trip trip, Instant now, Duration cutoff) {
+        return isRunAsScheduled(trip) && isBeforeCutoff(trip, now, cutoff);
     }
 
     /** BR12, with the reason when the trip cannot be booked. */
-    public static void ensureBookable(Trip trip, Instant now) {
+    public void ensureBookable(Trip trip, Instant now) {
         if (!isRunAsScheduled(trip)) {
             throw new BusinessRuleException("This trip can no longer be booked.");
         }
-        if (!isBeforeCutoff(trip, now)) {
-            throw new BusinessRuleException("Bookings close 30 minutes before departure.");
+        Duration cutoff = rulesOf(trip).bookingCutoff();
+        if (!isBeforeCutoff(trip, now, cutoff)) {
+            throw new BusinessRuleException("Bookings close %d minutes before departure."
+                    .formatted(cutoff.toMinutes()));
         }
     }
 
@@ -187,15 +200,19 @@ public class BookingService {
         return trip.getStatus().getStatus() == TripState.SCHEDULED && trip.getActualStart() == null;
     }
 
-    private static boolean isBeforeCutoff(Trip trip, Instant now) {
-        return !trip.getScheduledStart().isBefore(now.plus(TripSearchService.BOOKING_CUTOFF));
+    private static boolean isBeforeCutoff(Trip trip, Instant now, Duration cutoff) {
+        return !trip.getScheduledStart().isBefore(now.plus(cutoff));
+    }
+
+    private RulesOfUse rulesOf(Trip trip) {
+        return rules.rulesOf(trip.getCompany().getId());
     }
 
     /** BR33 (seats per person) and BR11 (seats left) for {@code added} more seats of this tourist. */
     public void ensureSeatsAvailable(Trip trip, UUID touristId, int added, Instant now) {
         VehicleCategory vehicleType = trip.getVehicle().getType().getType();
         int limit = vehicleType.maxSeatsPerPerson();
-        int mine = bookings.seatsHeldOnTripByTourist(trip.getId(), touristId, unpaidSince(now));
+        int mine = bookings.seatsHeldOnTripByTourist(trip.getId(), touristId, now);
         if (mine + added > limit) {
             throw new BusinessRuleException("One person can hold at most %d seats on a %s trip.".formatted(
                     limit, vehicleType));
@@ -222,17 +239,13 @@ public class BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Booking " + bookingId + " not found."));
     }
 
-    /** Unpaid bookings made at or after this instant are still within their time to pay. */
-    private static Instant unpaidSince(Instant now) {
-        return now.minus(TIME_TO_PAY);
-    }
-
     /**
-     * BR15: the booking's 15 minutes to pay are over at {@code now} (if it is unpaid, it is EXPIRED, even before the
-     * expiry job marks it). Shared by every service that checks it (payments, cancellations).
+     * BR15: the booking's time to pay is over at {@code now} (if it is unpaid, it is EXPIRED, even before the expiry
+     * job marks it). Its deadline is its own, set when it was made (SCRUM-70). Shared by every service that checks it
+     * (payments, cancellations).
      */
     public static boolean isOverdue(Booking booking, Instant now) {
-        return booking.getCreatedAt().isBefore(unpaidSince(now));
+        return booking.getExpiresAt().isBefore(now);
     }
 
     private static BigDecimal priceOf(Trip trip, int seats) {
@@ -252,7 +265,7 @@ public class BookingService {
 
     private static BookingDetailsResponse toDetails(Booking booking, Instant now) {
         return new BookingDetailsResponse(booking.getId(), booking.getSeats(), booking.getPrice(),
-                stateAt(booking, now), booking.getCreatedAt().plus(TIME_TO_PAY),
+                stateAt(booking, now), booking.getExpiresAt(),
                 booking.getItinerary() == null ? null : booking.getItinerary().getId(), tripDetails(booking.getTrip()));
     }
 
@@ -267,6 +280,6 @@ public class BookingService {
 
     private static BookingResponse toResponse(Booking booking) {
         return new BookingResponse(booking.getId(), booking.getTrip().getId(), booking.getSeats(), booking.getPrice(),
-                booking.getStatus().getStatus(), booking.getCreatedAt().plus(TIME_TO_PAY));
+                booking.getStatus().getStatus(), booking.getExpiresAt());
     }
 }

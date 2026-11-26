@@ -31,7 +31,7 @@ import ua.tqs.joyride.repository.tourist.TouristRepository;
 
 /**
  * Bookings in PostgreSQL, including the seat counts of SCRUM-59: a booking holds its seats while paid, or unpaid and
- * made at or after {@code unpaidSince} (BR15); BR11 counts every tourist's seats, BR33 one tourist's.
+ * whose deadline to pay is not before now (BR15); BR11 counts every tourist's seats, BR33 one tourist's.
  */
 @DataJpaTest
 @Import(TestcontainersConfiguration.class)
@@ -39,6 +39,8 @@ class BookingRepositoryIT {
 
     /** Now minus the 15 minutes to pay: unpaid bookings made at or after it still hold their seats. */
     private static final Instant UNPAID_SINCE = Instant.parse("2026-12-01T08:45:00Z");
+    /** "Now" for the queries: a booking made at UNPAID_SINCE reaches its 15-minute deadline right now (SCRUM-70). */
+    private static final Instant NOW = UNPAID_SINCE.plusSeconds(15 * 60);
 
     @Autowired
     private BookingRepository bookings;
@@ -111,12 +113,12 @@ class BookingRepositoryIT {
         booking(trip, tourist, 6, BookingState.EXPIRED, UNPAID_SINCE);
         booking(trip(), tourist, 7, BookingState.CONFIRMED, UNPAID_SINCE);
 
-        assertThat(bookings.seatsHeldOnTrip(trip.getId(), UNPAID_SINCE)).isEqualTo(5);
+        assertThat(bookings.seatsHeldOnTrip(trip.getId(), NOW)).isEqualTo(5);
     }
 
     @Test
     void aTripWithoutBookingsHoldsNoSeats() {
-        assertThat(bookings.seatsHeldOnTrip(trip().getId(), UNPAID_SINCE)).isZero();
+        assertThat(bookings.seatsHeldOnTrip(trip().getId(), NOW)).isZero();
     }
 
     /** BR33: only the seats this tourist holds on the trip count towards their limit. */
@@ -129,7 +131,7 @@ class BookingRepositoryIT {
         booking(trip, me, 4, BookingState.PENDING_PAYMENT, UNPAID_SINCE.minusSeconds(1));
         booking(trip, tourist(), 3, BookingState.CONFIRMED, UNPAID_SINCE);
 
-        assertThat(bookings.seatsHeldOnTripByTourist(trip.getId(), me.getUserId(), UNPAID_SINCE)).isEqualTo(3);
+        assertThat(bookings.seatsHeldOnTripByTourist(trip.getId(), me.getUserId(), NOW)).isEqualTo(3);
     }
 
     /** A tourist has at most one unpaid booking per trip; an overdue or paid one does not count. */
@@ -143,9 +145,9 @@ class BookingRepositoryIT {
         booking(trip, withOverdue, 1, BookingState.PENDING_PAYMENT, UNPAID_SINCE.minusSeconds(1));
         booking(trip, withPaid, 1, BookingState.CONFIRMED, UNPAID_SINCE);
 
-        assertThat(bookings.existsUnpaid(trip.getId(), withUnpaid.getUserId(), UNPAID_SINCE)).isTrue();
-        assertThat(bookings.existsUnpaid(trip.getId(), withOverdue.getUserId(), UNPAID_SINCE)).isFalse();
-        assertThat(bookings.existsUnpaid(trip.getId(), withPaid.getUserId(), UNPAID_SINCE)).isFalse();
+        assertThat(bookings.existsUnpaid(trip.getId(), withUnpaid.getUserId(), NOW)).isTrue();
+        assertThat(bookings.existsUnpaid(trip.getId(), withOverdue.getUserId(), NOW)).isFalse();
+        assertThat(bookings.existsUnpaid(trip.getId(), withPaid.getUserId(), NOW)).isFalse();
     }
 
     @Test
@@ -166,7 +168,7 @@ class BookingRepositoryIT {
         Booking recent = booking(trip, tourist, 1, BookingState.PENDING_PAYMENT, UNPAID_SINCE);
         Booking paid = booking(trip, tourist, 1, BookingState.CONFIRMED, UNPAID_SINCE.minusSeconds(3600));
 
-        assertThat(bookings.expireUnpaidMadeBefore(UNPAID_SINCE)).isEqualTo(1);
+        assertThat(bookings.expireUnpaidPastDeadline(NOW)).isEqualTo(1);
 
         assertThat(stateOf(overdue)).isEqualTo(BookingState.EXPIRED);
         assertThat(stateOf(recent)).isEqualTo(BookingState.PENDING_PAYMENT);
