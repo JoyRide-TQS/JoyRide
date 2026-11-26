@@ -49,6 +49,8 @@ The coordinator compares the changed files with the role's limits:
 | Implementer | Anything except the files the test author changed, and the coverage limits in `pom.xml` |
 | Reviewer | Nothing |
 
+**Coverage limits.** After each run of the test author or the implementer, the coordinator must also compare every `pom.xml` with the commit the story started from, whatever `git status` shows: `git diff <start commit> -- '*pom.xml'`. The checkpoint shows the result, even when nothing changed. A lowered `coverage.*` limit, or any other change that weakens the coverage check (such as a new exclusion), breaks the [rules for tests](../AGENTS.md#tests): the coordinator reports it first and does not recommend approving.
+
 A change outside these limits is shown to the person at the checkpoint. It is not undone without their answer.
 
 ## Dashboard
