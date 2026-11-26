@@ -1,0 +1,66 @@
+# Reverse proxy of the deployed platform: the only service with published ports. A template: when the container starts,
+# nginx fills in ${JOYRIDE_PUBLIC_URL} from the environment (its own variables, such as $host, stay as they are).
+#
+#   HTTP (80)  -> redirect to HTTPS
+#   HTTPS (443), with the certificate of scripts/create-certificate.sh:
+#     /api/      -> backend  (Spring Boot, REST API)
+#     /auth/     -> keycloak (login and sign-up pages; KC_HTTP_RELATIVE_PATH=/auth)
+#     /          -> frontend (the web UI's own nginx, with the Content Security Policy)
+# HTTPS is required: the login (keycloak-js) only works in a secure context (HTTPS or localhost).
+# The backend's /actuator is never forwarded. /grafana joins when Grafana exists (planned).
+
+server {
+    listen 80;
+    server_name _;
+    server_tokens off;
+    return 301 ${JOYRIDE_PUBLIC_URL}$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name _;
+    server_tokens off;
+
+    ssl_certificate /etc/nginx/certs/joyride.crt;
+    ssl_certificate_key /etc/nginx/certs/joyride.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1h;
+    # No Strict-Transport-Security while the certificate is not trusted by every browser: with HSTS, a browser that
+    # does not trust it could not even accept the warning.
+
+    # Docker's DNS. The upstreams are resolved per request (proxy_pass with a variable), so the proxy starts even if a
+    # service is not up yet and follows a container that was recreated with a new IP address.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    # The public address for the services behind (Spring's forward-headers-strategy=native, Keycloak's
+    # proxy-headers=xforwarded): the Host the browser used, HTTPS, and the client's address.
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+
+    client_max_body_size 10m;
+
+    location /api/ {
+        set $backend http://backend:8080;
+        # No URI part after the variable: the request's path (/api/v1/...) is passed unchanged
+        proxy_pass $backend;
+    }
+
+    location /auth/ {
+        set $keycloak http://keycloak:8080;
+        proxy_pass $keycloak;
+        # Keycloak's answers carry large cookies and headers
+        proxy_buffer_size 128k;
+        proxy_buffers 4 256k;
+        proxy_busy_buffers_size 256k;
+    }
+
+    location / {
+        set $frontend http://frontend:8080;
+        proxy_pass $frontend;
+    }
+}
