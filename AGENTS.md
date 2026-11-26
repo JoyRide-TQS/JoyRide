@@ -3,7 +3,7 @@
 JoyRide is a light-mobility fleet-as-a-service platform: tourists search, book and pay for tourist services of several companies, operators manage their fleet and trips, and admins manage companies, accounts and the platform's health.
 
 This file holds what always applies. The detail is in `docs/`: read the documents that match your task **before** changing anything.
-Rules here and in those documents must stay consistent with the QA Manual in `docs/`. The manual is behind the project (being updated in SCRUM-267): what it says about AI review and agents in CI is outdated.
+Rules here and in those documents must stay consistent with the QA Manual in `docs/`.
 
 Items marked *(planned)* do not exist yet: do not assume they are there, say so instead of inventing them, and update the documentation in the same pull request that creates them.
 
