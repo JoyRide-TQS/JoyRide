@@ -1,0 +1,47 @@
+name: AI PR assistant
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ai-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  summary-and-review:
+    # Skip drafts, bots (e.g. Dependabot) and forks (no access to secrets)
+    if: >
+      !github.event.pull_request.draft &&
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read        # the agent cannot push or merge
+      pull-requests: write  # comments only
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # or: anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}  # enforces the permissions above
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Follow AGENTS.md.
+            1. Post ONE top-level comment with `gh pr comment`, titled "AI summary":
+                what changed, which story it belongs to, risks, and missing tests.
+            2. Review the diff. Post each concrete finding as an inline comment,
+                prefixed "AI finding:". Suggest a fix when you can.
+            Flag any deleted, disabled or weakened test and any lowered coverage limit.
+            Do not approve the pull request.
+          claude_args: |
+            --model claude-sonnet-5-5
+            --max-turns 15
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
