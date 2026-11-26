@@ -119,7 +119,6 @@ Use `./mvnw clean verify` after switching branches: stale files in `target/` can
 
 - One branch per Jira story: `<JIRA-KEY>-<short-description>` (e.g. `SCRUM-12-book-vehicle`). The project key is `SCRUM`.
 - Commit messages and pull request titles: `<type>(<JIRA-KEY>): <short summary>`.
-- Always run `./mvnw verify` before committing.
 - Branch from `dev` and merge into `dev` by pull request; `dev` reaches `main` by pull request too. Never push directly to `dev` or `main`.
 - Follow these rules even where GitHub does not enforce them (see [Repository protection](docs/SECURITY.md#repository-protection)).
 - Fill in the pull request template, including whether an AI agent produced the change.

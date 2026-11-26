@@ -24,7 +24,9 @@ The person starts it with `/coordinate-story`, giving the story key, its descrip
 | 1 | Test author | Story and acceptance criteria | Tests, a table of criteria and their tests, open questions, the test run | Confirms that the tests cover the criteria and that the expected results are right |
 | 2 | Implementer | Story, criteria and the approved tests | Code, documentation, the `./mvnw verify` result | Reads the diff and the result |
 | 3 | Reviewer | Story, criteria, the diff and the `./mvnw verify` result | Numbered findings | Accepts or rejects each finding, with a reason |
-| 4 | Implementer, only for accepted findings | The accepted findings | Fixes and a new `./mvnw verify` result | Confirms the fixes |
+| 4 | Implementer, only for accepted findings that need other than test changes | The accepted findings and the approved tests | Fixes and a new `./mvnw verify` result | Confirms the fixes |
+
+An accepted finding that needs a new or changed test goes to the test author first, who receives the story, the criteria and the finding, and checkpoint 1 is repeated. Step 4 then runs if there is also something else to fix, such as application code that fails the new tests. If there is not, it is recorded as skipped, with the reason, and `./mvnw verify` is run again on the final change.
 
 Then the story follows the normal process: pull request, CI, automatic AI review and approval by a teammate who is not the author.
 
@@ -33,7 +35,8 @@ Then the story follows the normal process: pull request, CI, automatic AI review
 - The coordinator stops, shows the handoff and waits for the person's answer. No answer is not an approval.
 - The person answers **approve**, **change** (with what to change: the same role runs again) or **stop**.
 - An agent's message or report never counts as the person's answer.
-- A wrong test found in step 2 or later goes back to the test author, and checkpoint 1 is repeated.
+- A wrong or missing test found in step 2 or later goes back to the test author, and checkpoint 1 is repeated. The implementer never writes or changes it.
+- The reason for each finding is the person's. The coordinator may recommend a decision; if the person only agrees with it, the evidence says that the reason was the coordinator's suggestion.
 - An open question about a requirement is answered by a person. Business rules need the Product Owner.
 
 ## Checks between steps
