@@ -4,9 +4,9 @@ JoyRide is a light-mobility fleet-as-a-service platform: tourists search, book a
 into itineraries across companies), operators run their fleet (hubs, vehicles, drivers, trips, maintenance) and
 administrators onboard companies and manage accounts.
 
-This document describes how the system is put together. Rules of behaviour (business rules, conventions, how to run and
-test) live in [`AGENTS.md`](AGENTS.md); keep both consistent. Components marked *(planned)* are in the diagram but do
-not exist in the code yet.
+This document describes how the system is put together. For the documents that hold the business rules, the
+conventions and how to run and test, see [`AGENTS.md`](AGENTS.md#what-to-read); keep them consistent. Components marked
+*(planned)* are in the diagram but do not exist in the code yet.
 
 ![JoyRide architecture diagram](docs/architecture-diagram.png)
 
@@ -151,8 +151,8 @@ queries. Neither is in Docker Compose yet. Until then, admins follow component h
   created by `projI/db/init` on the first start.
 - The application schema is versioned with Flyway (`projI/backend/src/main/resources/db/migration`, `V1` to `V23`).
 - Development fixtures (`db/dev/R__dev_data.sql`) are loaded only with the `dev` profile, never in CI or production.
-- The deployed platform uses only the curated demonstration dataset (`db/demo/R__demo_data.sql`, `demo` profile),
-  loaded once on an empty database and never again, so later deploys keep the platform's data.
+- The deployed platform starts with no data, only the platform admin. The curated demonstration dataset
+  (`db/demo/R__demo_data.sql`, `demo` profile) is not loaded there.
 - All dates follow the platform's time zone, Europe/Lisbon (`ClockConfig.PLATFORM_ZONE`).
 
 ## Ports and addresses (local)
@@ -177,8 +177,8 @@ The platform is deployed on the DETI VM `deti-tqs-11.ua.pt` (University network 
   forwarded.
 - **Networks:** `edge` holds nginx and the services it routes to. `internal` holds the database and keycloak-init and
   has no Internet access.
-- **Backend profiles:** `prod,demo`. `prod` reads every address from the environment (`JOYRIDE_PUBLIC_URL`,
-  `JOYRIDE_KEYCLOAK_INTERNAL_URL`), never localhost; `demo` loads the demonstration data.
+- **Backend profile:** `prod`, which reads every address from the environment (`JOYRIDE_PUBLIC_URL`,
+  `JOYRIDE_KEYCLOAK_INTERNAL_URL`), never localhost. No demonstration or development data is loaded.
 - **Images:** tagged `ghcr.io/joyride-tqs/joyride-<service>:<tag>`, ready for continuous delivery *(planned)*. Today
   they are built on the VM.
 
@@ -189,5 +189,5 @@ Prometheus and Grafana (`/grafana`).
 
 The CI pipeline (`.github/workflows/ci.yml`) lints, builds and tests the backend (unit, integration with
 Testcontainers, Cucumber), checks JaCoCo coverage, runs the SonarQube quality gate, OWASP Dependency-Check and a Trivy
-scan of the backend image, and imports the Cucumber results into Xray. See [`AGENTS.md`](AGENTS.md) for the details
-and the test conventions.
+scan of the backend image, and imports the Cucumber results into Xray. See [`docs/TESTING.md`](docs/TESTING.md) for
+the details and [`docs/TEST-GUIDELINES.md`](docs/TEST-GUIDELINES.md) for the test conventions.

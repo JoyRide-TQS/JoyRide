@@ -14,7 +14,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 | Anything that allows or refuses something, or a state change | [docs/BUSINESS-RULES.md](docs/BUSINESS-RULES.md) |
 | How the system is put together: components, request flow, packages, ports, jobs, deployment | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Web UI and Keycloak theme: colours, typography, components, notifications, accessibility | [DESIGN.md](DESIGN.md) |
-| Backend or web UI code: how each feature works (endpoints, classes, locks, screens) | Not in the documents above yet. Read the features you touch in the last long version of this file: `git show 7e61930:AGENTS.md` |
+| Backend or web UI code: how each feature works (endpoints, classes, locks, screens) | [docs/FEATURES.md](docs/FEATURES.md): read the sections of the features you touch |
 | Adding or changing tests: choosing cases, mocks, Spring, browser and Cucumber tests | [docs/TEST-GUIDELINES.md](docs/TEST-GUIDELINES.md) |
 | Test levels, commands, coverage, CI or Xray | [docs/TESTING.md](docs/TESTING.md) |
 | Logs, health checks, metrics, SLOs, monitoring or alerts | [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) |
@@ -119,7 +119,7 @@ Use `./mvnw clean verify` after switching branches: stale files in `target/` can
 - Commit messages and pull request titles: `<type>(<JIRA-KEY>): <short summary>`.
 - Always run `./mvnw verify` before committing.
 - Branch from `dev` and merge into `dev` by pull request; `dev` reaches `main` by pull request too. Never push directly to `dev` or `main`.
-- GitHub does not enforce this: when checked on 2026-11-26, `main` had no protection, and the repository's plan does not offer it. Follow it anyway.
+- Follow these rules even where GitHub does not enforce them (see [Repository protection](docs/SECURITY.md#repository-protection)).
 - Fill in the pull request template, including whether an AI agent produced the change.
 
 ## Rules for AI agents

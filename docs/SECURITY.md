@@ -151,8 +151,7 @@ Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY
 
 Checked on 2026-11-26:
 
-- `main` is not protected.
+- `main` and `dev` are not protected.
 - GitHub reports that branch protection and rules are not available for this private repository on the current plan.
-- Protection of `dev` was not checked.
 
 So the rules (pull request, human approval, green CI, no direct or force pushes) depend on the team following them.
