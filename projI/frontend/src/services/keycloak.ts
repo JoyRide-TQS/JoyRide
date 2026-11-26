@@ -1,11 +1,22 @@
 import Keycloak from 'keycloak-js'
 
 /**
+ * Where Keycloak is. It is served under /auth on the app's own origin, behind the reverse proxy, so the built app
+ * (Docker image) needs no address: it uses the origin it was loaded from, whatever the host (localhost or the deployed
+ * one). `npm run dev` (port 3000) uses the Docker Compose stack's proxy at http://localhost. VITE_KEYCLOAK_URL
+ * overrides both.
+ */
+export function keycloakUrl(configured: string | undefined, dev: boolean, origin: string): string {
+  const url = configured || (dev ? 'http://localhost/auth' : '/auth')
+  return new URL(url, origin).href.replace(/\/+$/, '')
+}
+
+/**
  * The Keycloak client of the web UI (realm joyride, public client joyride-frontend, authorization code + PKCE).
- * The values come from VITE_KEYCLOAK_* (see .env.example); they default to the local Docker Compose stack.
+ * The values come from VITE_KEYCLOAK_* (see .env.example).
  */
 export const keycloak = new Keycloak({
-  url: import.meta.env.VITE_KEYCLOAK_URL || 'http://localhost:8180',
+  url: keycloakUrl(import.meta.env.VITE_KEYCLOAK_URL, import.meta.env.DEV, window.location.origin),
   realm: import.meta.env.VITE_KEYCLOAK_REALM || 'joyride',
   clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID || 'joyride-frontend',
 })
