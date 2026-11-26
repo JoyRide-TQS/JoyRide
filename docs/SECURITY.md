@@ -58,11 +58,10 @@ A new public endpoint must be added to this table, with its protection.
 
 ## Logs and diagnostics
 
-From the TQS observability lecture (TP10).
+From the TQS observability lecture (TP10). How to write logs is in [OBSERVABILITY.md](OBSERVABILITY.md#logs).
 
 - Never log personal data, tokens or passwords. This includes log fields, metric tags and trace attributes.
 - Expose only the Actuator endpoints that are needed. Never expose `env`, `heapdump` or `threaddump` publicly.
-- Log an error once, with its context. Do not log it and then rethrow it to be logged again.
 
 ## Keycloak administration
 

@@ -13,7 +13,9 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 |---|---|
 | Anything that allows or refuses something, or a state change | [docs/BUSINESS-RULES.md](docs/BUSINESS-RULES.md) |
 | Backend or web UI code: how each feature works (endpoints, classes, locks, screens) | Architecture and design documents *(planned)*. Until they exist, read the features you touch in the previous version of this file: `git show a11f688:AGENTS.md` |
-| Tests, coverage, CI, Cucumber or Xray | [docs/TESTING.md](docs/TESTING.md) |
+| Adding or changing tests: choosing cases, mocks, Spring, browser and Cucumber tests | [docs/TEST-GUIDELINES.md](docs/TEST-GUIDELINES.md) |
+| Test levels, commands, coverage, CI or Xray | [docs/TESTING.md](docs/TESTING.md) |
+| Logs, health checks, metrics, SLOs, monitoring or alerts | [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) |
 | Running the app, configuration, Keycloak or development data | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |
 | Authentication, authorization, personal data, secrets, payments, the web UI's security or AI workflows | [docs/SECURITY.md](docs/SECURITY.md) |
 | Branches, commits and pull requests | [CONTRIBUTING.md](CONTRIBUTING.md) |
