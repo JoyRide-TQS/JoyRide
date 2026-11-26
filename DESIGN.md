@@ -297,7 +297,7 @@ Newest first, 32px between messages (`space-y-8`).
 Tailwind's 4px base unit.
 
 | Step  | Value | Typical use                                          |
-|-------|------ |------------------------------------------------------|
+|-------|-------|------------------------------------------------------|
 | `0.5` | 2px   | Between a title and its subtitle                     |
 | `1`   | 4px   | Eyebrow to title (`mt-1`)                            |
 | `1.5` | 6px   | Icon to short text                                   |
@@ -397,7 +397,7 @@ All motion should respect `prefers-reduced-motion`.
 - Keep corners square.
 - Use navy text on orange and yellow.
 - Use orange sparingly, to point at one thing.
-- The DESIGN.md must be updated when the tokens change
+- Update DESIGN.md when the tokens change
 
 ### Don't
 - Don't round buttons, cards or inputs.

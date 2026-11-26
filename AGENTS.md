@@ -131,3 +131,4 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Never put secrets, credentials, tokens or personal data in code, prompts, logs or test fixtures.
 - Do not invent business rules. If a requirement is unclear, ask instead of guessing.
 - Keep changes scoped to the story; do not refactor unrelated code in the same pull request.
+- Update DESIGN.md when the tokens change
