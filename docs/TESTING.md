@@ -23,7 +23,7 @@ Business rules get unit tests. Persistence, REST API, simulator and payment adap
 | Load | k6 | `src/test/k6` *(planned)* |
 | Web UI | Vitest, Testing Library, jsdom | `projI/frontend/src/**/*.test.ts(x)` |
 
-Paths are relative to `projI/backend/` unless stated otherwise.
+Paths are relative to `projI/backend/` unless stated otherwise. Cucumber uses `cucumber-java`, `cucumber-spring` and `cucumber-junit-platform-engine`. Integration tests are named like `BookingRepositoryIT`. The web UI tests are set up in `vitest.config.ts` and `src/test/`. Coverage comes from `jacoco-maven-plugin`, and the dependency scan from `dependency-check-maven`; the container scan builds `projI/backend/Dockerfile`.
 
 Any test that starts a Spring context or Testcontainers is an integration test and must be named `*IT.java`. Surefire runs `*Test.java` without Docker.
 
@@ -94,7 +94,7 @@ Targets from the Product Specification report (version 2026-11-03, section 4.2).
 
 ## Test coverage of business rules
 
-The specification asks for a kind of test for each rule (see its "Covered by" column). Tag Cucumber scenarios with the rules they check (`@BR11`) and the Jira story. See [business-rules.md](business-rules.md#rule-catalogue).
+The specification asks for a kind of test for each rule (see its "Covered by" column). Tag Cucumber scenarios with the rules they check (`@BR11`) and the Jira story. See [BUSINESS-RULES.md](BUSINESS-RULES.md#rule-catalogue).
 
 - The specification asks for Gherkin tags `@BR6`, `@BR9`, `@BR10` and `@BR17`. These rules are implemented, but no scenario has the tag. Their behaviour may be covered by untagged scenarios: check before adding any.
 - BR18 to BR23 and BR26 are not implemented, so they have no scenarios.
@@ -118,6 +118,8 @@ Do not rename the workflow: `ai-triage.yml` depends on its name.
 
 Load tests are not in CI *(planned)*.
 
+Sonar runs only on pull requests and `main` because the SonarCloud plan analyses no other branch. CI needs the `SONAR_TOKEN` and `SONAR_HOST_URL` secrets, and the `SONAR_ORGANIZATION` variable on SonarCloud.
+
 `xray-import` can be green even when the import failed. Read its log or job summary to confirm.
 
 ### AI workflows
@@ -129,7 +131,7 @@ Load tests are not in CI *(planned)*.
 
 - `ai-triage.yml` only runs once it is on the default branch (`main`).
 - Comments appear as `github-actions[bot]`, because the workflows publish with `GITHUB_TOKEN`.
-- AI checks are advisory: they do not replace the human review. See [security.md](security.md#ai-agents-in-ci).
+- AI checks are advisory: they do not replace the human review. See [SECURITY.md](SECURITY.md#ai-agents-in-ci).
 
 ## Cucumber and Xray
 
@@ -144,18 +146,17 @@ Load tests are not in CI *(planned)*.
 - A scenario with a Test is never sent, and a Scenario Outline is one Test.
 - A feature with a Background whose Tests do not have exactly one Pre-Condition is left alone, with a warning.
 - At most 50 Tests per run (`-MaxNewTests`); above that, none are created.
+- After creating them, the script reads the Tests again. A failure to create Tests only warns.
 - A scenario without exactly one Test is left out of the Test Execution with a warning; the rest is imported.
+- The job summary lists the Tests created, the scenarios linked and left out, and the Test Execution and its sprint.
 - Renamed or deleted scenarios are only listed. Renaming a scenario creates a new Test: archive or rename the old one in Jira.
 
 ### Using the script
 
 - Preview what a run would create (read only): `-OnlyResults -CreateMissingTests -DryRun`.
 - Never run `-OnlyFeatures` on the whole folder: it duplicates existing Tests.
-- When you change the script, update `projI/xray-import-test/run-tests.ps1`.
+- `projI/xray-import-test/run-tests.ps1` runs the script against an imitation of Xray and Jira (`mock_xray.py`, synthetic features). Update it when you change the script.
 
 ## Definition of done
 
-- The story's acceptance criteria are met and covered by tests.
-- CI is green: tests, coverage check and quality gate.
-- API changes are reflected in the OpenAPI documentation.
-- A human teammate who is not the author reviewed and approved the pull request.
+See [AGENTS.md](../AGENTS.md#definition-of-done).

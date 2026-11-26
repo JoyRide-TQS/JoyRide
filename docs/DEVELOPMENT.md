@@ -1,6 +1,6 @@
 # Development
 
-How to run and configure JoyRide locally. Tests and CI are in [testing.md](testing.md); secrets and security rules in [security.md](security.md). Items marked *(planned)* do not exist yet.
+How to run and configure JoyRide locally. Tests and CI are in [TESTING.md](TESTING.md); secrets and security rules in [SECURITY.md](SECURITY.md). Items marked *(planned)* do not exist yet.
 
 ## Requirements
 
@@ -89,10 +89,12 @@ The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at 
 The `dev` profile also runs `db/dev/R__dev_data.sql`: synthetic companies, hubs, vehicles, drivers, trips and bookings with fixed ids.
 
 - Enable it with `SPRING_PROFILES_ACTIVE=dev` in `projI/.env`, or with the Maven option above. Never in CI or production.
-- It is applied again on every start and keeps trip times relative to today. Keep it idempotent (`ON CONFLICT (id) DO UPDATE`).
+- It is applied again on every start (its `${flyway:timestamp}` placeholder changes its checksum) and keeps trip times relative to today. Keep it idempotent (`ON CONFLICT (id) DO UPDATE`).
 - Never put development data in `db/migration`, which runs everywhere. `DevDataIT` checks that the data loads.
 - Only paid bookings have a code. The unpaid booking is kept old, so it is expired.
 - Every trip that tourists should see has a driver whose licence matches its vehicle.
+- The tourist dashboard's data goes to the tourist with the oldest `users.created_at`; with no tourist, that part inserts nothing. Its refunds are all `SUCCEEDED`, so `RefundRetryJob` never sends them.
+- `DevDataIT` also checks that the itinerary day's trips fit `ItineraryRules`.
 
 | To try | What the data has |
 |---|---|
@@ -119,7 +121,7 @@ The specification's deployment table also lists older versions (for example, Spr
 
 ## Formatting
 
-`.editorconfig`: UTF-8, LF line endings, 4 spaces for Java and 2 for XML, YAML, JSON, Markdown and web UI code. CI checks it. To run the same check locally, from the repository root:
+`.editorconfig`: UTF-8, LF line endings, 4 spaces for Java and 2 for XML, YAML, JSON, Markdown and web UI code. `.gitattributes` (`* text=auto eol=lf`) keeps LF in Git. CI checks the format (`lint` job, which skips the generated `mvnw` scripts). To run the same check locally, from the repository root:
 
 ```sh
 docker run --rm -v "$PWD:/check" -w /check mstruebing/editorconfig-checker:4.0.2 editorconfig-checker -exclude '(^|/)mvnw(\.cmd)?$'

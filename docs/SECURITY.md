@@ -22,7 +22,7 @@ From the Product Specification report (version 2026-11-03, section 4).
 | C4 | Configuration comes from environment variables, with no hardcoded hosts or secrets |
 | C8 | No secrets or personal data are sent to AI tools; only synthetic data |
 
-For the planned deployment (only nginx exposed, separate networks, secrets per environment), see [development.md](development.md#target-deployment-planned).
+For the planned deployment (only nginx exposed, separate networks, secrets per environment), see [DEVELOPMENT.md](DEVELOPMENT.md#target-deployment-planned).
 
 ## Authentication
 
@@ -45,7 +45,7 @@ A new public endpoint must be added to this table, with its protection.
 
 - Realm roles `TOURIST`, `OPERATOR` and `ADMIN` (`realm_access.roles`, mapped to `ROLE_*`).
 - Check roles on endpoints with `@PreAuthorize("hasRole('...')")`.
-- Check ownership as well as the role: operators only reach their own company's data (BR3), and tourists only their own bookings. See [business-rules.md](business-rules.md#accounts-and-companies).
+- Check ownership as well as the role: operators only reach their own company's data (BR3), and tourists only their own bookings. See [BUSINESS-RULES.md](BUSINESS-RULES.md#accounts-and-companies).
 - Services get the logged-in user only through `CurrentUserProvider`. Never read JWT claims in services or controllers.
 
 ## Personal data
@@ -96,7 +96,7 @@ The production image (`projI/frontend/nginx.conf.template`) sends a Content Secu
 | `JOYRIDE_GEOCODING_URL` | Address lookup with Nominatim (`connect-src`) |
 | `JOYRIDE_API_URL`, `JOYRIDE_KEYCLOAK_URL` | The API and Keycloak |
 
-- Each URL must equal its `VITE_` counterpart. The image is built with `VITE_API_URL=/`, so the API is on the app's own origin and `JOYRIDE_API_URL` is empty.
+- Each URL must equal its `VITE_` counterpart; their defaults are in `projI/frontend/Dockerfile`. The image is built with `VITE_API_URL=/`, so the API is on the app's own origin, `JOYRIDE_API_URL` is empty and `'self'` covers it.
 - Address lookup follows Nominatim's usage policy: at most one request per second and no search while typing. What the operator types or picks is sent to that service.
 
 ## Dependency and image scanning
@@ -110,7 +110,7 @@ Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY
 
 ## AI agents in CI
 
-`ai-pr.yml` and `ai-triage.yml` run Claude on pull requests (see [testing.md](testing.md#ai-workflows)).
+`ai-pr.yml` and `ai-triage.yml` run Claude on pull requests (see [TESTING.md](TESTING.md#ai-workflows)).
 
 ### Safeguards
 
