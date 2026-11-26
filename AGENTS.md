@@ -10,6 +10,7 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 .
 ├── AGENTS.md            # this file: instructions for AI agents
 ├── CONTRIBUTING.md      # contributor guidelines (commit convention, review)
+├── DESIGN.md            # design system of the web UI and Keycloak theme
 ├── README.md            # abstract, team, project bookmarks
 ├── .editorconfig        # shared formatting rules
 ├── .gitattributes       # LF line endings in Git
@@ -135,3 +136,4 @@ The project is at an early stage. Items marked *(planned)* do not exist yet: do 
 - Never put secrets, credentials, tokens or personal data in code, prompts, logs or test fixtures.
 - Do not invent business rules. If a requirement is unclear, ask instead of guessing.
 - Keep changes scoped to the story; do not refactor unrelated code in the same pull request.
+- Update DESIGN.md when the tokens change
