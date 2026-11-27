@@ -63,20 +63,39 @@ On the VM, as the deploy account:
   demonstration or development data is loaded (`SPRING_PROFILES_ACTIVE=prod`).
 - The data lives in the `joyride_db-data` volume. `docker compose down` keeps it; **`down -v` deletes it** (and
   Keycloak's accounts with it).
-- Back up the database before risky changes:
+- Back up the database before risky changes (CD also writes automatic backups here before every deploy, keeping the
+  last 5):
   ```bash
-  docker compose -p joyride exec -T db pg_dumpall -U joyride > ~/joyride-backup-$(date +%F).sql
+  install -d -m 700 ~/backups
+  (umask 077 && docker compose -p joyride --env-file .env exec -T db pg_dumpall -U joyride > ~/backups/joyride-manual-$(date -u +%Y%m%dT%H%M%SZ).sql)
   ```
 
 ## Later deploys (manual)
 
+CD and rollbacks leave `~/joyride` on a detached `HEAD`, so switch back to `main` before pulling, record a unique
+`local-<short-sha>` tag in `.env` so local builds never collide with older `:local` images, and recreate `proxy` so
+changes to `nginx/templates` take effect:
+
 ```bash
-cd ~/joyride/projI/deploy
+cd ~/joyride
+git checkout main
 git pull
-docker compose -p joyride --env-file .env up -d --build
+cd ~/joyride/projI/deploy
+tag="local-$(git rev-parse --short HEAD)"
+grep -q '^IMAGE_TAG=' .env && sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=${tag}/" .env || printf '\nIMAGE_TAG=%s\n' "$tag" >> .env
+docker compose -p joyride --env-file .env up -d --build --remove-orphans
+docker compose -p joyride --env-file .env up -d --no-deps --force-recreate proxy
 ```
 
-Flyway applies new migrations when the backend starts. Changes to `.env` are applied by the same command.
+Flyway applies new migrations when the backend starts.
+
+To apply changes to `.env` **without** deploying new code, keep the active `IMAGE_TAG` already stored in `.env`:
+
+```bash
+cd ~/joyride/projI/deploy
+docker compose -p joyride --env-file .env up -d --no-build
+docker compose -p joyride --env-file .env up -d --no-deps --force-recreate proxy
+```
 
 ## Continuous deployment
 
@@ -85,18 +104,24 @@ Pushes to `main` (merged pull requests) deploy automatically without building im
 1. **CI (`.github/workflows/ci.yml`)** runs formatting, unit/integration/Cucumber tests, coverage, SonarQube, OWASP
     Dependency-Check, Trivy container scan, Xray script tests and Playwright E2E tests.
 2. When every quality and security check passes on `main`, the `publish-images` job builds and pushes `backend`,
-    `frontend` and `keycloak` to GHCR (`ghcr.io/joyride-tqs/joyride-<service>`) with two tags: `sha-<commit>` and
-    `latest`. If the `STRIPE_PUBLIC_KEY` repository variable is set, it is baked into the `frontend` image.
+    `frontend` and `keycloak` to GHCR (`ghcr.io/joyride-tqs/joyride-<service>`) tagged `sha-<commit>` (and `latest`
+    when the commit is still the tip of `origin/main`). If the `STRIPE_PUBLIC_KEY` repository variable is set, it is
+    baked into the `frontend` image.
 3. **CD (`.github/workflows/cd.yml`)** triggers on `workflow_run` when `CI` succeeds on a push to `main`. It runs on
     the VM's self-hosted runner (`[self-hosted, joyride-vm]`, `environment: production`, concurrency group `deploy`) and:
-    - updates `~/joyride` with `git fetch origin` and `git checkout --detach <head_sha>` so Compose and config files
-      match the built images;
+    - verifies that `<head_sha>` is still the tip of `origin/main` (skipping stale re-runs) and updates `~/joyride`
+      with `git checkout --detach <head_sha>` so Compose and config files match the built images;
     - logs in to GHCR with `GITHUB_TOKEN`;
-    - runs `docker compose -p joyride --env-file .env pull` and `up -d --no-build --remove-orphans` with
-      `IMAGE_TAG=sha-<head_sha>`;
-    - waits (up to ~2.5 min) for the backend's `/actuator/health` inside the container and for the HTTPS proxy at
-      `https://localhost/` (failing with the last 50 backend log lines if unhealthy);
-    - runs `docker image prune -f`.
+    - backs up PostgreSQL with `pg_dumpall` into `~/backups/` (`0700` directory, `0600` files, keeping the 5 latest
+      backups) when `db` is running;
+    - pulls the `sha-<head_sha>` images, saves `IMAGE_TAG=sha-<head_sha>` into `.env`, runs
+      `docker compose -p joyride --env-file .env up -d --no-build --remove-orphans`, and force-recreates `proxy` so
+      `nginx/templates` changes are rendered;
+    - waits for `keycloak-init` to finish with exit code `0`, and waits (up to ~2.5 min) for the backend's
+      `/actuator/health` inside the container and for the HTTPS proxy at `https://localhost/` (failing with the last 50
+      backend log lines if unhealthy);
+    - removes older `sha-*` tags of `joyride-backend`, `joyride-frontend` and `joyride-keycloak` (keeping the deployed
+      tag and the 2 previous ones for rollback) and runs `docker image prune -f`.
 
 ### Setting up the self-hosted runner on the VM
 
@@ -130,20 +155,27 @@ git fetch origin
 git checkout --detach <previous-sha>
 cd ~/joyride/projI/deploy
 IMAGE_TAG=sha-<previous-sha> docker compose -p joyride --env-file .env pull
-IMAGE_TAG=sha-<previous-sha> docker compose -p joyride --env-file .env up -d --no-build --remove-orphans
+grep -q '^IMAGE_TAG=' .env && sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=sha-<previous-sha>/" .env || printf '\nIMAGE_TAG=sha-<previous-sha>\n' >> .env
+docker compose -p joyride --env-file .env up -d --no-build --remove-orphans
+docker compose -p joyride --env-file .env up -d --no-deps --force-recreate proxy
 ```
 
-If the newer release applied an incompatible Flyway migration, restore the database backup taken before the change.
+If the newer release applied an incompatible Flyway migration, restore the pre-deploy backup from `~/backups/`. Notice
+that `git checkout --detach` leaves `~/joyride` detached; run `git checkout main && git pull` before doing a manual
+deploy again.
 
 ### Limitations
 
 - Deployment only runs while the VM is up and the self-hosted runner service is online (if offline, the job queues
   until the runner reconnects or times out).
 - CD does not run tests; it relies on `CI` succeeding on `main` before deploying.
-- `.env` and the TLS certificates in `certs/` are managed manually on the VM and never touched by CD.
+- Secrets in `.env` and the TLS certificates in `certs/` are managed manually on the VM; CD only updates `IMAGE_TAG=` in
+  `.env` and never reads or alters secrets.
 - GitHub only evaluates `workflow_run` workflows present on the default branch, so `cd.yml` activates only after it is
   merged into `main`.
-- Self-hosted workflows are never triggered on `pull_request` events.
+- Anyone with write access to the repository can target the `joyride-vm` runner from a branch workflow before review
+  (see [`docs/SECURITY.md`](../../docs/SECURITY.md#self-hosted-runner-and-continuous-deployment)); branch and
+  environment protection rules are not available on the current GitHub plan.
 
 ## Useful commands
 
@@ -172,11 +204,17 @@ The login is kept in the container (`~/.keycloak/kcadm.config`) until it is recr
 
 1. In `.env`: `JOYRIDE_PAYMENTS_GATEWAY=stripe`, `STRIPE_SECRET_KEY=sk_test_...`, `STRIPE_PUBLIC_KEY=pk_test_...` and
     `COMPOSE_PROFILES=stripe`.
-2. Get the webhook secret that `stripe-cli` uses and put it in `STRIPE_WEBHOOK_SECRET`:
+2. Ensure the GitHub Actions repository variable `STRIPE_PUBLIC_KEY` (**Settings → Secrets and variables → Actions →
+    Variables**, already configured) matches `STRIPE_PUBLIC_KEY` in `.env`. Continuous deployment bakes that repository
+    variable into the `frontend` image, whereas manual `up -d --build` uses `.env` — both places must match so the next
+    CD deploy does not overwrite the key set on the VM.
+3. Get the webhook secret that `stripe-cli` uses and put it in `STRIPE_WEBHOOK_SECRET`:
     ```bash
     docker compose -p joyride --env-file .env run --rm stripe-cli listen --print-secret
     ```
-3. Deploy again (`up -d --build`: the publishable key is built into the web UI).
+4. Apply the `.env` changes (`docker compose -p joyride --env-file .env up -d --no-build` if the deployed `frontend`
+    image already carries that `STRIPE_PUBLIC_KEY`; if `STRIPE_PUBLIC_KEY` itself changed, update both the GitHub
+    repository variable and `.env`, then redeploy via `CI` + `CD` or a manual build).
 
 ## Certificate
 

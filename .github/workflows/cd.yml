@@ -1,10 +1,12 @@
 # Continuous deployment to the DETI VM (deti-tqs-11.ua.pt).
 #
-# Runs on the self-hosted runner (label: joyride-vm) only after a push to main passes the CI
-# workflow (including image publication to GHCR). Never triggered by pull requests.
+# Runs on the self-hosted runner (label: joyride-vm) after a push to main passes the CI workflow
+# (including image publication to GHCR). Triggered via workflow_run from main; see docs/SECURITY.md
+# for self-hosted runner risks.
 #
-# The VM holds the clone at ~/joyride, the real .env at ~/joyride/projI/deploy/.env and the TLS
-# certificate at ~/joyride/projI/deploy/certs (neither is in Git).
+# The VM holds the clone at ~/joyride, the real .env at ~/joyride/projI/deploy/.env (where CD only
+# updates IMAGE_TAG), automatic pre-deploy DB backups at ~/backups, and the TLS certificate at
+# ~/joyride/projI/deploy/certs (none of those secrets or backups are in Git).
 
 name: CD
 
@@ -36,30 +38,86 @@ jobs:
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       IMAGE_TAG: sha-${{ github.event.workflow_run.head_sha }}
     steps:
-      - name: Sync repository checkout to tested commit
+      - name: Verify commit is tip of main and sync checkout
+        id: sync
         run: |
           cd "$HOME/joyride"
-          git fetch origin
+          git fetch origin main
+          tip_sha=$(git rev-parse origin/main)
+          if [ "$HEAD_SHA" != "$tip_sha" ]; then
+            echo "::warning::Commit $HEAD_SHA is behind origin/main ($tip_sha); skipping deployment so an older run does not overwrite a newer release."
+            echo "is_tip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           git checkout --detach "$HEAD_SHA"
+          echo "is_tip=true" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        if: steps.sync.outputs.is_tip == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Pull images and deploy stack
+      - name: Back up database before deploy
+        if: steps.sync.outputs.is_tip == 'true'
+        run: |
+          cd "$HOME/joyride/projI/deploy"
+          if [ ! -f .env ]; then
+            echo "::error::$HOME/joyride/projI/deploy/.env is missing."
+            exit 1
+          fi
+          db_cid=$(docker compose -p joyride --env-file .env ps -q db)
+          if [ -n "$db_cid" ] && [ "$(docker inspect -f '{{.State.Running}}' "$db_cid")" = "true" ]; then
+            install -d -m 700 "$HOME/backups"
+            pg_user=$({ grep -E '^POSTGRES_USER=' .env || true; } | tail -n 1 | cut -d= -f2-)
+            pg_user=${pg_user:-joyride}
+            backup_file="$HOME/backups/joyride-$(date -u +%Y%m%dT%H%M%SZ).sql"
+            if ! (umask 077 && docker compose -p joyride --env-file .env exec -T db pg_dumpall -U "$pg_user" > "$backup_file"); then
+              rm -f "$backup_file"
+              echo "::error::Pre-deploy database backup failed."
+              exit 1
+            fi
+            ls -1t "$HOME/backups"/joyride-*.sql 2>/dev/null | tail -n +6 | while read -r old_backup; do
+              rm -f "$old_backup"
+            done
+          else
+            echo "Database container is not running yet; skipping pre-deploy backup."
+          fi
+
+      - name: Pull images, persist IMAGE_TAG and deploy stack
+        if: steps.sync.outputs.is_tip == 'true'
         run: |
           cd "$HOME/joyride/projI/deploy"
           docker compose -p joyride --env-file .env pull
+          if grep -q '^IMAGE_TAG=' .env; then
+            sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=${IMAGE_TAG}/" .env
+          else
+            printf '\nIMAGE_TAG=%s\n' "$IMAGE_TAG" >> .env
+          fi
+          chmod 600 .env
           docker compose -p joyride --env-file .env up -d --no-build --remove-orphans
+          # nginx renders /etc/nginx/templates only on container start; recreate proxy so template edits apply.
+          docker compose -p joyride --env-file .env up -d --no-deps --force-recreate proxy
 
-      # /actuator is never forwarded by nginx (docs/SECURITY.md), so check the backend's actuator
-      # inside the container and the reverse proxy over HTTPS.
-      - name: Wait for health check
+      # keycloak-init is one-shot (restart: "no"); verify it exited with 0 (without printing its logs,
+      # which include admin email addresses). /actuator is never forwarded by nginx (docs/SECURITY.md),
+      # so check the backend's actuator inside the container and the reverse proxy over HTTPS.
+      - name: Verify keycloak-init and wait for health check
+        if: steps.sync.outputs.is_tip == 'true'
         run: |
           cd "$HOME/joyride/projI/deploy"
+          init_cid=$(docker compose -p joyride --env-file .env ps -aq keycloak-init)
+          if [ -z "$init_cid" ]; then
+            echo "::error::keycloak-init container was not created."
+            exit 1
+          fi
+          init_exit=$(docker wait "$init_cid")
+          if [ "$init_exit" != "0" ]; then
+            echo "::error::keycloak-init failed with exit code $init_exit. Inspect on the VM with: docker compose -p joyride logs keycloak-init"
+            exit 1
+          fi
           for i in $(seq 1 30); do
             if docker compose -p joyride --env-file .env exec -T backend curl -fs http://localhost:8080/actuator/health > /dev/null \
               && curl -kfs https://localhost/ > /dev/null; then
@@ -73,5 +131,30 @@ jobs:
           docker compose -p joyride --env-file .env logs --tail=50 backend
           exit 1
 
-      - name: Prune unused Docker images
-        run: docker image prune -f
+      - name: Remove old JoyRide image tags and prune dangling images
+        if: steps.sync.outputs.is_tip == 'true'
+        run: |
+          cd "$HOME/joyride/projI/deploy"
+          registry=$({ grep -E '^IMAGE_REGISTRY=' .env || true; } | tail -n 1 | cut -d= -f2-)
+          registry=${registry:-ghcr.io/joyride-tqs}
+          recent_main_tags=$(git -C "$HOME/joyride" log --first-parent -n 30 --format='sha-%H' origin/main)
+          for svc in backend frontend keycloak; do
+            repo="${registry}/joyride-${svc}"
+            keep="$IMAGE_TAG"
+            kept_count=1
+            for candidate in $recent_main_tags; do
+              [ "$candidate" = "$IMAGE_TAG" ] && continue
+              if docker image inspect "${repo}:${candidate}" > /dev/null 2>&1; then
+                keep=$(printf '%s\n%s' "$keep" "$candidate")
+                kept_count=$((kept_count + 1))
+                [ "$kept_count" -ge 3 ] && break
+              fi
+            done
+            docker image ls "$repo" --format '{{.Tag}}' \
+              | { grep '^sha-' || true; } \
+              | { grep -Fxv "$keep" || true; } \
+              | while read -r old_tag; do
+                  docker image rm "${repo}:${old_tag}" || true
+                done
+          done
+          docker image prune -f
