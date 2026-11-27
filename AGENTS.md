@@ -22,6 +22,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 | Authentication, authorization, personal data, secrets, payments, the web UI's security or AI workflows | [docs/SECURITY.md](docs/SECURITY.md) |
 | Branches, commits and pull requests | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Use of AI | [docs/AI_POLICY.md](docs/AI_POLICY.md) |
+| Several agents on one story (roles, handoffs, human checkpoints) | [docs/AGENT-COORDINATION.md](docs/AGENT-COORDINATION.md) |
 
 - `docs/BUSINESS-RULES.md` wins over any rule wording in the other documents here. It lists where the code differs from the Product Specification: do not settle a difference on your own, ask.
 - Each fact has one home. Change it there, in the same pull request as the code, instead of copying it elsewhere.
@@ -39,6 +40,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 ├── .editorconfig         # shared formatting rules
 ├── .gitattributes        # LF line endings in Git
 ├── .trivyignore          # accepted Trivy false positives, with a reason
+├── .claude/              # Claude Code: agents/ (story roles) and skills/ (coordinate-story)
 ├── .github/              # PULL_REQUEST_TEMPLATE.md; workflows/: ci.yml, cd.yml, runner-test.yml, ai-pr.yml, ai-triage.yml
 ├── docs/                 # the documents above, reports (QA Manual, Product Specification) and AI policy
 └── projI/
@@ -117,7 +119,6 @@ Use `./mvnw clean verify` after switching branches: stale files in `target/` can
 
 - One branch per Jira story: `<JIRA-KEY>-<short-description>` (e.g. `SCRUM-12-book-vehicle`). The project key is `SCRUM`.
 - Commit messages and pull request titles: `<type>(<JIRA-KEY>): <short summary>`.
-- Always run `./mvnw verify` before committing.
 - Branch from `dev` and merge into `dev` by pull request; `dev` reaches `main` by pull request too. Never push directly to `dev` or `main`.
 - Follow these rules even where GitHub does not enforce them (see [Repository protection](docs/SECURITY.md#repository-protection)).
 - Fill in the pull request template, including whether an AI agent produced the change.
