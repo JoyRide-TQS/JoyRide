@@ -2,7 +2,7 @@
 
 How to know whether JoyRide works while it runs. Items marked *(planned)* do not exist yet.
 
-**On this page:** [What exists today](#what-exists-today) · [SLOs](#service-level-objectives) · [Logs](#logs) · [Metrics, traces and probes](#metrics-traces-and-probes-planned) · [Monitoring and alerts](#monitoring-and-alerts-planned)
+**On this page:** [What exists today](#what-exists-today) · [SLOs](#service-level-objectives) · [Logs](#logs) · [Metrics](#metrics) · [Prometheus and Grafana](#prometheus-and-grafana) · [Rules for metrics and traces](#rules-for-metrics-and-traces) · [Monitoring and alerts](#monitoring-and-alerts)
 
 ## What exists today
 
@@ -11,8 +11,11 @@ How to know whether JoyRide works while it runs. Items marked *(planned)* do not
 | `/actuator/health` (public) | Only says `UP` or `DOWN`, with no components or details |
 | System health page (`/admin/health`) | Admins see each component's status, response time and outages |
 | Outage notifications | Every admin is notified in the app when a component goes down |
+| `/actuator/prometheus` | The backend's metrics in Prometheus' format (Micrometer): HTTP requests, JVM, database pool |
+| Prometheus | Scrapes the backend every 15 s and evaluates the SLO alert rules |
+| Grafana | The *JoyRide overview* dashboard, at `/grafana` |
 
-There are no custom metrics, traces, Prometheus or Grafana.
+There are no custom (business) metrics, traces or alert notifications yet *(planned)*.
 
 ### System health
 
@@ -28,7 +31,7 @@ Implementation details are in [FEATURES.md](FEATURES.md#system-health-scrum-46).
 
 ## Service level objectives
 
-Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 tests and monitoring are *(planned)*, so the performance and availability targets are not verified yet.
+Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 tests are *(planned)*, so the performance targets are not verified yet; the dashboard shows SLO1, SLO3, SLO4, SLO7 and SLO8 against their thresholds.
 
 | ID | Objective | Target | Verified by |
 |---|---|---|---|
@@ -38,7 +41,7 @@ Targets from the Product Specification report (version 2026-11-03, section 4.2).
 | SLO4 | Reliable booking flow | Under 1% of 5xx errors in search, book and pay with 50 virtual users for 5 minutes | k6 (`http_req_failed`) |
 | SLO5 | No overbooking | No booking above capacity when 100 users book the last 10 seats at once | k6 plus database check, or integration test |
 | SLO6 | Timely payment confirmation | Paid within 3 s of the Stripe webhook in 95% of cases (the code's paid state is `CONFIRMED`) | Integration test with Stripe CLI or a mocked webhook |
-| SLO7 | Available platform | At least 99% weekly uptime of `/actuator/health` | Prometheus and Grafana alert |
+| SLO7 | Available platform | At least 99% weekly uptime of `/actuator/health` | Prometheus alert `WeeklyUptimeBelow99`, shown in Grafana |
 | SLO8 | Quick operator dashboard | p95 under 800 ms with 20 concurrent operators | k6 |
 | SLO9 | Unauthorized access rejected | 100% of requests without a valid token or with the wrong role get 401 or 403, with no other company's data | Integration and security tests |
 | SLO10 | Code quality kept | At least 80% coverage on new code and no blocker or critical issues | SonarQube quality gate |
@@ -54,7 +57,43 @@ What must never be logged or exposed is a security rule: see [SECURITY.md](SECUR
 - Count things with metrics, not with logs.
 - Structured logs (JSON) are *(planned)*.
 
-## Metrics, traces and probes *(planned)*
+## Metrics
+
+The backend publishes Micrometer's metrics at `/actuator/prometheus` (`micrometer-registry-prometheus`; settings in `application.properties`):
+
+- Only `health` and `prometheus` are exposed (`management.endpoints.web.exposure.include`).
+- `/actuator/prometheus` is open without a token, so Prometheus can scrape it inside the Docker network. The deployed proxy never forwards `/actuator` (see [SECURITY.md](SECURITY.md#endpoints-open-without-a-token)).
+- Every metric has the tag `application=joyride`.
+- `http_server_requests_seconds` has histogram buckets (`percentiles-histogram`), so the p95 is computed in Prometheus with `histogram_quantile`, and can be aggregated across instances.
+- The ones the dashboard uses: `http_server_requests_seconds_*` (tags `method`, `uri`, `status`, `outcome`), `jvm_memory_*`, `process_cpu_usage`, `system_cpu_usage`, `hikaricp_connections_*` and Prometheus' own `up`.
+
+## Prometheus and Grafana
+
+The configuration is in `projI/monitoring/` and is the same locally and deployed:
+
+| File | What it holds |
+|---|---|
+| `prometheus/prometheus.yml` | Scrape job `joyride-backend`: `backend:8080/actuator/prometheus` every 15 s |
+| `prometheus/rules/slo.yml` | Alert rules (see [Monitoring and alerts](#monitoring-and-alerts)) |
+| `grafana/provisioning/datasources/prometheus.yml` | The Prometheus data source, uid `prometheus` (the dashboards refer to it) |
+| `grafana/provisioning/dashboards/dashboards.yml` | Loads every `*.json` in `grafana/dashboards/` into the folder *JoyRide* |
+| `grafana/dashboards/joyride-overview.json` | The *JoyRide overview* dashboard |
+
+- Dashboards are kept in Git. The UI cannot save them (`allowUiUpdates: false`): change the JSON (for example, export it from Grafana after editing a copy) in a pull request.
+- Locally, Grafana is at `http://localhost/grafana` (through the proxy) and Prometheus at `http://localhost:9090`. Deployed, Grafana is at `<public URL>/grafana`, and Prometheus is only on the internal network: query it in Grafana (Explore). See [DEVELOPMENT.md](DEVELOPMENT.md#running-the-whole-application) and [the deploy guide](../projI/deploy/README.md).
+- Prometheus keeps 15 days of data (`PROMETHEUS_RETENTION` when deployed), more than the 7 days of SLO7.
+
+The *JoyRide overview* dashboard, from the TP10 lecture's first dashboard:
+
+| Row | Panels |
+|---|---|
+| Availability | Backend up or down; uptime over 7 days (SLO7, 99%); 5xx ratio over 5 minutes (SLO4, 1%); bookings created in the time range |
+| API | Requests per second by status; 5xx ratio; p95 of the 10 slowest endpoints; p95 of `POST /api/v1/bookings` (SLO1, 500 ms), `GET /api/v1/trips` (SLO3, 300 ms) and `GET /api/v1/company/dashboard` (SLO8, 800 ms) |
+| Resources | JVM heap; CPU; database connections (active, waiting, max) |
+
+Requests to `/actuator` are left out of the API panels.
+
+## Rules for metrics and traces
 
 Custom metrics and traces do not exist yet. When they are added:
 
@@ -65,12 +104,21 @@ Custom metrics and traces do not exist yet. When they are added:
 - Define each SLO as a ratio of good events over a time window, and agree it with the Product Owner. k6 thresholds encode the SLOs.
 - Liveness checks never depend on other services; readiness says whether the application can serve traffic.
 
-## Monitoring and alerts *(planned)*
+## Monitoring and alerts
 
-From the TQS observability lecture (TP10) and the Product Specification.
+Prometheus evaluates the rules of `projI/monitoring/prometheus/rules/slo.yml`:
+
+| Alert | Fires when |
+|---|---|
+| `BackendDown` | Prometheus could not scrape the backend for 2 minutes |
+| `WeeklyUptimeBelow99` | The share of successful scrapes over the last 7 days is under 99% (SLO7) |
+
+- `up` counts a scrape of `/actuator/prometheus`, not `/actuator/health`, which SLO7 names. Both are answered by the same running backend; a probe of `/actuator/health` (blackbox exporter) is *(planned)*.
+- The alerts show in Grafana (Alerting, alert rules of the Prometheus data source) and in Prometheus' UI. They notify no one yet: Alertmanager or Grafana contact points are *(planned)*.
+
+From the TQS observability lecture (TP10) and the Product Specification:
 
 - Start from the questions and the SLOs, then choose the signals and tools.
 - A first dashboard shows, for the API, the request rate, errors and duration; for critical resources, use, saturation and errors; and a few business numbers, such as bookings.
 - Alert on the SLOs. SLO7 asks for a Prometheus and Grafana alert.
-- The specification plans Prometheus scraping the backend and Grafana dashboards: see [DEVELOPMENT.md](DEVELOPMENT.md#target-deployment-planned).
-- The lecture also presents sending metrics, traces and logs over OpenTelemetry (OTLP) to a single Grafana stack. **The team has not recorded a choice** between the two approaches here.
+- The platform follows the specification: Prometheus scrapes (pulls) the backend's metrics, and Grafana shows them. The lecture also presents sending metrics, traces and logs over OpenTelemetry (OTLP) to a single Grafana stack; it is not used.

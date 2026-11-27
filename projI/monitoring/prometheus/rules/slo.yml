@@ -1,0 +1,8 @@
+groups:
+  - name: joyride-slo
+    rules:
+      - alert: BackendDown
+        expr: up{job="joyride-backend"} == 0
+        for: 2m
+      - alert: WeeklyUptimeBelow99
+        expr: avg_over_time(up{job="joyride-backend"}[7d]) < 0.99

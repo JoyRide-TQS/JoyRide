@@ -37,11 +37,12 @@ import ua.tqs.joyride.security.KeycloakJwtRoleConverter;
 public class SecurityConfig {
 
     /**
-     * Paths open without a token: API documentation, health check (used by CI) and the error page. Stripe's webhook
+     * Paths open without a token: API documentation, health check (used by CI), metrics (scraped by Prometheus inside
+     * the Docker network; the deployed proxy never forwards {@code /actuator}) and the error page. Stripe's webhook
      * ({@code POST}) is open too, see {@link StripeWebhookController}.
      */
     private static final String[] PUBLIC_PATHS = {
-        "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**", "/actuator/health", "/error"
+        "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**", "/actuator/health", "/actuator/prometheus", "/error"
     };
 
     @Bean

@@ -22,6 +22,8 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | `backend` | `http://localhost:8080` | Published only for development tools (`npm run dev`, Swagger UI, curl) |
 | `keycloak` | `http://localhost/auth` | Through the proxy; admin console at `/auth/admin` |
 | `db` (PostgreSQL) | `localhost:5432` | Also holds the `keycloak` database |
+| `grafana` | `http://localhost/grafana` | Through the proxy; `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (default `admin`/`admin`, set on the first start) |
+| `prometheus` | `http://localhost:9090` | Port set by `PROMETHEUS_PORT`; scrapes the backend inside Docker |
 | `sonarqube` | `http://localhost:9000` | Local SonarQube, with its own database |
 | `frontend` | Through the proxy | Not published on its own |
 | `keycloak-init` | | Runs once on each `up` to create the first users |
@@ -29,7 +31,7 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 
 ### Reverse proxy
 
-- `projI/proxy/nginx.conf` sends `/api/` to the backend, `/auth/` to Keycloak and everything else to the frontend.
+- `projI/proxy/nginx.conf` sends `/api/` to the backend, `/auth/` to Keycloak, `/grafana/` to Grafana and everything else to the frontend.
 - The backend trusts the proxy's `X-Forwarded-*` headers (`SERVER_FORWARD_HEADERS_STRATEGY=native`), and so does Keycloak (`KC_PROXY_HEADERS=xforwarded`).
 - Keycloak is served under `/auth` behind the proxy (`KC_HTTP_RELATIVE_PATH=/auth`, `KC_HOSTNAME=<public URL>/auth`), locally and deployed alike. The tokens' issuer is `<public URL>/auth/realms/joyride`; the backend fetches the keys and calls the admin API at `keycloak:8080/auth` inside Docker.
 - The web UI finds Keycloak on its own origin (`services/keycloak.ts`: `/auth`, or `http://localhost/auth` under `npm run dev`).
@@ -123,7 +125,8 @@ The `demo` profile runs `db/demo/R__demo_data.sql`: synthetic companies, hubs, v
 - `docker-compose.yml` is configured only by its `.env` (see `.env.example`; never commit `.env`), so another environment is another `.env` and Compose project. There is one environment today, project `joyride`.
 - It runs the `prod` profile and starts with no data: only the platform admin. `application-prod.properties` reads every address from `JOYRIDE_PUBLIC_URL` and `JOYRIDE_KEYCLOAK_INTERNAL_URL`, and the backend does not start without them. `ProdProfileIT` checks it.
 - Only the proxy publishes ports. HTTP redirects to HTTPS, which is required for the login. The certificate comes from `scripts/create-certificate.sh`.
-- The `internal` network (database and `keycloak-init`) has no Internet access.
+- The `internal` network (database, Prometheus and `keycloak-init`) has no Internet access.
+- Grafana is at `<public URL>/grafana`, with `GRAFANA_ADMIN_PASSWORD` from `.env`; Prometheus is not published nor forwarded. See [OBSERVABILITY.md](OBSERVABILITY.md#prometheus-and-grafana).
 - Images are tagged `ghcr.io/joyride-tqs/joyride-<service>:${IMAGE_TAG}`, ready for continuous delivery *(planned)*.
 
 ## Formatting
@@ -149,7 +152,7 @@ The Product Specification report (version 2026-11-03, section 4) describes more 
 | Topic | Still planned |
 |---|---|
 | Telemetry | A fleet simulator in its own container publishes over MQTT to RabbitMQ; the backend reads it only through a replaceable adapter |
-| Monitoring | Prometheus scrapes the backend; Grafana, at `/grafana`, shows dashboards and SLO alerts |
+| Monitoring | Alert notifications (Alertmanager or Grafana contact points) and a probe of `/actuator/health` |
 | Delivery | CI pushes images to GHCR and a self-hosted runner deploys them automatically |
 | Environments | A staging environment, with the verified image promoted to production |
 

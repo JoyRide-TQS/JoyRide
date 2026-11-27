@@ -6,13 +6,14 @@
 #
 # The proxy (nginx) is the only service with published ports. Everything else is reached through it (/, /api, /auth)
 # or only inside the Docker networks:
-#   edge     proxy and the services it routes to
-#   internal database and the services only other services talk to; no Internet access (internal: true)
+#   edge     proxy and the services it routes to (frontend, backend, Keycloak, Grafana)
+#   internal database, Prometheus and the services only other services talk to; no Internet access (internal: true)
 #
 # Images: each service built here is also tagged ghcr.io/<owner>/joyride-<service>:<IMAGE_TAG>, so continuous delivery
 # (planned) can pull the images CI built instead (docker compose pull && docker compose up -d --no-build).
 #
-# The fleet simulator, the message broker (RabbitMQ with MQTT), Prometheus and Grafana join this file when they exist
+# Monitoring: Prometheus (internal only, never published or forwarded) scrapes the backend; Grafana is served by the
+# proxy at /grafana. The fleet simulator and the message broker (RabbitMQ with MQTT) join this file when they exist
 # (planned).
 
 name: ${COMPOSE_PROJECT_NAME:-joyride}
@@ -39,6 +40,7 @@ services:
       - frontend
       - backend
       - keycloak
+      - grafana
 
   frontend:
     build:
@@ -159,6 +161,51 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Metrics (docs/OBSERVABILITY.md): scrapes the backend's /actuator/prometheus and evaluates the SLO alert rules
+  # (../monitoring/prometheus). Its UI has no login, so it is only on the internal network, never published or
+  # forwarded: query it and see its alerts in Grafana (Explore, Alerting). The time series are kept for
+  # PROMETHEUS_RETENTION (at least 7 days, for SLO7).
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
+    volumes:
+      - ../monitoring/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    networks: [internal]
+    # Not "service_healthy": Prometheus must also run, and record it, while the backend is down
+    depends_on:
+      - backend
+
+  # Dashboards on Prometheus' data, at <public URL>/grafana through the proxy. The data source and dashboards come from
+  # ../monitoring/grafana (kept in Git; the UI cannot change them). Only the admin account, no sign-up, no anonymous
+  # access.
+  grafana:
+    image: grafana/grafana:13.3.2
+    restart: unless-stopped
+    environment:
+      GF_SERVER_ROOT_URL: ${JOYRIDE_PUBLIC_URL:?set JOYRIDE_PUBLIC_URL in .env}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      # Served over HTTPS by the proxy
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ../monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      # Users, sessions and preferences; kept across deploys
+      - grafana-data:/var/lib/grafana
+    # edge: reached by the proxy; internal: Prometheus
+    networks: [edge, internal]
+    depends_on:
+      - prometheus
+
   # Forwards Stripe's test-mode webhooks to the backend, as Stripe cannot reach the VM (only the University's network
   # can). Only with the "stripe" profile (JOYRIDE_PAYMENTS_GATEWAY=stripe): COMPOSE_PROFILES=stripe in .env.
   stripe-cli:
@@ -186,3 +233,5 @@ networks:
 
 volumes:
   db-data:
+  prometheus-data:
+  grafana-data:

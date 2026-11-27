@@ -17,7 +17,7 @@ Every component runs in its own container, started together by Docker Compose: `
 
 | Component | Technology | Role | Status |
 | :--- | :--- | :--- | :--- |
-| Reverse proxy | nginx (`projI/proxy/nginx.conf`; `projI/deploy/nginx` with HTTPS) | The browser's single entry point: `/` to the frontend, `/api/` to the backend, `/auth/` to Keycloak | In place (`/grafana` planned) |
+| Reverse proxy | nginx (`projI/proxy/nginx.conf`; `projI/deploy/nginx` with HTTPS) | The browser's single entry point: `/` to the frontend, `/api/` to the backend, `/auth/` to Keycloak, `/grafana/` to Grafana | In place |
 | Frontend | React 19, TypeScript, Vite, TanStack Router and Query, Tailwind (`projI/frontend`) | Web UI for tourists, operators and admins, served by its own nginx with a Content Security Policy | In place |
 | Backend | Spring Boot 4.1, Java 21 (`projI/backend`) | REST API (`/api/v1/...`), business rules, scheduled jobs | In place |
 | Identity provider | Keycloak 26 (`projI/keycloak`, `projI/keycloak-theme`) | Sign-up, login (OIDC), users and roles; served under `/auth` behind the proxy | In place |
@@ -25,8 +25,8 @@ Every component runs in its own container, started together by Docker Compose: `
 | Payment gateway | Stripe (test mode) | Card payments and refunds; reports results by webhook | In place (`fake` gateway by default) |
 | Message broker | RabbitMQ (MQTT) | Carries telemetry and events from the fleet simulator to the backend | *(planned)* |
 | Fleet simulator | `projI/simulator` | Publishes battery/energy levels, positions, lock state and fault events | *(planned)* |
-| Metrics | Prometheus | Scrapes the backend's `/actuator/prometheus` and stores the time series | *(planned)* |
-| Dashboards | Grafana (behind the proxy at `/grafana`) | Dashboards and SLO alerts on Prometheus data | *(planned)* |
+| Metrics | Prometheus (`projI/monitoring/prometheus`) | Scrapes the backend's `/actuator/prometheus`, stores the time series and evaluates the SLO alert rules | In place |
+| Dashboards | Grafana (`projI/monitoring/grafana`, behind the proxy at `/grafana`) | Dashboards and SLO alerts on Prometheus data | In place |
 | Code quality | SonarQube (local container, SonarCloud in CI) | Static analysis and quality gate | In place (development tooling) |
 
 ## Request flow
@@ -138,12 +138,12 @@ The fleet simulator will publish telemetry (battery/energy levels, positions, lo
 to RabbitMQ. A telemetry adapter in the backend will subscribe and update vehicle state through the services. The
 simulator must stay replaceable: business logic reads telemetry only through the telemetry port.
 
-### Observability *(planned)*
+### Observability
 
-Prometheus will scrape `/actuator/prometheus` (not exposed yet: today the actuator only exposes `/actuator/health`,
-which says UP or DOWN) and Grafana, behind the proxy at `/grafana`, will show dashboards and SLO alerts from PromQL
-queries. Neither is in Docker Compose yet. Until then, admins follow component health in the app (`/admin/health`,
-`GET /api/v1/system-health`).
+Prometheus scrapes the backend's `/actuator/prometheus` inside the Docker network every 15 s and evaluates the SLO
+alert rules. Grafana, behind the proxy at `/grafana`, shows the dashboards provisioned from `projI/monitoring/grafana`.
+Admins also follow component health in the app (`/admin/health`, `GET /api/v1/system-health`). Details are in
+[`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md).
 
 ## Data
 
@@ -163,6 +163,8 @@ queries. Neither is in Docker Compose yet. Until then, admins follow component h
 | `http://localhost/auth` | Keycloak (login pages; admin console at `/auth/admin`) |
 | `http://localhost:8080` | Backend, for development tools (Swagger UI at `/swagger-ui.html`, curl, `npm run dev`) |
 | `localhost:5432` | PostgreSQL |
+| `http://localhost/grafana` | Grafana (through the proxy) |
+| `http://localhost:9090` (`PROMETHEUS_PORT`) | Prometheus |
 | `http://localhost:9000` | SonarQube |
 
 ## Deployment
@@ -173,17 +175,16 @@ The platform is deployed on the DETI VM `deti-tqs-11.ua.pt` (University network 
 
 - **Entry point:** only nginx publishes ports. HTTP (80) redirects to HTTPS (443), whose certificate is created on the
   VM by `scripts/create-certificate.sh`.
-- **Routes:** `/` to the frontend, `/api/` to the backend and `/auth/` to Keycloak. The backend's `/actuator` is never
-  forwarded.
-- **Networks:** `edge` holds nginx and the services it routes to. `internal` holds the database and keycloak-init and
-  has no Internet access.
+- **Routes:** `/` to the frontend, `/api/` to the backend, `/auth/` to Keycloak and `/grafana/` to Grafana. The
+  backend's `/actuator` and Prometheus are never forwarded.
+- **Networks:** `edge` holds nginx and the services it routes to. `internal` holds the database, Prometheus and
+  keycloak-init and has no Internet access.
 - **Backend profile:** `prod`, which reads every address from the environment (`JOYRIDE_PUBLIC_URL`,
   `JOYRIDE_KEYCLOAK_INTERNAL_URL`), never localhost. No demonstration or development data is loaded.
 - **Images:** tagged `ghcr.io/joyride-tqs/joyride-<service>:<tag>`, ready for continuous delivery *(planned)*. Today
   they are built on the VM.
 
-The diagram also shows the parts that will join the deployment later *(planned)*: the fleet simulator, RabbitMQ,
-Prometheus and Grafana (`/grafana`).
+The diagram also shows the parts that will join the deployment later *(planned)*: the fleet simulator and RabbitMQ.
 
 ## Quality and delivery
 
