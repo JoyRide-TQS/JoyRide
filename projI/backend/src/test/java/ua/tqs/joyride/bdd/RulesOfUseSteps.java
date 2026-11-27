@@ -208,6 +208,7 @@ public class RulesOfUseSteps {
         common.setResponse(given().contentType(ContentType.JSON).body(body).when().post(COMPANY_TRIPS));
     }
 
+    @Given("I have set the price of the trip {string} to {bigdecimal}")
     @When("I set the price of the trip {string} to {bigdecimal}")
     public void iSetThePriceOfTheTrip(String title, BigDecimal price) {
         Trip trip = trips.findById(tripsByTitle.get(title).getId()).orElseThrow();

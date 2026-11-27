@@ -109,7 +109,8 @@ Feature: Close a maintenance ticket
 
     Scenario: Start the repair of an assigned ticket
         Given I am logged in as an operator
-        And my company has a ticket in state ASSIGNED
+        And my company has a ticket in state OPEN
+        And I marked the ticket as assigned
         When I start the repair
         Then the ticket changes to IN_PROGRESS
         And the vehicle stays UNDER_MAINTENANCE

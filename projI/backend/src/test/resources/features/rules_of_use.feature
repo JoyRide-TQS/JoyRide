@@ -10,7 +10,6 @@ Feature: Define rules of use: maximum durations, vehicles per hub, opening hours
         Given it is "2026-12-01T09:00:00Z"
 
     # AC1
-    @BR31
     Scenario: Default rules for a new company
         Given the company "Ria Nova" was just registered with its first operator
         And I am logged in as an operator of "Ria Nova"
@@ -60,19 +59,23 @@ Feature: Define rules of use: maximum durations, vehicles per hub, opening hours
 
     # AC5
     @BR4 @SCRUM-50
-    Scenario: Refuse a maximum below the vehicles already at the hub
+    Scenario Outline: Refuse a maximum below the vehicles already at the hub
         Given I am logged in as an operator of "Company A"
         And "Company A" has a hub "Aveiro Centro" with a maximum of 10 vehicles, open from "09:00" to "19:00"
-        And the hub "Aveiro Centro" stores 6 vehicles
-        When I change the maximum number of vehicles of the hub "Aveiro Centro" to 5
-        Then the request is refused with 422 and the message "The hub already stores 6 vehicles, so its maximum cannot be lower than 6."
+        And the hub "Aveiro Centro" stores <stored> vehicles
+        When I change the maximum number of vehicles of the hub "Aveiro Centro" to <maximum>
+        Then the request is refused with 422 and the message "The hub already stores <stored> vehicles, so its maximum cannot be lower than <stored>."
         And the hub "Aveiro Centro" still has a maximum of 10 vehicles
+
+        Examples:
+            | stored | maximum |
+            | 6      | 5       |
+            | 8      | 7       |
 
     # AC6 (the hub's maximum when registering a vehicle) is checked in vehicle_registration.feature, in a scenario
     # also tagged @SCRUM-70.
 
     # AC7
-    @BR31
     Scenario: Define minimum and maximum trip duration
         Given I am logged in as an operator of "Company A"
         When I set the minimum trip duration to 45 min and the maximum to 6 h
@@ -93,7 +96,6 @@ Feature: Define rules of use: maximum durations, vehicles per hub, opening hours
             | 481     |
 
     # AC8
-    @BR31
     Scenario Outline: Enforce trip duration when creating a trip
         Given I am logged in as an operator of "Company A"
         And "Company A" has a hub "Aveiro Centro" with a maximum of 10 vehicles, open from "08:00" to "20:00"
@@ -122,7 +124,6 @@ Feature: Define rules of use: maximum durations, vehicles per hub, opening hours
             | 08:59 | 10:00 | refused because it is outside the opening hours |
 
     # AC10
-    @BR31
     Scenario: Define prices
         Given I am logged in as an operator of "Company A"
         And "Company A" has a hub "Aveiro Centro" with a maximum of 10 vehicles, open from "08:00" to "20:00"
@@ -135,7 +136,8 @@ Feature: Define rules of use: maximum durations, vehicles per hub, opening hours
     Scenario: A negative price is refused
         Given I am logged in as an operator of "Company A"
         And "Company A" has a hub "Aveiro Centro" with a maximum of 10 vehicles, open from "08:00" to "20:00"
-        And my company has the bookable trip "Salt pans" tomorrow at 10:00 from "Aveiro Centro" at 15.00 per seat
+        And my company has the bookable trip "Salt pans" tomorrow at 10:00 from "Aveiro Centro" at 12.00 per seat
+        And I have set the price of the trip "Salt pans" to 15.00
         When I set the price of the trip "Salt pans" to -0.01
         Then the request is refused with 400
         And the trip "Salt pans" still costs 15.00

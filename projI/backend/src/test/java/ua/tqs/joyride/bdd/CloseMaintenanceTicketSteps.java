@@ -186,6 +186,7 @@ public class CloseMaintenanceTicketSteps {
         close(ticket, "REPAIRED");
     }
 
+    @Given("I marked the ticket as assigned")
     @When("I mark the ticket as assigned")
     public void iMarkTheTicketAsAssigned() {
         changeState(ticket, Map.of("state", "ASSIGNED"));

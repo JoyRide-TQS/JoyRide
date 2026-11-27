@@ -92,7 +92,8 @@ Feature: Register and edit vehicles
     @BR4 @SCRUM-70
     Scenario: The hub's maximum number of vehicles
         Given I am logged in as an operator of "Company A"
-        And the hub "Aveiro Hub" stores 10 vehicles
+        And the hub "Aveiro Hub" stores 9 vehicles
+        And I registered a vehicle with the code "BUS-10" at the hub "Aveiro Hub"
         When I register a vehicle with the code "BUS-11" at the hub "Aveiro Hub"
         Then the vehicle is not created
         And I am told the hub is full
@@ -162,6 +163,7 @@ Feature: Register and edit vehicles
         Given I am logged in as an operator of "Company A"
         And "Company A" has a vehicle "BUS-01" in AVAILABLE state with 30 seats
         And the vehicle "BUS-01" is assigned to a scheduled trip with a capacity of 20
+        And I tried to change the seat capacity of the vehicle "BUS-01" to 19
         When I change the seat capacity of the vehicle "BUS-01" to 20
         Then the changes are saved
 
