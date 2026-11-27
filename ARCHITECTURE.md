@@ -179,8 +179,10 @@ The platform is deployed on the DETI VM `deti-tqs-11.ua.pt` (University network 
   has no Internet access.
 - **Backend profile:** `prod`, which reads every address from the environment (`JOYRIDE_PUBLIC_URL`,
   `JOYRIDE_KEYCLOAK_INTERNAL_URL`), never localhost. No demonstration or development data is loaded.
-- **Images:** tagged `ghcr.io/joyride-tqs/joyride-<service>:<tag>`, ready for continuous delivery *(planned)*. Today
-  they are built on the VM.
+- **Images and continuous deployment:** `backend`, `frontend` and `keycloak` are built by CI on pushes to `main` and
+  pushed to GHCR as `ghcr.io/joyride-tqs/joyride-<service>:sha-<commit>` (and `:latest`). `.github/workflows/cd.yml`
+  then pulls and deploys them on the VM via a self-hosted runner (`joyride-vm`) and runs a health check; manual builds
+  (`up -d --build`) remain supported. See [`projI/deploy/README.md`](projI/deploy/README.md#continuous-deployment).
 
 The diagram also shows the parts that will join the deployment later *(planned)*: the fleet simulator, RabbitMQ,
 Prometheus and Grafana (`/grafana`).
@@ -189,5 +191,8 @@ Prometheus and Grafana (`/grafana`).
 
 The CI pipeline (`.github/workflows/ci.yml`) lints, builds and tests the backend (unit, integration with
 Testcontainers, Cucumber), checks JaCoCo coverage, runs the SonarQube quality gate, OWASP Dependency-Check and a Trivy
-scan of the backend image, and imports the Cucumber results into Xray. See [`docs/TESTING.md`](docs/TESTING.md) for
-the details and [`docs/TEST-GUIDELINES.md`](docs/TEST-GUIDELINES.md) for the test conventions.
+scan of the backend image, imports Cucumber results into Xray, and — on pushes to `main` after all quality and security
+checks pass — publishes the container images to GHCR (`publish-images`). When CI succeeds on `main`,
+`.github/workflows/cd.yml` deploys those images to the DETI VM through the `joyride-vm` self-hosted runner. See
+[`docs/TESTING.md`](docs/TESTING.md) for the details and [`docs/TEST-GUIDELINES.md`](docs/TEST-GUIDELINES.md) for the
+test conventions.

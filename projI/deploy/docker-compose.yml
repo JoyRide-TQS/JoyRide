@@ -9,8 +9,10 @@
 #   edge     proxy and the services it routes to
 #   internal database and the services only other services talk to; no Internet access (internal: true)
 #
-# Images: each service built here is also tagged ghcr.io/<owner>/joyride-<service>:<IMAGE_TAG>, so continuous delivery
-# (planned) can pull the images CI built instead (docker compose pull && docker compose up -d --no-build).
+# Images: each service built here is tagged ghcr.io/<owner>/joyride-<service>:<IMAGE_TAG>. Continuous deployment saves
+# IMAGE_TAG=sha-<commit> in .env, pulls the images CI built and runs `docker compose up -d --no-build`, while manual
+# deploys save IMAGE_TAG=local-<short-sha> in .env and build locally with `docker compose up -d --build`. Keeping the
+# active tag in .env ensures later `up -d` commands never swap back to an older :local image.
 #
 # The fleet simulator, the message broker (RabbitMQ with MQTT), Prometheus and Grafana join this file when they exist
 # (planned).

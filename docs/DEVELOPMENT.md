@@ -118,13 +118,13 @@ The `demo` profile runs `db/demo/R__demo_data.sql`: synthetic companies, hubs, v
 
 ## Deployed platform
 
-`projI/deploy` holds the platform on the DETI VM `deti-tqs-11.ua.pt` (University network or VPN only), at `https://deti-tqs-11.ua.pt`. The deploy is manual: follow [the deploy guide](../projI/deploy/README.md).
+`projI/deploy` holds the platform on the DETI VM `deti-tqs-11.ua.pt` (University network or VPN only), at `https://deti-tqs-11.ua.pt`. Pushes to `main` deploy automatically via GHCR and a self-hosted runner (`.github/workflows/cd.yml`); manual deploys (`up -d --build`) remain supported. Follow [the deploy guide](../projI/deploy/README.md).
 
 - `docker-compose.yml` is configured only by its `.env` (see `.env.example`; never commit `.env`), so another environment is another `.env` and Compose project. There is one environment today, project `joyride`.
 - It runs the `prod` profile and starts with no data: only the platform admin. `application-prod.properties` reads every address from `JOYRIDE_PUBLIC_URL` and `JOYRIDE_KEYCLOAK_INTERNAL_URL`, and the backend does not start without them. `ProdProfileIT` checks it.
 - Only the proxy publishes ports. HTTP redirects to HTTPS, which is required for the login. The certificate comes from `scripts/create-certificate.sh`.
 - The `internal` network (database and `keycloak-init`) has no Internet access.
-- Images are tagged `ghcr.io/joyride-tqs/joyride-<service>:${IMAGE_TAG}`, ready for continuous delivery *(planned)*.
+- Images are published to GHCR as `ghcr.io/joyride-tqs/joyride-<service>:${IMAGE_TAG}` (`sha-<commit>` and `latest`) by `ci.yml` on pushes to `main` and deployed by `cd.yml`.
 
 ## Formatting
 
@@ -150,7 +150,6 @@ The Product Specification report (version 2026-11-03, section 4) describes more 
 |---|---|
 | Telemetry | A fleet simulator in its own container publishes over MQTT to RabbitMQ; the backend reads it only through a replaceable adapter |
 | Monitoring | Prometheus scrapes the backend; Grafana, at `/grafana`, shows dashboards and SLO alerts |
-| Delivery | CI pushes images to GHCR and a self-hosted runner deploys them automatically |
 | Environments | A staging environment, with the verified image promoted to production |
 
 The specification's deployment table also lists older versions than the repository uses. The repository's files are the reference for versions.

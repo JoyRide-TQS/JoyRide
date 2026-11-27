@@ -39,7 +39,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 ├── .editorconfig         # shared formatting rules
 ├── .gitattributes        # LF line endings in Git
 ├── .trivyignore          # accepted Trivy false positives, with a reason
-├── .github/              # PULL_REQUEST_TEMPLATE.md; workflows/: ci.yml, ai-pr.yml, ai-triage.yml
+├── .github/              # PULL_REQUEST_TEMPLATE.md; workflows/: ci.yml, cd.yml, runner-test.yml, ai-pr.yml, ai-triage.yml
 ├── docs/                 # the documents above, reports (QA Manual, Product Specification) and AI policy
 └── projI/
     ├── backend/          # Spring Boot API (Java 21, Maven wrapper)
