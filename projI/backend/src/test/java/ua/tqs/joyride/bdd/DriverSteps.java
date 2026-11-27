@@ -154,12 +154,6 @@ public class DriverSteps {
         assertThat(drivers.count()).isEqualTo(driversBeforeRegistration);
     }
 
-    @Then("I see an error saying the field {string} is required")
-    public void iSeeAnErrorSayingTheFieldIsRequired(String field) {
-        assertThat(common.response().statusCode()).isEqualTo(400);
-        assertThat(common.response().<String>path("errors." + field)).isNotBlank();
-    }
-
     @Then("I see an error saying the licence category is invalid")
     public void iSeeAnErrorSayingTheLicenceCategoryIsInvalid() {
         assertThat(common.response().statusCode()).isEqualTo(400);

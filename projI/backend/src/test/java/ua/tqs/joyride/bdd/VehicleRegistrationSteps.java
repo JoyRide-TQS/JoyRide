@@ -285,12 +285,6 @@ public class VehicleRegistrationSteps {
         assertThat(listed.get("description")).isEqualTo(common.response().path("description"));
     }
 
-    @Then("I am told the field {string} is missing/invalid")
-    public void iAmToldTheFieldIsMissing(String field) {
-        assertThat(common.response().statusCode()).isEqualTo(400);
-        assertThat(common.response().<String>path("errors." + field)).isNotBlank();
-    }
-
     @Then("I am told the code is already in use")
     public void iAmToldTheCodeIsAlreadyInUse() {
         assertThat(common.response().statusCode()).isEqualTo(409);

@@ -74,16 +74,25 @@ Feature: Register and edit vehicles
         When I register a vehicle with 0 seats
         Then the vehicle is not created
         And I am told the field "seatCapacity" is invalid
+
+    # AC5
+    Scenario: A vehicle with one seat is accepted
+        Given I am logged in as an operator of "Company A"
         When I register a vehicle with 1 seat
         Then the vehicle is created and linked to "Company A"
 
     # AC6
-    @BR4
-    Scenario: The hub's maximum number of vehicles
+    @BR4 @SCRUM-70
+    Scenario: A vehicle can take the hub's last free place
         Given I am logged in as an operator of "Company A"
         And the hub "Aveiro Hub" stores 9 vehicles
         When I register a vehicle with the code "BUS-10" at the hub "Aveiro Hub"
         Then the vehicle is created and linked to "Company A"
+
+    @BR4 @SCRUM-70
+    Scenario: The hub's maximum number of vehicles
+        Given I am logged in as an operator of "Company A"
+        And the hub "Aveiro Hub" stores 10 vehicles
         When I register a vehicle with the code "BUS-11" at the hub "Aveiro Hub"
         Then the vehicle is not created
         And I am told the hub is full
@@ -98,10 +107,10 @@ Feature: Register and edit vehicles
         And "BUS-01" appears in my company's list of vehicles as a TOURIST_TRAIN, energy ELECTRIC, licence B, with 2 seats, at the hub "Ilhavo Hub", described as "Electric city train"
 
         Examples:
-            | state       |
-            | AVAILABLE   |
-            | INACTIVE    |
-            | MAINTENANCE |
+            | state             |
+            | AVAILABLE         |
+            | INACTIVE          |
+            | UNDER_MAINTENANCE |
 
     # AC8
     Scenario Outline: No changes while the vehicle is reserved or in use
@@ -134,17 +143,25 @@ Feature: Register and edit vehicles
         Given I am logged in as an operator of "Company A"
         And "Company A" has a vehicle "BUS-01" in RETIRED state
         When I try to change the description of the vehicle "BUS-01"
-        Then the change is refused with a message saying "A retired vehicle can't be edited."
+        Then the request is refused with 422 and the message "A retired vehicle can't be edited."
         And the vehicle "BUS-01" is unchanged
 
     # AC9
+    @BR6
     Scenario: The seat capacity cannot go below an assigned trip's capacity
         Given I am logged in as an operator of "Company A"
         And "Company A" has a vehicle "BUS-01" in AVAILABLE state with 30 seats
         And the vehicle "BUS-01" is assigned to a scheduled trip with a capacity of 20
         When I change the seat capacity of the vehicle "BUS-01" to 19
-        Then the change is refused with a message explaining why
+        Then the request is refused with a 422 and a clear message
         And the vehicle "BUS-01" is unchanged
+
+    # AC9
+    @BR6
+    Scenario: The seat capacity can be lowered to an assigned trip's capacity
+        Given I am logged in as an operator of "Company A"
+        And "Company A" has a vehicle "BUS-01" in AVAILABLE state with 30 seats
+        And the vehicle "BUS-01" is assigned to a scheduled trip with a capacity of 20
         When I change the seat capacity of the vehicle "BUS-01" to 20
         Then the changes are saved
 
@@ -222,6 +239,7 @@ Feature: Register and edit vehicles
             | I am logged in as an admin   | 403    |
 
     # AC13 (the story's example "pesados" is D, passenger vehicles; "barco" is BOAT)
+    @BR9
     Scenario: The licence category cannot leave the assigned driver without a licence
         Given I am logged in as an operator of "Company A"
         And "Company A" has a vehicle "BUS-01" in AVAILABLE state with the licence category D

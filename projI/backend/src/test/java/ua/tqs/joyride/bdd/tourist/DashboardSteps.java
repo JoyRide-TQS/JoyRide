@@ -1,5 +1,6 @@
 package ua.tqs.joyride.bdd.tourist;
 
+import static ua.tqs.joyride.bdd.HttpAssertions.assertStatus;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -13,7 +14,6 @@ import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import io.cucumber.java.After;
 import io.cucumber.java.ParameterType;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -79,17 +79,6 @@ public class DashboardSteps {
         this.tripSearch = tripSearch;
         this.clock = clock;
         this.jdbc = jdbc;
-    }
-
-    /** Refunds and payments point to bookings, and bookings to itineraries: before CommonSteps' clean-up. */
-    @After(value = "@SCRUM-68", order = 20000)
-    public void deleteDashboardData() {
-        jdbc.update("delete from refund");
-        jdbc.update("delete from payment_alloc");
-        jdbc.update("delete from payment");
-        jdbc.update("delete from booking");
-        jdbc.update("delete from itinerary_trip");
-        jdbc.update("delete from itinerary");
     }
 
     /** The bookings of AC1 that the tourist will not take, as the feature names them. */
@@ -444,9 +433,5 @@ public class DashboardSteps {
 
     private static BigDecimal decimal(Object value) {
         return new BigDecimal(String.valueOf(value));
-    }
-
-    private static void assertStatus(Response response, int status) {
-        assertThat(response.statusCode()).as(response.asString()).isEqualTo(status);
     }
 }

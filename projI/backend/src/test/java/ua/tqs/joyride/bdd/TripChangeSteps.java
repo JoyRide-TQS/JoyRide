@@ -2,6 +2,7 @@ package ua.tqs.joyride.bdd;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static ua.tqs.joyride.bdd.TripCreationSteps.stop;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -25,7 +26,6 @@ import io.restassured.RestAssured;
 import io.restassured.config.HeaderConfig;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
-import io.restassured.specification.RequestSpecification;
 
 import ua.tqs.joyride.entity.Itinerary;
 import ua.tqs.joyride.entity.Notification;
@@ -33,7 +33,6 @@ import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.User;
-import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.Vehicle;
@@ -304,7 +303,7 @@ public class TripChangeSteps {
 
     @Then("a new booking of {int} seats on the trip {string} costs {bigdecimal}")
     public void aNewBookingCosts(int seats, String title, BigDecimal price) {
-        Response booked = asAnotherTourist()
+        Response booked = common.asAnotherTourist()
                 .contentType(ContentType.JSON)
                 .body(Map.of("tripId", trip(title).getId().toString(), "seats", seats))
                 .when().post("/api/v1/bookings");
@@ -313,6 +312,7 @@ public class TripChangeSteps {
     }
 
     @Then("the booking remains {word}")
+    @Then("the booking changes to the state {word}")
     public void theBookingRemains(String state) {
         assertThat(common.response().statusCode()).as(common.response().asString()).isEqualTo(200);
         assertThat(bookingStateOf(lastBooking)).isEqualTo(BookingState.valueOf(state));
@@ -352,22 +352,9 @@ public class TripChangeSteps {
 
     @Then("the trip {string} no longer appears in tourists' trip search")
     public void theTripNoLongerAppearsInTheSearch(String title) {
-        Response found = asAnotherTourist().when().get("/api/v1/trips");
+        Response found = common.asAnotherTourist().when().get("/api/v1/trips");
         assertThat(found.statusCode()).isEqualTo(200);
         assertThat(found.jsonPath().<String>getList("title")).doesNotContain(title);
-    }
-
-    @Then("the vehicle and driver of the trip {string} are no longer assigned for that time slot")
-    public void theVehicleAndDriverAreNoLongerAssigned(String title) {
-        Trip trip = trip(title);
-        assertThat(trip.getVehicle()).isNull();
-        assertThat(trip.getDriver()).isNull();
-    }
-
-    @Then("the booking changes to the state {word}")
-    public void theBookingChangesToTheState(String state) {
-        assertThat(common.response().statusCode()).as(common.response().asString()).isEqualTo(200);
-        assertThat(bookingStateOf(lastBooking)).isEqualTo(BookingState.valueOf(state));
     }
 
     @Then("the tourist gets a full refund of {bigdecimal} through Stripe")
@@ -411,16 +398,6 @@ public class TripChangeSteps {
     @Then("the tourist's booking for the trip {string} stays {word}")
     public void theBookingForTheTripStays(String title, String state) {
         assertThat(bookingStateOf(bookingsByTrip.get(title))).isEqualTo(BookingState.valueOf(state));
-    }
-
-    @Then("the action is rejected")
-    public void theActionIsRejected() {
-        assertThat(common.response().statusCode()).isEqualTo(422);
-    }
-
-    @Then("the action is denied")
-    public void theActionIsDenied() {
-        assertThat(common.response().statusCode()).isEqualTo(403);
     }
 
     @Then("the trip {string} stays as it was")
@@ -516,21 +493,5 @@ public class TripChangeSteps {
         body.put("capacity", capacity);
         body.put("pricePerSeat", price);
         return body;
-    }
-
-    private static Map<String, Object> stop(String name, double latitude, double longitude) {
-        Map<String, Object> stop = new LinkedHashMap<>();
-        stop.put("name", name);
-        stop.put("latitude", latitude);
-        stop.put("longitude", longitude);
-        return stop;
-    }
-
-    /** A request as another person, a tourist: their token replaces the logged-in operator's for this request only. */
-    private RequestSpecification asAnotherTourist() {
-        return given()
-                .config(RestAssured.config().headerConfig(
-                        HeaderConfig.headerConfig().overwriteHeadersWithName(HttpHeaders.AUTHORIZATION)))
-                .header(HttpHeaders.AUTHORIZATION, common.anotherTouristAuthorization());
     }
 }

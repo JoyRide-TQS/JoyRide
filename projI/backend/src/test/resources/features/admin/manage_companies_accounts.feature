@@ -49,6 +49,7 @@ Feature: Register companies and operators, and manage accounts and roles
         Then the request is refused with 409 and the message "A company named RIA TOURS already exists."
         And no account was created in Keycloak
 
+    @BR2
     Scenario: An operator email already taken
         Given an account "taken@example.test" exists in Keycloak with the role "TOURIST"
         And I am logged in as an admin
@@ -131,11 +132,19 @@ Feature: Register companies and operators, and manage accounts and roles
         Then the request is refused with 422 and the message "You cannot deactivate your own account."
 
     Scenario Outline: Only admins register companies and manage accounts
-        Given an account "tourist@example.test" exists in Keycloak with the role "TOURIST"
-        And I am logged in as <who>
+        Given I am logged in as <who>
         When I register the company "Ria Tours" with the NIF "500000004" and its operator "operator@ria.example.test"
         Then the request is refused with 403
         And no company and no account were created
+
+        Examples:
+            | who          |
+            | a tourist    |
+            | an operator  |
+
+    Scenario Outline: Only admins deactivate accounts
+        Given an account "tourist@example.test" exists in Keycloak with the role "TOURIST"
+        And I am logged in as <who>
         When I deactivate the account "tourist@example.test"
         Then the request is refused with 403
         And "tourist@example.test" can log in

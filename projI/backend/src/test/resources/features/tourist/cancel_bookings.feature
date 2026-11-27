@@ -26,7 +26,8 @@ Feature: Cancel a booking of a trip, an itinerary or one trip of an itinerary
     @BR27
     Scenario: Refund never exceeds what was paid
         Given I paid 20€
-        Then a refund of 20€ is accepted (inside the time limit)
+        When I cancel the booking inside the time limit
+        Then I am refunded the whole 20€
         And 20.01€ is refused
 
     # AC3: the itinerary is booked and paid, so its trips are CONFIRMED
@@ -59,7 +60,13 @@ Feature: Cancel a booking of a trip, an itinerary or one trip of an itinerary
         Then it becomes CANCELLED with no refund and the seats are released
 
     # AC6
-    Scenario: Cancellation not allowed
-        Given I have a booking
-        When I cancel a booking already cancelled or completed, or a trip already started
+    Scenario Outline: Cancellation not allowed
+        Given I have a booking <situation>
+        When I try to cancel it
         Then it is refused
+
+        Examples:
+            | situation                      |
+            | already cancelled              |
+            | already completed              |
+            | whose trip has already started |

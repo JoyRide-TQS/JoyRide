@@ -218,12 +218,12 @@ public class MaintenanceTicketSteps {
 
     @Then("the vehicle's state changes to UNDER_MAINTENANCE")
     public void theVehiclesStateChangesToUnderMaintenance() {
-        assertThat(currentState()).isEqualTo(VehicleState.UNDER_MAINTENANCE);
+        assertThat(VehicleSteps.savedStateOf(vehicle, vehicles, vehicleStatuses)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
     }
 
     @Then("the vehicle's state is unchanged")
     public void theVehiclesStateIsUnchanged() {
-        assertThat(currentState()).isEqualTo(initialState);
+        assertThat(VehicleSteps.savedStateOf(vehicle, vehicles, vehicleStatuses)).isEqualTo(initialState);
     }
 
     @Then("the ticket appears in my company's list of open tickets")
@@ -242,19 +242,7 @@ public class MaintenanceTicketSteps {
         List<String> offered = given().when().get("/api/v1/company/trips/" + trip.getId() + "/assignable-vehicles")
                 .then().statusCode(200).extract().path("id");
         assertThat(offered).doesNotContain(vehicle.getId().toString());
-        assertThat(currentState()).isEqualTo(VehicleState.UNDER_MAINTENANCE);
-    }
-
-    @Then("the request is refused")
-    public void theRequestIsRefused() {
-        assertThat(common.response().statusCode()).isEqualTo(422);
-        assertThat(common.response().<String>path("detail")).isNotBlank();
-    }
-
-    @Then("the request is refused with a validation error")
-    public void theRequestIsRefusedWithAValidationError() {
-        assertThat(common.response().statusCode()).isEqualTo(400);
-        assertThat(common.response().<Map<String, String>>path("errors")).isNotEmpty();
+        assertThat(VehicleSteps.savedStateOf(vehicle, vehicles, vehicleStatuses)).isEqualTo(VehicleState.UNDER_MAINTENANCE);
     }
 
     @Then("no ticket is created")
@@ -295,10 +283,5 @@ public class MaintenanceTicketSteps {
         initialState = state;
         vehicleSteps.track(saved);
         return saved;
-    }
-
-    private VehicleState currentState() {
-        Vehicle reloaded = vehicles.findById(vehicle.getId()).orElseThrow();
-        return vehicleStatuses.findById(reloaded.getStatus().getId()).orElseThrow().getStatus();
     }
 }

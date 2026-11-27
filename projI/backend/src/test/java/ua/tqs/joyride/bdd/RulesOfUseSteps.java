@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import io.cucumber.java.After;
@@ -23,11 +22,8 @@ import io.cucumber.java.ParameterType;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-import io.restassured.RestAssured;
-import io.restassured.config.HeaderConfig;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
-import io.restassured.specification.RequestSpecification;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.entity.Trip;
@@ -141,12 +137,6 @@ public class RulesOfUseSteps {
         common.company(name);
     }
 
-    @Given("my company's booking cutoff is {int} min, payment hold time {int} min, minimum energy level {int}% and "
-            + "turnaround gap {int} min")
-    public void myCompanysRulesAre(int cutoff, int hold, int energy, int gap) {
-        assertThat(putRules(rules(30, 480, cutoff, hold, energy, gap)).statusCode()).isEqualTo(200);
-    }
-
     @Given("the rules of use of {string} have a booking cutoff of {int} min")
     public void theRulesOfUseOfHaveABookingCutoff(String company, int cutoff) {
         jdbc.update("""
@@ -256,13 +246,6 @@ public class RulesOfUseSteps {
         assertThat(rules.<Integer>path("turnaroundGapMinutes")).isEqualTo(gap);
     }
 
-    @Then("the rules are refused with a validation error")
-    public void theRulesAreRefusedWithAValidationError() {
-        Response response = common.response();
-        assertThat(response.statusCode()).isEqualTo(400);
-        assertThat(response.<Map<String, String>>path("errors")).isNotEmpty();
-    }
-
     @Then("the hub {string} shows {int}\\/{int} vehicles")
     public void theHubShowsVehicles(String name, int stored, int maximum) {
         UUID hubId = hubSteps.hubId(name);
@@ -285,7 +268,7 @@ public class RulesOfUseSteps {
     @Then("tourists see the trip {string} at {bigdecimal} when they search and book")
     public void touristsSeeTheTripAt(String title, BigDecimal price) {
         assertThat(common.response().statusCode()).isEqualTo(200);
-        Response found = asAnotherTourist().queryParam("date", tomorrow().toString()).when().get(TOURIST_TRIPS);
+        Response found = common.asAnotherTourist().queryParam("date", tomorrow().toString()).when().get(TOURIST_TRIPS);
         List<Map<String, Object>> results = ok(found).path("findAll { it.title == '" + title + "' }");
         assertThat(results).singleElement()
                 .satisfies(trip -> assertThat(new BigDecimal(trip.get("price").toString())).isEqualByComparingTo(price));
@@ -494,14 +477,7 @@ public class RulesOfUseSteps {
     }
 
     private Response bookingRequest(Trip trip, int seats) {
-        return asAnotherTourist().contentType(ContentType.JSON)
+        return common.asAnotherTourist().contentType(ContentType.JSON)
                 .body(Map.of("tripId", trip.getId(), "seats", seats)).when().post(BOOKINGS);
-    }
-
-    private RequestSpecification asAnotherTourist() {
-        return given()
-                .config(RestAssured.config().headerConfig(
-                        HeaderConfig.headerConfig().overwriteHeadersWithName(HttpHeaders.AUTHORIZATION)))
-                .header(HttpHeaders.AUTHORIZATION, common.anotherTouristAuthorization());
     }
 }

@@ -230,22 +230,10 @@ public class TripCreationSteps {
         assertThat(common.response().<String>path("detail")).contains("scheduled");
     }
 
-    @Then("I see an error message indicating the field {string} is invalid")
-    public void iSeeAnErrorMessageIndicatingTheFieldIsInvalid(String field) {
-        assertThat(common.response().statusCode()).isEqualTo(400);
-        assertThat(common.response().<String>path("errors." + field)).isNotBlank();
-    }
-
     @Then("I see an error message indicating the route is incomplete")
     public void iSeeAnErrorMessageIndicatingTheRouteIsIncomplete() {
         assertThat(common.response().statusCode()).isEqualTo(400);
         assertThat(common.response().<String>path("errors.route")).contains("departure point and an arrival point");
-    }
-
-    @Then("I see that the field {string} is missing")
-    public void iSeeThatTheFieldIsMissing(String field) {
-        assertThat(common.response().statusCode()).isEqualTo(400);
-        assertThat(common.response().<String>path("errors." + field)).isNotBlank();
     }
 
     @Then("the trip {string} is {shown} in the results")
@@ -281,7 +269,8 @@ public class TripCreationSteps {
         return body;
     }
 
-    private static Map<String, Object> stop(String name, double latitude, double longitude) {
+    /** A stop of a trip's route, as the API receives it. */
+    static Map<String, Object> stop(String name, double latitude, double longitude) {
         Map<String, Object> stop = new LinkedHashMap<>();
         stop.put("name", name);
         stop.put("latitude", latitude);

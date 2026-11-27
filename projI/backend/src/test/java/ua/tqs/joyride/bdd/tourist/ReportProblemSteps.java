@@ -1,5 +1,6 @@
 package ua.tqs.joyride.bdd.tourist;
 
+import static ua.tqs.joyride.bdd.HttpAssertions.assertStatus;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -194,9 +195,5 @@ public class ReportProblemSteps {
 
     private String bookingCode() {
         return jdbc.queryForObject("select code from booking where id = ?", String.class, UUID.fromString(bookingId));
-    }
-
-    private static void assertStatus(Response response, int status) {
-        assertThat(response.statusCode()).as(response.asString()).isEqualTo(status);
     }
 }
