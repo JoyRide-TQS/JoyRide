@@ -93,19 +93,24 @@ public class EmailJsReceiptAdapter implements ReceiptEmailPort {
         return amount.setScale(2, RoundingMode.HALF_UP).toPlainString() + " EUR";
     }
 
-    private synchronized void waitForRateLimit() {
-        if (requested) {
-            long wait = properties.minInterval().toNanos() - (System.nanoTime() - lastRequest);
-            if (wait > 0) {
-                try {
-                    Thread.sleep(wait / 1_000_000, (int) (wait % 1_000_000));
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new EmailDeliveryException("Interrupted before sending");
-                }
+    private void waitForRateLimit() {
+        long wait = reserveRequestSlot();
+        if (wait > 0) {
+            try {
+                Thread.sleep(wait / 1_000_000, (int) (wait % 1_000_000));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new EmailDeliveryException("Interrupted before sending");
             }
         }
-        lastRequest = System.nanoTime();
+    }
+
+    /** Books the next free request time and returns the nanoseconds until it; the lock is not held while waiting. */
+    private synchronized long reserveRequestSlot() {
+        long now = System.nanoTime();
+        long wait = requested ? Math.max(0, properties.minInterval().toNanos() - (now - lastRequest)) : 0;
+        lastRequest = now + wait;
         requested = true;
+        return wait;
     }
 }
