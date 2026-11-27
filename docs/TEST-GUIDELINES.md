@@ -117,6 +117,13 @@ Use the narrowest context that can answer the question.
 - Every different set of mocks, properties or profiles starts another context. Use `@DirtiesContext` rarely.
 - Use the Spring Boot 4 test API (`@MockitoBean`, not `@MockBean`). Check that examples and AI answers are for Boot 4.
 
+#### Integration test conventions in this repository
+
+- **Share one API context (`@ApiIntegrationTest`):** annotate API `@SpringBootTest` classes with `@ApiIntegrationTest` (`support/ApiTestConfiguration`, `support/ApiFixtures`, `MutableClock`, `IssuedTokens`, `RecordingPaymentGateway`, reset automatically after each test by `ApiTestResetExtension`). Never add per-class `FixedClock` configurations, `@MockitoBean JwtDecoder`, `@MockitoSpyBean PaymentGatewayPort`, or ad-hoc `@TestPropertySource` overrides that spin up extra Spring contexts and PostgreSQL containers.
+- **Default to MockMvc + `@Transactional` rollback:** put `@Transactional` on `*ControllerIT` classes so each test rolls back automatically without manual cleanup. Isolate tests that need real commits, `afterCommit` hooks or multi-threaded concurrency in dedicated `*ConcurrencyIT` or `*TransactionsIT` classes (still using `@ApiIntegrationTest`, cleaning up explicitly in `@AfterEach`).
+- **Keep `*ControllerIT` minimal and non-redundant:** verify HTTP routing, JSON contract, `@Valid` errors (grouped in `@ParameterizedTest`), representative error mapping (`400`/`409`/`422`/`502`), ownership (`403`/`404`) and authentication/roles (`401`/`403`). Leave business-rule combinations and boundary matrices to unit tests (`*Test`). Use `@WebMvcTest` when PostgreSQL is not needed (e.g. `CorsIT`, `GlobalExceptionHandlerIT`, `StripeWebhookControllerIT`).
+- **Keep `*RepositoryIT` (`@DataJpaTest`) focused on the database:** test custom queries (`@Query`, dynamic filters, ordering), PostgreSQL constraints (`UNIQUE`, `CHECK`, `NOT NULL`, FK cascades), `@MapsId` mappings and row locks (`FOR UPDATE`). Do not write trivial Spring Data `save`/`findById` CRUD tests, and keep one repository/aggregate per file.
+
 ### Browser tests with Playwright (TP04)
 
 There are no end-to-end tests yet *(planned)*.

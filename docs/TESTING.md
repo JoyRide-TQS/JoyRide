@@ -54,11 +54,11 @@ Run Maven from `projI/backend/`. Integration tests need Docker.
 
 | Replaces | Test double | Notes |
 |---|---|---|
-| Token validation | A `JwtDecoder` with Keycloak-shaped tokens | See `SecurityIT`; only `KeycloakIT` and `KeycloakAccountDirectoryIT` start Keycloak, sharing `support/KeycloakTestServer` |
-| Logged-in user | `TestCurrentUserProvider` | Import `TestCurrentUserConfiguration` when the token chain is not under test |
+| Token validation | `IssuedTokens` + `JwtDecoder` with Keycloak-shaped tokens | Shared via `@ApiIntegrationTest` (`support/ApiTestConfiguration` + `support/ApiFixtures`); only `KeycloakIT` and `KeycloakAccountDirectoryIT` start Keycloak, sharing `support/KeycloakTestServer` |
+| Clock | `MutableClock` | Shared via `@ApiIntegrationTest` (and Cucumber context), reset after each test |
 | Keycloak accounts | `InMemoryAccountDirectory` | Cucumber context |
 | Component probes | `ScriptedProbes` | Cucumber context; the health monitor is off in tests |
-| Payment gateway | Fake gateway, or `RecordingPaymentGateway` to check refunds | No request leaves the backend |
+| Payment gateway | Fake gateway, or `RecordingPaymentGateway` to check refunds and scripted failures | Shared via `@ApiIntegrationTest` (and Cucumber context); no request leaves the backend |
 | Company rules | `companyId -> RulesOfUse.defaults()` | Unit tests |
 
 `ProdProfileIT` checks the `prod` profile, and `DemoDataIT` and `DevDataIT` check the demonstration and development data.
