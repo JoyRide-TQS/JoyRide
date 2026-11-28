@@ -31,18 +31,18 @@ Implementation details are in [FEATURES.md](FEATURES.md#system-health-scrum-46).
 
 ## Service level objectives
 
-Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 tests are *(planned)*, so the performance targets are not verified yet; the dashboard shows SLO1, SLO3, SLO4, SLO7 and SLO8 against their thresholds.
+Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 tests are *(planned)*, so the performance targets are not verified yet. On the running platform, SLO1, SLO3, SLO4, SLO7 and SLO8 each have a dashboard panel and an alert ([Monitoring and alerts](#monitoring-and-alerts)); the others are verified by tests or CI, and SLO2 and SLO6 have no metric yet *(planned)*.
 
 | ID | Objective | Target | Verified by |
 |---|---|---|---|
-| SLO1 | Fast booking | p95 of `POST /bookings` under 500 ms with 50 concurrent users | k6 |
+| SLO1 | Fast booking | p95 of `POST /bookings` under 500 ms with 50 concurrent users | k6; watched by the alert `BookingLatencyHigh` |
 | SLO2 | Prompt telemetry | Under 5 s from reading to vehicle state at 10 readings/s | k6 or simulator run |
-| SLO3 | Responsive trip search | p95 of `GET /trips?date=…&company=…` under 300 ms with 100 concurrent users | k6 |
-| SLO4 | Reliable booking flow | Under 1% of 5xx errors in search, book and pay with 50 virtual users for 5 minutes | k6 (`http_req_failed`) |
+| SLO3 | Responsive trip search | p95 of `GET /trips?date=…&company=…` under 300 ms with 100 concurrent users | k6; watched by the alert `TripSearchLatencyHigh` |
+| SLO4 | Reliable booking flow | Under 1% of 5xx errors in search, book and pay with 50 virtual users for 5 minutes | k6 (`http_req_failed`); watched by the alert `ServerErrorRateHigh` |
 | SLO5 | No overbooking | No booking above capacity when 100 users book the last 10 seats at once | k6 plus database check, or integration test |
 | SLO6 | Timely payment confirmation | Paid within 3 s of the Stripe webhook in 95% of cases (the code's paid state is `CONFIRMED`) | Integration test with Stripe CLI or a mocked webhook |
 | SLO7 | Available platform | At least 99% weekly uptime of `/actuator/health` | Prometheus alert `WeeklyUptimeBelow99`, shown in Grafana |
-| SLO8 | Quick operator dashboard | p95 under 800 ms with 20 concurrent operators | k6 |
+| SLO8 | Quick operator dashboard | p95 under 800 ms with 20 concurrent operators | k6; watched by the alert `OperatorDashboardLatencyHigh` |
 | SLO9 | Unauthorized access rejected | 100% of requests without a valid token or with the wrong role get 401 or 403, with no other company's data | Integration and security tests |
 | SLO10 | Code quality kept | At least 80% coverage on new code and no blocker or critical issues | SonarQube quality gate |
 | SLO11 | Safe dependencies | No high or critical CVEs in dependencies and images | The specification says Dependabot and Trivy. CI uses OWASP Dependency-Check and Trivy; there is no Dependabot configuration |
@@ -87,11 +87,13 @@ The *JoyRide overview* dashboard, from the TP10 lecture's first dashboard:
 
 | Row | Panels |
 |---|---|
-| Availability | Backend up or down; uptime over 7 days (SLO7, 99%); 5xx ratio over 5 minutes (SLO4, 1%); bookings created in the time range |
-| API | Requests per second by status; 5xx ratio; p95 of the 10 slowest endpoints; p95 of `POST /api/v1/bookings` (SLO1, 500 ms), `GET /api/v1/trips` (SLO3, 300 ms) and `GET /api/v1/company/dashboard` (SLO8, 800 ms) |
-| Resources | JVM heap; CPU; database connections (active, waiting, max) |
+| SLO status | One stat per runtime SLO, green or red against its target, over the selected time range: backend up, uptime over 7 days (SLO7, 99%), p95 of `POST /api/v1/bookings` (SLO1, 500 ms), p95 of `GET /api/v1/trips` (SLO3, 300 ms), 5xx ratio (SLO4, 1%) and p95 of `GET /api/v1/company/dashboard` (SLO8, 800 ms). "No requests" when the endpoint had no traffic |
+| API | Requests per second by status; 5xx ratio; bookings created; 4xx per second by endpoint; 401 and 403 per second (a runtime view of SLO9); p95 of the 10 slowest endpoints; the p95 of SLO1, SLO3 and SLO8 over time, with their threshold |
+| Resources | JVM heap; CPU; database connections (active, waiting, max); wait for a connection (average, max, timeouts) |
 
-Requests to `/actuator` are left out of the API panels.
+- Requests to `/actuator` are left out of the API panels.
+- Requests refused by the security filters before reaching a controller are counted with their status (401) and the matched route.
+- Waiting connections and a growing wait show the database pool as the bottleneck, for example when many tourists book the same trip (SLO5).
 
 ## Rules for metrics and traces
 
@@ -108,10 +110,18 @@ Custom metrics and traces do not exist yet. When they are added:
 
 Prometheus evaluates the rules of `projI/monitoring/prometheus/rules/slo.yml`:
 
-| Alert | Fires when |
-|---|---|
-| `BackendDown` | Prometheus could not scrape the backend for 2 minutes |
-| `WeeklyUptimeBelow99` | The share of successful scrapes over the last 7 days is under 99% (SLO7) |
+| Alert | SLO | Severity | Fires when |
+|---|---|---|---|
+| `BackendDown` | SLO7 | critical | Prometheus could not scrape the backend for 2 minutes |
+| `WeeklyUptimeBelow99` | SLO7 | critical | The share of successful scrapes over the last 7 days is under 99% |
+| `BookingLatencyHigh` | SLO1 | warning | p95 of `POST /api/v1/bookings` over 5 minutes is above 500 ms, for 5 minutes |
+| `TripSearchLatencyHigh` | SLO3 | warning | p95 of `GET /api/v1/trips` over 5 minutes is above 300 ms, for 5 minutes |
+| `ServerErrorRateHigh` | SLO4 | critical | Over 1% of API requests answer 5xx over 5 minutes, for 5 minutes |
+| `OperatorDashboardLatencyHigh` | SLO8 | warning | p95 of `GET /api/v1/company/dashboard` over 5 minutes is above 800 ms, for 5 minutes |
+
+- The latency and error alerts need at least 3 requests per minute on what they measure, so one slow or failed request on a quiet platform does not fire them. k6 verifies these SLOs under the load the specification names; the alerts watch the running platform.
+- The rules use the same queries as the dashboard's panels: change them together.
+- `WeeklyUptimeBelow99` counts every scrape Prometheus kept: right after a backend restart or a short outage, with little history, it can fire until enough good scrapes accumulate.
 
 - `up` counts a scrape of `/actuator/prometheus`, not `/actuator/health`, which SLO7 names. Both are answered by the same running backend; a probe of `/actuator/health` (blackbox exporter) is *(planned)*.
 - The alerts show in Grafana (Alerting, alert rules of the Prometheus data source) and in Prometheus' UI. They notify no one yet: Alertmanager or Grafana contact points are *(planned)*.
