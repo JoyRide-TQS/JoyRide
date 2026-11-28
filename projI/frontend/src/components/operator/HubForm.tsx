@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createHub, hubKeys, updateHub } from '../../services/hubs'
 import type { Hub, HubInput } from '../../types/operator'
 import { HubLocationMap } from './HubLocationMap'
-import { useGeocoding, type GeocodeState } from './useGeocoding'
+import { AddressSuggestion } from './AddressSuggestion'
+import { useHubLocation } from './useHubLocation'
 import { errorAttributes, formErrors, labelClass } from '../shared/form'
 import { FieldError, FormActions, FormError } from '../shared/FormParts'
 
@@ -61,25 +62,10 @@ interface HubFormProps {
 export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
   const queryClient = useQueryClient()
   const [values, setValues] = useState<Values>(hub ? toValues(hub) : EMPTY)
-  // The address last filled in from the map: a new pick replaces it, but never an address the operator typed
-  const filledAddress = useRef<string | null>(null)
-  const currentAddress = useRef(values.address)
-  useEffect(() => {
-    currentAddress.current = values.address
-  }, [values.address])
-  // The address whose place is already known, so leaving the field without changing it does not search it again
-  const locatedAddress = useRef(values.address.trim())
-  // Changes whenever a found address moves the marker, so the map centres on it
-  const [mapFocus, setMapFocus] = useState(0)
-  const geocoding = useGeocoding({
-    onAddress: (address) => {
-      const typed = currentAddress.current
-      if (typed.trim() === '' || typed === filledAddress.current) applyAddress(address)
-    },
-    onPlace: ({ latitude, longitude }) => {
-      setCoordinates(latitude, longitude)
-      setMapFocus((focus) => focus + 1)
-    },
+  const hubLocation = useHubLocation({
+    address: values.address,
+    onAddress: (address) => set('address', address),
+    onCoordinates: (latitude, longitude) => setValues((current) => ({ ...current, latitude, longitude })),
   })
 
   const save = useMutation({
@@ -95,29 +81,6 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
 
   function set(field: Field, value: string) {
     setValues((current) => ({ ...current, [field]: value }))
-  }
-
-  function setCoordinates(latitude: number, longitude: number) {
-    setValues((current) => ({ ...current, latitude: latitude.toFixed(6), longitude: longitude.toFixed(6) }))
-  }
-
-  function pickLocation(latitude: number, longitude: number) {
-    setCoordinates(latitude, longitude)
-    geocoding.findAddress(latitude, longitude)
-  }
-
-  function applyAddress(address: string) {
-    filledAddress.current = address
-    locatedAddress.current = address.trim()
-    set('address', address)
-  }
-
-  /** Once the operator leaves the address field, moves the marker to the address they typed. */
-  function locateAddress() {
-    const address = values.address.trim()
-    if (address === '' || address === locatedAddress.current) return
-    locatedAddress.current = address
-    geocoding.findPlace(address)
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -152,20 +115,20 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
         </label>
         <input
           {...fieldProps('address')}
-          onBlur={locateAddress}
+          onBlur={hubLocation.locateAddress}
           required
           maxLength={255}
           placeholder="Canal Central, Aveiro"
         />
         <FieldError id="hub-address" message={fieldErrors.address} />
-        <AddressSuggestion state={geocoding.state} address={values.address} onUse={applyAddress} />
+        <AddressSuggestion state={hubLocation.state} address={values.address} onUse={hubLocation.applyAddress} />
       </div>
 
       <HubLocationMap
         latitude={coordinate(values.latitude)}
         longitude={coordinate(values.longitude)}
-        focus={mapFocus}
-        onPick={pickLocation}
+        focus={hubLocation.mapFocus}
+        onPick={hubLocation.pickLocation}
       />
 
       <div className="grid gap-5 sm:grid-cols-2">
@@ -234,63 +197,6 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
       <FormActions submitLabel={hub ? 'Save changes' : 'Register hub'} pending={save.isPending} onCancel={onCancel} />
     </form>
   )
-}
-
-const STATUS_TEXT = {
-  address: {
-    loading: 'Looking up the address of the place on the map…',
-    'not-found': 'No address was found at the place on the map; type it.',
-    error: 'Could not look up the address of the place on the map; type it.',
-  },
-  place: {
-    loading: 'Finding the address on the map…',
-    'not-found': 'This address was not found on the map; place the marker yourself.',
-    error: 'Could not find the address on the map; place the marker yourself.',
-  },
-} as const
-
-/**
- * How the lookups between the address and the map went: progress, a failure, or an address found on the map that the
- * operator may take instead of the one they typed.
- */
-function AddressSuggestion({
-  state,
-  address,
-  onUse,
-}: {
-  state: GeocodeState
-  address: string
-  onUse: (address: string) => void
-}) {
-  if (state.status === 'loading' || state.status === 'not-found' || state.status === 'error') {
-    return (
-      <p role="status" className="mt-1 text-sm text-gray-500">
-        {STATUS_TEXT[state.kind][state.status]}
-      </p>
-    )
-  }
-  if (state.status === 'place-found') {
-    return (
-      <p role="status" className="mt-1 text-sm text-gray-500">
-        The marker was moved to this address; drag it if the hub is somewhere else.
-      </p>
-    )
-  }
-  if (state.status === 'address-found' && state.address !== address) {
-    return (
-      <p className="mt-1 text-sm text-gray-600">
-        Address at the place on the map: <span className="font-medium">{state.address}</span>.{' '}
-        <button
-          type="button"
-          onClick={() => onUse(state.address)}
-          className="font-medium text-brand-navy underline underline-offset-2 hover:text-brand-orange"
-        >
-          Use it
-        </button>
-      </p>
-    )
-  }
-  return null
 }
 
 /** A typed coordinate as a number, or null while it is empty or not a number yet. */
