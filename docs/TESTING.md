@@ -100,7 +100,8 @@ The SLOs, how each is verified and the rules for testing telemetry are in [OBSER
 
 The specification asks for a kind of test for each rule (see its "Covered by" column). Tag Cucumber scenarios with the rules they check (`@BR11`) and the Jira story. See [BUSINESS-RULES.md](BUSINESS-RULES.md#rule-catalogue).
 
-- The specification asks for Gherkin tags `@BR6`, `@BR9`, `@BR10` and `@BR17`. These rules are implemented, but no scenario has the tag. Their behaviour may be covered by untagged scenarios: check before adding any.
+- The specification asks for Gherkin tags `@BR6`, `@BR9`, `@BR10` and `@BR17`. Scenarios that check these rules have the tag.
+- Put rule tags on the scenario, not on the feature. A scenario that covers the same acceptance criterion for a second story also has that story's tag. When removing such a duplicate, link the surviving Test to the second story in Jira.
 - BR18 to BR23 and BR26 are not implemented, so they have no scenarios.
 - Only tags were checked. This is not an audit of the other kinds of test the specification asks for.
 

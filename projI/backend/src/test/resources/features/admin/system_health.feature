@@ -39,6 +39,11 @@ Feature: Monitor the system health status
         And every component is UP
         When the database goes DOWN
         Then every admin gets an in-app notification
+
+    Scenario: The time a component went down and came back is recorded
+        Given I am logged in as an admin
+        And every component is UP
+        And the database went DOWN
         When the database comes back UP
         Then the time it went down and the time it came back are recorded
 

@@ -209,7 +209,7 @@ public class RevenueSteps {
 
     @Then("the revenue by day is:")
     public void theRevenueByDayIs(List<Map<String, String>> expected) {
-        List<Map<String, Object>> days = ok().path("days");
+        List<Map<String, Object>> days = common.okResponse().path("days");
         assertThat(days).hasSameSizeAs(expected);
         for (int i = 0; i < expected.size(); i++) {
             Map<String, String> row = expected.get(i);
@@ -226,7 +226,7 @@ public class RevenueSteps {
 
     @Then("the revenue by trip is:")
     public void theRevenueByTripIs(List<Map<String, String>> expected) {
-        List<Map<String, Object>> found = ok().path("trips");
+        List<Map<String, Object>> found = common.okResponse().path("trips");
         assertThat(found).extracting(trip -> trip.get("title"))
             .containsExactlyElementsOf(expected.stream().map(row -> row.get("trip")).toList());
         for (int i = 0; i < expected.size(); i++) {
@@ -245,7 +245,7 @@ public class RevenueSteps {
 
     @Then("the revenue by vehicle is:")
     public void theRevenueByVehicleIs(List<Map<String, String>> expected) {
-        List<Map<String, Object>> found = ok().path("vehicles");
+        List<Map<String, Object>> found = common.okResponse().path("vehicles");
         assertThat(found).extracting(vehicle -> vehicle.get("code"))
             .containsExactlyElementsOf(expected.stream().map(row -> row.get("vehicle")).toList());
         for (int i = 0; i < expected.size(); i++) {
@@ -260,12 +260,12 @@ public class RevenueSteps {
 
     @Then("the total revenue is {bigdecimal}€")
     public void theTotalRevenueIs(BigDecimal total) {
-        assertThat(money(ok().path("total"))).isEqualByComparingTo(total);
+        assertThat(money(common.okResponse().path("total"))).isEqualByComparingTo(total);
     }
 
     @Then("the period shown is from {string} to {string}")
     public void thePeriodShownIs(String from, String to) {
-        Response response = ok();
+        Response response = common.okResponse();
         assertThat(response.<String>path("from")).isEqualTo(from);
         assertThat(response.<String>path("to")).isEqualTo(to);
     }
@@ -273,7 +273,7 @@ public class RevenueSteps {
     /** The web UI shows its "no revenue" message when the period has no day with money. */
     @Then("there is no revenue for that period")
     public void thereIsNoRevenueForThatPeriod() {
-        Response response = ok();
+        Response response = common.okResponse();
         assertThat(response.<List<Object>>path("days")).isEmpty();
         assertThat(response.<List<Object>>path("trips")).isEmpty();
         assertThat(response.<List<Object>>path("vehicles")).isEmpty();
@@ -286,12 +286,6 @@ public class RevenueSteps {
     }
 
     // ----- helpers -----
-
-    private Response ok() {
-        Response response = common.response();
-        assertThat(response.statusCode()).as(response.asString()).isEqualTo(200);
-        return response;
-    }
 
     private static String path(UUID companyId) {
         return "/api/v1/companies/" + companyId + "/revenue";

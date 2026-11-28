@@ -127,6 +127,7 @@ public class BookingSteps {
     }
 
     @Given("I booked {int} seats on this trip")
+    @When("I book {int} seats on this trip")
     public void iBookedSeatsOnThisTrip(int seats) {
         iBook(seats);
         assertThat(common.response().statusCode()).as(common.response().asString()).isEqualTo(201);

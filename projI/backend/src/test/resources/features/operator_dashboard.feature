@@ -48,23 +48,23 @@ Feature: See the dashboard of the vehicles, today's trips and future ones, and t
         Given I am logged in as an operator
         And my company has the hubs "Harbour" and "Station"
         And my company has these vehicles:
-            | code   | type      | state       | hub     | energy | last telemetry |
-            | AV-01  | MOLICEIRO | AVAILABLE   | Harbour | 80     |                |
-            | AV-02  | TUKTUK    | AVAILABLE   | Station | 75     |                |
-            | RS-01  | MOLICEIRO | RESERVED    | Harbour | 90     |                |
-            | IU-01  | TUKTUK    | IN_USE      | Station | 60     |                |
-            | MT-01  | KART      | MAINTENANCE | Station | 20     |                |
-            | IN-01  | KART      | INACTIVE    | Station | 10     |                |
-            | RT-01  | KART      | RETIRED     | Station | 0      |                |
+            | code  | type      | state             | hub     | energy | last telemetry |
+            | AV-01 | MOLICEIRO | AVAILABLE         | Harbour | 80     |                |
+            | AV-02 | TUKTUK    | AVAILABLE         | Station | 75     |                |
+            | RS-01 | MOLICEIRO | RESERVED          | Harbour | 90     |                |
+            | IU-01 | TUKTUK    | IN_USE            | Station | 60     |                |
+            | MT-01 | KART      | UNDER_MAINTENANCE | Station | 20     |                |
+            | IN-01 | KART      | INACTIVE          | Station | 10     |                |
+            | RT-01 | KART      | RETIRED           | Station | 0      |                |
         When I open the operator dashboard
         Then the vehicle counts are:
-            | state       | count |
-            | AVAILABLE   | 2     |
-            | RESERVED    | 1     |
-            | IN_USE      | 1     |
-            | MAINTENANCE | 1     |
-            | INACTIVE    | 1     |
-            | RETIRED     | 1     |
+            | state             | count |
+            | AVAILABLE         | 2     |
+            | RESERVED          | 1     |
+            | IN_USE            | 1     |
+            | UNDER_MAINTENANCE | 1     |
+            | INACTIVE          | 1     |
+            | RETIRED           | 1     |
 
     # AC4
     Scenario: See the full list of vehicles
@@ -169,8 +169,8 @@ Feature: See the dashboard of the vehicles, today's trips and future ones, and t
         Given I am logged in as an operator
         And my company has the hubs "Harbour" and "Station"
         And my company has these vehicles:
-            | code    | type      | state       | hub     | energy | last telemetry |
-            | BOAT-01 | MOLICEIRO | MAINTENANCE | Harbour | 80     |                |
+            | code    | type      | state             | hub     | energy | last telemetry |
+            | BOAT-01 | MOLICEIRO | UNDER_MAINTENANCE | Harbour | 80     |                |
         And my company has these maintenance tickets:
             | title       | vehicle | state       | SLA deadline         |
             | Later       | BOAT-01 | IN_PROGRESS | 2026-12-03T10:00:00Z |
@@ -191,8 +191,8 @@ Feature: See the dashboard of the vehicles, today's trips and future ones, and t
         Given I am logged in as an operator
         And my company has the hubs "Harbour" and "Station"
         And my company has these vehicles:
-            | code    | type      | state       | hub     | energy | last telemetry |
-            | BOAT-01 | MOLICEIRO | MAINTENANCE | Harbour | 80     |                |
+            | code    | type      | state             | hub     | energy | last telemetry |
+            | BOAT-01 | MOLICEIRO | UNDER_MAINTENANCE | Harbour | 80     |                |
         And my company has these maintenance tickets:
             | title       | vehicle | state    | SLA deadline         |
             | Past        | BOAT-01 | OPEN     | 2026-12-01T08:59:59Z |
@@ -208,10 +208,10 @@ Feature: See the dashboard of the vehicles, today's trips and future ones, and t
         Given I am logged in as an operator
         And my company has the hubs "Harbour" and "Station"
         And my company has these vehicles:
-            | code    | type      | state       | hub     | energy | last telemetry |
-            | BOAT-01 | MOLICEIRO | AVAILABLE   | Harbour | 80     |                |
-            | TUK-01  | TUKTUK    | MAINTENANCE | Station | 30     |                |
-            | TUK-02  | TUKTUK    | AVAILABLE   | Station | 90     |                |
+            | code    | type      | state             | hub     | energy | last telemetry |
+            | BOAT-01 | MOLICEIRO | AVAILABLE         | Harbour | 80     |                |
+            | TUK-01  | TUKTUK    | UNDER_MAINTENANCE | Station | 30     |                |
+            | TUK-02  | TUKTUK    | AVAILABLE         | Station | 90     |                |
         And my company has these trips:
             | title         | start                | end                  | state     | hub     | vehicle | driver | capacity | booked |
             | Salt pans     | 2026-12-01T15:00:00Z | 2026-12-01T16:00:00Z | SCHEDULED | Harbour | BOAT-01 |        | 20       | 0      |
@@ -225,13 +225,13 @@ Feature: See the dashboard of the vehicles, today's trips and future ones, and t
         When I open the operator dashboard for the hub "Station"
         Then the vehicle list shows only "TUK-01" and "TUK-02"
         And the vehicle counts are:
-            | state       | count |
-            | AVAILABLE   | 1     |
-            | RESERVED    | 0     |
-            | IN_USE      | 0     |
-            | MAINTENANCE | 1     |
-            | INACTIVE    | 0     |
-            | RETIRED     | 0     |
+            | state             | count |
+            | AVAILABLE         | 1     |
+            | RESERVED          | 0     |
+            | IN_USE            | 0     |
+            | UNDER_MAINTENANCE | 1     |
+            | INACTIVE          | 0     |
+            | RETIRED           | 0     |
         And today's trips are only "Old town"
         And the future trips are only "Art nouveau"
         And the maintenance tickets are only "Flat tyre"

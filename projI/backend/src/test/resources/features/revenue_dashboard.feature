@@ -18,6 +18,7 @@ Feature: Dashboard to see revenue by trip, vehicle and day
             | Old town         | Rossio        | Sé          | 2026-11-27T14:00:00Z | TUK-01  | TUKTUK    |
 
     # AC1
+    @BR32
     Scenario: View revenue by day
         Given a booking of 20.00€ for "Canal tour" was paid on "2026-11-20"
         And a booking of 15.00€ for "Old town" was paid on "2026-11-20"
@@ -97,6 +98,7 @@ Feature: Dashboard to see revenue by trip, vehicle and day
             | 2026-07-15 | 12.00   |
 
     # AC6
+    @BR32
     Scenario: Refunds are subtracted on the day they are made
         Given a booking of 20.00€ for "Canal tour" was paid on "2026-11-10"
         And it was refunded 10.00€ on "2026-11-12"
@@ -110,6 +112,7 @@ Feature: Dashboard to see revenue by trip, vehicle and day
             | Canal tour | 10.00   |
 
     # AC7 (paying in person and recording cash do not exist yet)
+    @BR32
     Scenario Outline: Only confirmed money counts
         Given a booking of 20.00€ for "Canal tour" was paid on "2026-11-20"
         And an unpaid booking of 30.00€ for "Canal tour" is <state>

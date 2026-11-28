@@ -50,7 +50,7 @@ import ua.tqs.joyride.repository.operator.VehicleTypeRepository;
  * the REST API, like the web UI does.
  * <p>
  * {@code GET /api/v1/company/dashboard} (optional {@code hubId} and {@code includeRetired}, false by default) answers
- * {@code vehicleCounts} (one count per vehicle state, MAINTENANCE being UNDER_MAINTENANCE), {@code vehicles} ({@code
+ * {@code vehicleCounts} (one count per vehicle state, one of the API's vehicle states), {@code vehicles} ({@code
  * code}, {@code type}, {@code state}, {@code hubName}, {@code energyLevel}, {@code lastTelemetryAt}), {@code todayTrips}
  * and {@code futureTrips} ({@code title}, {@code scheduledStart}, {@code scheduledEnd}, {@code state}, {@code
  * bookedSeats}, {@code capacity}, {@code vehicleCode}, {@code driverName}, {@code missingVehicle}, {@code
@@ -128,7 +128,7 @@ public class OperatorDashboardSteps {
     public void myCompanyHasTheseVehicles(List<Map<String, String>> rows) {
         for (Map<String, String> row : rows) {
             Vehicle vehicle = vehicle(common.loggedInCompany(), hubsByName.get(row.get("hub")), row.get("code"),
-                VehicleCategory.valueOf(row.get("type")), vehicleState(row.get("state")));
+                VehicleCategory.valueOf(row.get("type")), VehicleState.valueOf(row.get("state")));
             vehicle.setEnergyLevel(new BigDecimal(row.get("energy")));
             vehicle.setLastTelemetryAt(instantOrNull(row.get("last telemetry")));
             vehiclesByCode.put(vehicle.getCode(), vehicles.save(vehicle));
@@ -207,7 +207,7 @@ public class OperatorDashboardSteps {
 
     @Then("I see the sections for vehicles, today's trips, future trips and maintenance tickets")
     public void iSeeTheSections() {
-        Response dashboard = okDashboard();
+        Response dashboard = common.okResponse();
         for (String section : SECTIONS) {
             assertThat(dashboard.<Object>path(section)).as(section).isNotNull();
         }
@@ -215,7 +215,7 @@ public class OperatorDashboardSteps {
 
     @Then("I see {string}, {string}, {string} and {string}")
     public void iSee(String vehicleCode, String todayTrip, String futureTrip, String ticket) {
-        Response dashboard = okDashboard();
+        Response dashboard = common.okResponse();
         assertThat(dashboard.<List<String>>path("vehicles.code")).containsExactly(vehicleCode);
         assertThat(dashboard.<List<String>>path("todayTrips.title")).containsExactly(todayTrip);
         assertThat(dashboard.<List<String>>path("futureTrips.title")).containsExactly(futureTrip);
@@ -225,7 +225,7 @@ public class OperatorDashboardSteps {
     @Then("I see nothing of {string}")
     public void iSeeNothingOf(String companyName) {
         assertThat(otherCompanyNames).contains(companyName);
-        String body = okDashboard().asString();
+        String body = common.okResponse().asString();
         for (String name : otherCompanyNames) {
             assertThat(body).as("data of " + companyName).doesNotContain(name);
         }
@@ -248,9 +248,9 @@ public class OperatorDashboardSteps {
 
     @Then("the vehicle counts are:")
     public void theVehicleCountsAre(List<Map<String, String>> rows) {
-        Response dashboard = okDashboard();
+        Response dashboard = common.okResponse();
         for (Map<String, String> row : rows) {
-            String state = vehicleState(row.get("state")).name();
+            String state = VehicleState.valueOf(row.get("state")).name();
             assertThat(dashboard.<Integer>path("vehicleCounts." + state)).as(state)
                 .isEqualTo(Integer.parseInt(row.get("count")));
         }
@@ -258,7 +258,7 @@ public class OperatorDashboardSteps {
 
     @Then("every vehicle count is 0")
     public void everyVehicleCountIs0() {
-        Response dashboard = okDashboard();
+        Response dashboard = common.okResponse();
         for (VehicleState state : VehicleState.values()) {
             assertThat(dashboard.<Integer>path("vehicleCounts." + state.name())).as(state.name()).isZero();
         }
@@ -266,14 +266,14 @@ public class OperatorDashboardSteps {
 
     @Then("the vehicle list is:")
     public void theVehicleListIs(List<Map<String, String>> rows) {
-        Response dashboard = okDashboard();
+        Response dashboard = common.okResponse();
         assertThat(dashboard.<List<String>>path("vehicles.code"))
             .containsExactlyElementsOf(rows.stream().map(row -> row.get("code")).toList());
         for (int i = 0; i < rows.size(); i++) {
             Map<String, String> row = rows.get(i);
             String vehicle = "vehicles[" + i + "].";
             assertThat(dashboard.<String>path(vehicle + "type")).isEqualTo(row.get("type"));
-            assertThat(dashboard.<String>path(vehicle + "state")).isEqualTo(vehicleState(row.get("state")).name());
+            assertThat(dashboard.<String>path(vehicle + "state")).isEqualTo(VehicleState.valueOf(row.get("state")).name());
             assertThat(dashboard.<String>path(vehicle + "hubName")).isEqualTo(row.get("hub"));
             assertThat(new BigDecimal(dashboard.path(vehicle + "energyLevel").toString()))
                 .isEqualByComparingTo(row.get("energy"));
@@ -284,17 +284,17 @@ public class OperatorDashboardSteps {
 
     @Then("the vehicle list shows {string}")
     public void theVehicleListShows(String code) {
-        assertThat(okDashboard().<List<String>>path("vehicles.code")).contains(code);
+        assertThat(common.okResponse().<List<String>>path("vehicles.code")).contains(code);
     }
 
     @Then("the vehicle list does not show {string}")
     public void theVehicleListDoesNotShow(String code) {
-        assertThat(okDashboard().<List<String>>path("vehicles.code")).doesNotContain(code);
+        assertThat(common.okResponse().<List<String>>path("vehicles.code")).doesNotContain(code);
     }
 
     @Then("the vehicle list shows only {string} and {string}")
     public void theVehicleListShowsOnly(String first, String second) {
-        assertThat(okDashboard().<List<String>>path("vehicles.code")).containsExactly(first, second);
+        assertThat(common.okResponse().<List<String>>path("vehicles.code")).containsExactly(first, second);
     }
 
     @Then("today's trips are, in order:")
@@ -309,12 +309,12 @@ public class OperatorDashboardSteps {
 
     @Then("today's trips are only {string}")
     public void todaysTripsAreOnly(String title) {
-        assertThat(okDashboard().<List<String>>path("todayTrips.title")).containsExactly(title);
+        assertThat(common.okResponse().<List<String>>path("todayTrips.title")).containsExactly(title);
     }
 
     @Then("the future trips are only {string}")
     public void theFutureTripsAreOnly(String title) {
-        assertThat(okDashboard().<List<String>>path("futureTrips.title")).containsExactly(title);
+        assertThat(common.okResponse().<List<String>>path("futureTrips.title")).containsExactly(title);
     }
 
     @Then("the trip {string} is flagged as missing {missing}")
@@ -326,7 +326,7 @@ public class OperatorDashboardSteps {
 
     @Then("the maintenance tickets are, in order:")
     public void theMaintenanceTicketsAre(List<Map<String, String>> rows) {
-        Response dashboard = okDashboard();
+        Response dashboard = common.okResponse();
         assertThat(dashboard.<List<String>>path("tickets.title"))
             .containsExactlyElementsOf(rows.stream().map(row -> row.get("title")).toList());
         for (int i = 0; i < rows.size(); i++) {
@@ -342,7 +342,7 @@ public class OperatorDashboardSteps {
 
     @Then("the maintenance tickets are only {string}")
     public void theMaintenanceTicketsAreOnly(String title) {
-        assertThat(okDashboard().<List<String>>path("tickets.title")).containsExactly(title);
+        assertThat(common.okResponse().<List<String>>path("tickets.title")).containsExactly(title);
     }
 
     @Then("the ticket {string} is highlighted as overdue")
@@ -369,18 +369,13 @@ public class OperatorDashboardSteps {
 
     @Then("the vehicles, today's trips, future trips and maintenance tickets sections are empty")
     public void theSectionsAreEmpty() {
-        Response dashboard = okDashboard();
+        Response dashboard = common.okResponse();
         for (String section : List.of("vehicles", "todayTrips", "futureTrips", "tickets")) {
             assertThat(dashboard.<List<Object>>path(section)).as(section).isEmpty();
         }
     }
 
     // ----- helpers -----
-
-    /** The story says MAINTENANCE; the API and the database call it UNDER_MAINTENANCE (as in SCRUM-66). */
-    private static VehicleState vehicleState(String name) {
-        return "MAINTENANCE".equals(name) ? VehicleState.UNDER_MAINTENANCE : VehicleState.valueOf(name);
-    }
 
     private static Instant instantOrNull(String text) {
         return text == null || text.isBlank() ? null : Instant.parse(text);
@@ -390,14 +385,8 @@ public class OperatorDashboardSteps {
         return text == null || text.isBlank() ? null : text;
     }
 
-    private Response okDashboard() {
-        Response response = common.response();
-        assertThat(response.statusCode()).as(response.asString()).isEqualTo(200);
-        return response;
-    }
-
     private void assertTrips(String section, List<Map<String, String>> rows) {
-        Response dashboard = okDashboard();
+        Response dashboard = common.okResponse();
         assertThat(dashboard.<List<String>>path(section + ".title"))
             .containsExactlyElementsOf(rows.stream().map(row -> row.get("title")).toList());
         for (int i = 0; i < rows.size(); i++) {
@@ -415,7 +404,7 @@ public class OperatorDashboardSteps {
 
     /** The trip with this title, among today's and the future ones. */
     private Map<String, Object> tripTitled(String title) {
-        Response dashboard = okDashboard();
+        Response dashboard = common.okResponse();
         List<Map<String, Object>> all = new ArrayList<>(dashboard.<List<Map<String, Object>>>path("todayTrips"));
         all.addAll(dashboard.<List<Map<String, Object>>>path("futureTrips"));
         return all.stream().filter(trip -> title.equals(trip.get("title"))).findFirst()
@@ -423,7 +412,7 @@ public class OperatorDashboardSteps {
     }
 
     private Map<String, Object> ticketTitled(String title) {
-        return okDashboard().<List<Map<String, Object>>>path("tickets").stream()
+        return common.okResponse().<List<Map<String, Object>>>path("tickets").stream()
             .filter(ticket -> title.equals(ticket.get("title"))).findFirst()
             .orElseThrow(() -> new AssertionError("No ticket " + title + " on the dashboard"));
     }

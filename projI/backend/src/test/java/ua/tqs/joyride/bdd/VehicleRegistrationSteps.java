@@ -2,6 +2,7 @@ package ua.tqs.joyride.bdd;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static ua.tqs.joyride.bdd.HttpAssertions.assertStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -116,6 +117,12 @@ public class VehicleRegistrationSteps {
         Driver driver = TestData.driver(vehicle.getCompany());
         driver.setLicenceCategories(EnumSet.of(LicenceCategory.valueOf(category)));
         saveScheduledTrip(code, 1, drivers.save(driver));
+    }
+
+    @Given("I registered a vehicle with the code {string} at the hub {string}")
+    public void iRegisteredAVehicleAtTheHub(String code, String hub) {
+        iRegisterAVehicleAtTheHub(code, hub);
+        assertStatus(common.response(), 201);
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -283,12 +290,6 @@ public class VehicleRegistrationSteps {
         assertThat(listed.get("seatCapacity")).isEqualTo(common.response().path("seatCapacity"));
         assertThat(listed.get("hubId")).isEqualTo(common.response().path("hubId"));
         assertThat(listed.get("description")).isEqualTo(common.response().path("description"));
-    }
-
-    @Then("I am told the field {string} is missing/invalid")
-    public void iAmToldTheFieldIsMissing(String field) {
-        assertThat(common.response().statusCode()).isEqualTo(400);
-        assertThat(common.response().<String>path("errors." + field)).isNotBlank();
     }
 
     @Then("I am told the code is already in use")
