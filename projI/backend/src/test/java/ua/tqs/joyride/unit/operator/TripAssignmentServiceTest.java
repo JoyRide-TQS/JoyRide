@@ -8,6 +8,11 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.ROUTE_JSON;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestUsers.operator;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -18,7 +23,6 @@ import java.time.ZoneId;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -29,15 +33,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
+import ua.tqs.joyride.unit.support.TestEntities;
 import ua.tqs.joyride.dto.operator.CompanyTripResponse;
 import ua.tqs.joyride.dto.operator.DriverResponse;
 import ua.tqs.joyride.dto.operator.TripAssignmentRequest;
 import ua.tqs.joyride.dto.operator.VehicleResponse;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
-import ua.tqs.joyride.entity.TripStatus;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
@@ -51,9 +54,7 @@ import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.DriverRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.operator.TripAssignmentService;
 import ua.tqs.joyride.service.operator.VehicleReservations;
 import ua.tqs.joyride.service.operator.RulesOfUse;
@@ -119,8 +120,8 @@ class TripAssignmentServiceTest {
         lenient().when(trips.findByIdForUpdate(trip.getId())).thenReturn(Optional.of(trip));
         lenient().when(vehicles.findByIdForUpdate(bus.getId())).thenReturn(Optional.of(bus));
         lenient().when(drivers.findByIdForUpdate(ana.getId())).thenReturn(Optional.of(ana));
-        lenient().when(currentUser.currentUser())
-                .thenReturn(new CurrentUser(USER_ID, myCompany.getId(), Set.of(Role.OPERATOR)));
+        when(currentUser.currentUser())
+                .thenReturn(operator(USER_ID, myCompany));
     }
 
     /** AC1: both are linked, the vehicle becomes RESERVED and the trip is now visible to tourists. */
@@ -388,7 +389,7 @@ class TripAssignmentServiceTest {
 
         @Test
         void onlyOperatorsAssign() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
+            when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
             assertThatThrownBy(() -> service.assign(trip.getId(), both(bus, ana)))
                     .isInstanceOf(ForbiddenException.class);
@@ -401,7 +402,7 @@ class TripAssignmentServiceTest {
 
         @BeforeEach
         void readOnly() {
-            lenient().when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+            when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
             lenient().when(vehicles.findById(bus.getId())).thenReturn(Optional.of(bus));
             lenient().when(drivers.findById(ana.getId())).thenReturn(Optional.of(ana));
         }
@@ -584,25 +585,15 @@ class TripAssignmentServiceTest {
     }
 
     private Trip trip(TripState state) {
-        TripStatus status = new TripStatus();
-        status.setStatus(state);
-        Trip created = withId(new Trip());
-        created.setTitle("Ria at sunset");
-        created.setRoute("{\"stops\": [{\"name\": \"Canal Central\", \"lat\": 40.6411, \"lon\": -8.6536}, "
-                + "{\"name\": \"Costa Nova\", \"lat\": 40.6119, \"lon\": -8.7517}]}");
-        created.setCompany(myCompany);
-        created.setHub(hub);
-        created.setScheduledStart(START);
-        created.setScheduledEnd(END);
+        Trip created = TestEntities.trip(myCompany, hub, state, START, END);
+        created.setRoute(ROUTE_JSON);
         created.setCapacity(20);
         created.setPrice(new BigDecimal("15.00"));
-        created.setStatus(status);
         return created;
     }
 
     private Vehicle vehicle(Company company, String code, VehicleState state) {
-        VehicleStatus status = new VehicleStatus();
-        status.setStatus(state);
+        VehicleStatus status = vehicleStatus(state);
         Vehicle vehicle = withId(new Vehicle());
         vehicle.setCode(code);
         vehicle.setCompany(company);
@@ -624,10 +615,5 @@ class TripAssignmentServiceTest {
         driver.setLicenceExpiry(expiry);
         driver.setCompany(company);
         return driver;
-    }
-
-    private static <T> T withId(T entity) {
-        ReflectionTestUtils.setField(entity, "id", UUID.randomUUID());
-        return entity;
     }
 }

@@ -8,12 +8,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.bookingStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -43,9 +46,7 @@ import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.ProblemReportRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.tourist.ProblemReportService;
 
 /**
@@ -72,10 +73,10 @@ class ProblemReportServiceTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(currentUser.currentUser()).thenReturn(new CurrentUser(TOURIST_ID, null, Set.of(Role.TOURIST)));
+        lenient().when(currentUser.currentUser()).thenReturn(tourist(TOURIST_ID));
         lenient().when(reports.save(any(ProblemReport.class))).thenAnswer(call -> {
             ProblemReport saved = call.getArgument(0);
-            ReflectionTestUtils.setField(saved, "id", UUID.randomUUID());
+            withId(saved);
             return saved;
         });
         service = new ProblemReportService(reports, bookings, currentUser,
@@ -192,10 +193,8 @@ class ProblemReportServiceTest {
 
     /** A booking of this tourist in this state, of a trip with an AVAILABLE vehicle. */
     private Booking booking(UUID touristId, BookingState state) {
-        VehicleStatus vehicleStatus = new VehicleStatus();
-        vehicleStatus.setStatus(VehicleState.AVAILABLE);
-        Vehicle vehicle = new Vehicle();
-        ReflectionTestUtils.setField(vehicle, "id", UUID.randomUUID());
+        VehicleStatus vehicleStatus = vehicleStatus(VehicleState.AVAILABLE);
+        Vehicle vehicle = withId(new Vehicle());
         vehicle.setStatus(vehicleStatus);
 
         Trip trip = new Trip();
@@ -204,14 +203,12 @@ class ProblemReportServiceTest {
         Tourist tourist = new Tourist();
         ReflectionTestUtils.setField(tourist, "userId", touristId);
 
-        BookingStatus status = new BookingStatus();
-        status.setStatus(state);
-        Booking booking = new Booking();
-        ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
+        BookingStatus status = bookingStatus(state);
+        Booking booking = withId(new Booking());
         booking.setTourist(tourist);
         booking.setTrip(trip);
         booking.setStatus(status);
-        lenient().when(bookings.findById(booking.getId())).thenReturn(Optional.of(booking));
+        when(bookings.findById(booking.getId())).thenReturn(Optional.of(booking));
         return booking;
     }
 }

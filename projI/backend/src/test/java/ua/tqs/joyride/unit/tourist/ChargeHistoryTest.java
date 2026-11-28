@@ -1,18 +1,17 @@
 package ua.tqs.joyride.unit.tourist;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.ChargeEntry;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.ChargeType;
@@ -268,8 +267,7 @@ class ChargeHistoryTest {
         trip.setTitle(title);
         trip.setPrice(new BigDecimal(price));
         trip.setScheduledStart(NOW.plus(Duration.ofDays(2)));
-        Booking booking = new Booking();
-        ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
+        Booking booking = withId(new Booking());
         booking.setTrip(trip);
         booking.setSeats(1);
         booking.setPrice(trip.getPrice());
@@ -278,8 +276,7 @@ class ChargeHistoryTest {
     }
 
     private static Itinerary itinerary() {
-        Itinerary itinerary = new Itinerary();
-        ReflectionTestUtils.setField(itinerary, "id", UUID.randomUUID());
+        Itinerary itinerary = withId(new Itinerary());
         itinerary.setStatus(ItineraryState.BOOKED);
         return itinerary;
     }
@@ -288,8 +285,7 @@ class ChargeHistoryTest {
     private static Payment payment(PaymentStatus status, Instant at, Booking... bookings) {
         PaymentMethod card = new PaymentMethod();
         card.setMethod(PaymentMethodType.CARD);
-        Payment payment = new Payment();
-        ReflectionTestUtils.setField(payment, "id", UUID.randomUUID());
+        Payment payment = withId(new Payment());
         payment.setMethod(card);
         payment.setStatus(status);
         payment.setCreatedAt(at);
@@ -300,8 +296,7 @@ class ChargeHistoryTest {
 
     private static Refund refund(Payment payment, Booking booking, String amount, int percent, RefundStatus status,
             Instant at) {
-        Refund refund = new Refund();
-        ReflectionTestUtils.setField(refund, "id", UUID.randomUUID());
+        Refund refund = withId(new Refund());
         refund.setPayment(payment);
         refund.setBooking(booking);
         refund.setAmount(new BigDecimal(amount));

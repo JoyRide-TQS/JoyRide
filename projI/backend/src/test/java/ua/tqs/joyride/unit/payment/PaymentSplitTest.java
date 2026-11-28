@@ -2,6 +2,7 @@ package ua.tqs.joyride.unit.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static ua.tqs.joyride.unit.support.TestEntities.company;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -13,7 +14,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.Company;
@@ -143,13 +143,6 @@ class PaymentSplitTest {
         booking.setTrip(trip);
         booking.setPrice(new BigDecimal(price));
         return booking;
-    }
-
-    private static Company company(String name) {
-        Company company = new Company();
-        company.setName(name);
-        ReflectionTestUtils.setField(company, "id", UUID.randomUUID());
-        return company;
     }
 
     private static BigDecimal sum(List<BigDecimal> amounts) {

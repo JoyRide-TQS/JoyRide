@@ -1,6 +1,5 @@
 package ua.tqs.joyride.unit.operator;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -99,11 +98,6 @@ class TripTimeRulesTest {
     class CorrectionPeriod {
 
         @Test
-        void lastsTwentyFourHours() {
-            assertThat(TripTimeRules.CORRECTION_PERIOD).isEqualTo(Duration.ofHours(24));
-        }
-
-        @Test
         void isOpenRightAfterTheTripEnded() {
             assertThatCode(() -> TripTimeRules.ensureCorrectionPeriodOpen(NOW, NOW)).doesNotThrowAnyException();
         }
@@ -115,18 +109,10 @@ class TripTimeRulesTest {
             assertThatCode(() -> TripTimeRules.ensureCorrectionPeriodOpen(ended, NOW)).doesNotThrowAnyException();
         }
 
-        @Test
-        void hasEndedAtExactlyTwentyFourHours() {
-            Instant ended = NOW.minus(Duration.ofHours(24));
-
-            assertThatThrownBy(() -> TripTimeRules.ensureCorrectionPeriodOpen(ended, NOW))
-                    .isInstanceOf(BusinessRuleException.class)
-                    .hasMessageContaining("The correction period has ended");
-        }
-
-        @Test
-        void hasEndedMoreThanTwentyFourHoursLater() {
-            Instant ended = NOW.minus(Duration.ofHours(30));
+        @ParameterizedTest(name = "{0} after the trip ended")
+        @ValueSource(strings = {"PT24H", "PT30H"})
+        void hasEndedFromTwentyFourHoursOn(Duration sinceTheEnd) {
+            Instant ended = NOW.minus(sinceTheEnd);
 
             assertThatThrownBy(() -> TripTimeRules.ensureCorrectionPeriodOpen(ended, NOW))
                     .isInstanceOf(BusinessRuleException.class)

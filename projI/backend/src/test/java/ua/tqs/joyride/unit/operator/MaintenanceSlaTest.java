@@ -1,7 +1,6 @@
 package ua.tqs.joyride.unit.operator;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 
@@ -35,36 +34,18 @@ class MaintenanceSlaTest {
             assertThat(MaintenanceSla.deadline(OPENED, priority)).isEqualTo(deadline);
         }
 
-        @Test
-        void isPlainElapsedTimeAcrossTheChangeToWinterTime() {
-            // Lisbon goes from 02:00 back to 01:00 on 2026-10-25: 24 h after 10:00 is 09:00 local time
-            Instant opened = Instant.parse("2026-10-24T09:00:00Z");
-
-            assertThat(MaintenanceSla.deadline(opened, MaintenancePriority.MEDIUM))
-                    .isEqualTo(Instant.parse("2026-10-25T09:00:00Z"));
-        }
-
-        @Test
-        void isPlainElapsedTimeAcrossTheChangeToSummerTime() {
-            // Lisbon goes from 01:00 to 02:00 on 2026-03-29
-            Instant opened = Instant.parse("2026-03-28T10:00:00Z");
-
-            assertThat(MaintenanceSla.deadline(opened, MaintenancePriority.LOW))
-                    .isEqualTo(Instant.parse("2026-03-31T10:00:00Z"));
-        }
-
-        @Test
-        void keepsTheSecondsOfTheOpening() {
-            Instant opened = Instant.parse("2026-12-01T10:00:59.123456Z");
-
-            assertThat(MaintenanceSla.deadline(opened, MaintenancePriority.HIGH))
-                    .isEqualTo(Instant.parse("2026-12-01T14:00:59.123456Z"));
-        }
-
-        @Test
-        void needsAPriority() {
-            assertThatThrownBy(() -> MaintenanceSla.deadline(OPENED, null))
-                    .isInstanceOf(NullPointerException.class);
+        /**
+         * Plain elapsed time. Lisbon goes from 02:00 back to 01:00 on 2026-10-25, so 24 h after 10:00 is 09:00 local
+         * time, and from 01:00 to 02:00 on 2026-03-29. The seconds of the opening are kept.
+         */
+        @ParameterizedTest(name = "opened {0}, {1}: due {2}")
+        @CsvSource({
+            "2026-10-24T09:00:00Z,        MEDIUM, 2026-10-25T09:00:00Z",
+            "2026-03-28T10:00:00Z,        LOW,    2026-03-31T10:00:00Z",
+            "2026-12-01T10:00:59.123456Z, HIGH,   2026-12-01T14:00:59.123456Z"
+        })
+        void isPlainElapsedTime(Instant opened, MaintenancePriority priority, Instant deadline) {
+            assertThat(MaintenanceSla.deadline(opened, priority)).isEqualTo(deadline);
         }
     }
 

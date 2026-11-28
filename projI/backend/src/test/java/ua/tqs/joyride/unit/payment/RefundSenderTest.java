@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -23,7 +24,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -191,10 +191,8 @@ class RefundSenderTest {
     private Refund recorded(String amount) {
         Payment payment = new Payment();
         payment.setExternalId(INTENT_ID);
-        Booking booking = new Booking();
-        ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
-        Refund refund = new Refund();
-        ReflectionTestUtils.setField(refund, "id", UUID.randomUUID());
+        Booking booking = withId(new Booking());
+        Refund refund = withId(new Refund());
         refund.setPayment(payment);
         refund.setBooking(booking);
         refund.setAmount(new BigDecimal(amount));

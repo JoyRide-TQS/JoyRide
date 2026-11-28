@@ -10,6 +10,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.company;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -28,7 +30,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.dto.admin.AccountPageResponse;
 import ua.tqs.joyride.dto.admin.AccountProfileRequest;
@@ -406,13 +407,6 @@ class AccountAdminServiceTest {
         return new DirectoryAccount(id, id + "@example.test", "Test", "User", birthDate, enabled, roles);
     }
 
-    private static Company company(String name, boolean active) {
-        Company company = withId(new Company());
-        company.setName(name);
-        company.setActive(active);
-        return company;
-    }
-
     private static Operator operatorOf(String externalId, Company company) {
         User user = withId(new User());
         user.setExternalId(externalId);
@@ -420,10 +414,5 @@ class AccountAdminServiceTest {
         operator.setUser(user);
         operator.setCompany(company);
         return operator;
-    }
-
-    private static <T> T withId(T entity) {
-        ReflectionTestUtils.setField(entity, "id", UUID.randomUUID());
-        return entity;
     }
 }

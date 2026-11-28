@@ -8,16 +8,20 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.ROUTE_JSON;
+import static ua.tqs.joyride.unit.support.TestEntities.company;
+import static ua.tqs.joyride.unit.support.TestEntities.openHub;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestUsers.operator;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -48,9 +52,7 @@ import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripStatusRepository;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.operator.CompanyTripService;
 import ua.tqs.joyride.service.operator.RulesOfUse;
 
@@ -104,7 +106,7 @@ class CompanyTripServiceTest {
                 companyId -> RulesOfUse.defaults(), Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
         myCompany = company();
         otherCompany = company();
-        myHub = hub(myCompany, "Aveiro Hub");
+        myHub = openHub(myCompany, "Aveiro Hub");
         scheduled = new TripStatus();
         scheduled.setStatus(TripState.SCHEDULED);
     }
@@ -217,7 +219,7 @@ class CompanyTripServiceTest {
 
         @Test
         void refusesAUserWhoIsNotAnOperator() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
+            when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
             assertThatThrownBy(() -> service.createTrip(request(START, END)))
                     .isInstanceOf(ForbiddenException.class);
@@ -306,7 +308,7 @@ class CompanyTripServiceTest {
         @Test
         void refusesAHubOfAnotherCompany() {
             loggedInAsOperatorOf(myCompany);
-            Hub theirs = hub(otherCompany, "Porto Hub");
+            Hub theirs = openHub(otherCompany, "Porto Hub");
             when(hubs.findById(theirs.getId())).thenReturn(Optional.of(theirs));
             TripRequest request = new TripRequest("Ria at sunset", theirs.getId(), List.of(CANAL, COSTA_NOVA), START,
                     END, 20, new BigDecimal("15.00"));
@@ -383,7 +385,7 @@ class CompanyTripServiceTest {
 
         @Test
         void refusesToListTripsForAUserWhoIsNotAnOperator() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
+            when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
             assertThatThrownBy(() -> service.listTrips()).isInstanceOf(ForbiddenException.class);
         }
@@ -391,7 +393,7 @@ class CompanyTripServiceTest {
 
     private void loggedInAsOperatorOf(Company company) {
         when(currentUser.currentUser())
-                .thenReturn(new CurrentUser(USER_ID, company.getId(), Set.of(Role.OPERATOR)));
+                .thenReturn(operator(USER_ID, company));
     }
 
     /** The hub of the request exists; lenient, as a refused schedule may be checked before the hub. */
@@ -401,7 +403,7 @@ class CompanyTripServiceTest {
 
     private void savesWhatItIsGiven() {
         hubExists();
-        lenient().when(companies.getReferenceById(myCompany.getId())).thenReturn(myCompany);
+        when(companies.getReferenceById(myCompany.getId())).thenReturn(myCompany);
         when(statuses.findByStatus(TripState.SCHEDULED)).thenReturn(Optional.of(scheduled));
         when(trips.save(any(Trip.class))).thenAnswer(call -> entityWithId(call.<Trip>getArgument(0)));
     }
@@ -416,9 +418,8 @@ class CompanyTripServiceTest {
         Trip trip = entityWithId(new Trip());
         trip.setTitle("Ria at sunset");
         trip.setCompany(company);
-        trip.setHub(company == myCompany ? myHub : hub(company, "Porto Hub"));
-        trip.setRoute("{\"stops\": [{\"name\": \"Canal Central\", \"lat\": 40.6411, \"lon\": -8.6536}, "
-                + "{\"name\": \"Costa Nova\", \"lat\": 40.6119, \"lon\": -8.7517}]}");
+        trip.setHub(company == myCompany ? myHub : openHub(company, "Porto Hub"));
+        trip.setRoute(ROUTE_JSON);
         trip.setScheduledStart(start);
         trip.setScheduledEnd(end);
         trip.setCapacity(20);
@@ -427,25 +428,9 @@ class CompanyTripServiceTest {
         return trip;
     }
 
-    private static Company company() {
-        Company company = entityWithId(new Company());
-        company.setName("Synthetic Company");
-        return company;
-    }
-
-    private static Hub hub(Company company, String name) {
-        Hub hub = entityWithId(new Hub());
-        hub.setName(name);
-        hub.setCompany(company);
-        // Open from 08:00 to 22:00: every trip of these tests fits (SCRUM-70 AC9)
-        hub.setOpeningHours(LocalTime.of(8, 0));
-        hub.setClosingHours(LocalTime.of(22, 0));
-        return hub;
-    }
-
     private static <T> T entityWithId(T entity) {
         if (ReflectionTestUtils.getField(entity, "id") == null) {
-            ReflectionTestUtils.setField(entity, "id", UUID.randomUUID());
+            withId(entity);
         }
         return entity;
     }

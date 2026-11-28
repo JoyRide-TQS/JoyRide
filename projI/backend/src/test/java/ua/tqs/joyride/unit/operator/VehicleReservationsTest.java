@@ -6,6 +6,8 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -14,15 +16,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleState;
-import ua.tqs.joyride.entity.operator.VehicleStatus;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
 import ua.tqs.joyride.service.operator.VehicleReservations;
@@ -49,48 +50,30 @@ class VehicleReservationsTest {
     void setUp() {
         reservations = new VehicleReservations(trips, statuses);
         for (VehicleState state : VehicleState.values()) {
-            lenient().when(statuses.findByStatus(state)).thenReturn(Optional.of(status(state)));
+            lenient().when(statuses.findByStatus(state)).thenReturn(Optional.of(vehicleStatus(state)));
         }
     }
 
-    @Test
-    void reservesAnAvailableVehicle() {
-        Vehicle vehicle = vehicle(VehicleState.AVAILABLE);
+    @ParameterizedTest
+    @EnumSource(value = VehicleState.class, names = {"AVAILABLE", "RESERVED"})
+    void reservingAnAvailableOrReservedVehicleLeavesItReserved(VehicleState state) {
+        Vehicle vehicle = vehicle(state);
 
         reservations.reserve(vehicle);
 
         assertThat(vehicle.getStatus().getStatus()).isEqualTo(VehicleState.RESERVED);
     }
 
-    @Test
-    void aReservedVehicleStaysReserved() {
-        Vehicle vehicle = vehicle(VehicleState.RESERVED);
-
-        reservations.reserve(vehicle);
-
-        assertThat(vehicle.getStatus().getStatus()).isEqualTo(VehicleState.RESERVED);
-    }
-
-    @Test
-    void releasesAVehicleWithoutAnotherScheduledTrip() {
+    @ParameterizedTest(name = "another scheduled trip {0}: {1}")
+    @CsvSource({"false, AVAILABLE", "true, RESERVED"})
+    void releasingKeepsTheVehicleReservedOnlyForAnotherScheduledTrip(boolean hasAnotherTrip, VehicleState expected) {
         Vehicle vehicle = vehicle(VehicleState.RESERVED);
         when(trips.existsByVehicleIdAndStatusStatusAndIdNot(vehicle.getId(), TripState.SCHEDULED, tripId))
-                .thenReturn(false);
+                .thenReturn(hasAnotherTrip);
 
         reservations.release(vehicle, tripId);
 
-        assertThat(vehicle.getStatus().getStatus()).isEqualTo(VehicleState.AVAILABLE);
-    }
-
-    @Test
-    void aVehicleWithAnotherScheduledTripStaysReserved() {
-        Vehicle vehicle = vehicle(VehicleState.RESERVED);
-        when(trips.existsByVehicleIdAndStatusStatusAndIdNot(vehicle.getId(), TripState.SCHEDULED, tripId))
-                .thenReturn(true);
-
-        reservations.release(vehicle, tripId);
-
-        assertThat(vehicle.getStatus().getStatus()).isEqualTo(VehicleState.RESERVED);
+        assertThat(vehicle.getStatus().getStatus()).isEqualTo(expected);
     }
 
     @ParameterizedTest
@@ -127,26 +110,17 @@ class VehicleReservationsTest {
         assertThat(vehicle.getStatus().getStatus()).isEqualTo(VehicleState.IN_USE);
     }
 
-    @Test
-    void endingATripMakesTheVehicleAvailableWithoutAnotherScheduledTrip() {
+    /** Agreed with the PO, as in SCRUM-56: the vehicle stays RESERVED for its other scheduled trips. */
+    @ParameterizedTest(name = "another scheduled trip {0}: {1}")
+    @CsvSource({"false, AVAILABLE", "true, RESERVED"})
+    void endingATripKeepsTheVehicleReservedOnlyForAnotherScheduledTrip(boolean hasAnotherTrip, VehicleState expected) {
         Vehicle vehicle = vehicle(VehicleState.IN_USE);
         when(trips.existsByVehicleIdAndStatusStatusAndIdNot(vehicle.getId(), TripState.SCHEDULED, tripId))
-                .thenReturn(false);
+                .thenReturn(hasAnotherTrip);
 
         reservations.finishUsing(vehicle, tripId);
 
-        assertThat(vehicle.getStatus().getStatus()).isEqualTo(VehicleState.AVAILABLE);
-    }
-
-    @Test
-    void endingATripKeepsTheVehicleReservedForItsOtherScheduledTrips() { // agreed with the PO, as in SCRUM-56
-        Vehicle vehicle = vehicle(VehicleState.IN_USE);
-        when(trips.existsByVehicleIdAndStatusStatusAndIdNot(vehicle.getId(), TripState.SCHEDULED, tripId))
-                .thenReturn(true);
-
-        reservations.finishUsing(vehicle, tripId);
-
-        assertThat(vehicle.getStatus().getStatus()).isEqualTo(VehicleState.RESERVED);
+        assertThat(vehicle.getStatus().getStatus()).isEqualTo(expected);
     }
 
     @ParameterizedTest
@@ -172,15 +146,8 @@ class VehicleReservationsTest {
     }
 
     private static Vehicle vehicle(VehicleState state) {
-        Vehicle vehicle = new Vehicle();
-        ReflectionTestUtils.setField(vehicle, "id", UUID.randomUUID());
-        vehicle.setStatus(status(state));
+        Vehicle vehicle = withId(new Vehicle());
+        vehicle.setStatus(vehicleStatus(state));
         return vehicle;
-    }
-
-    private static VehicleStatus status(VehicleState state) {
-        VehicleStatus status = new VehicleStatus();
-        status.setStatus(state);
-        return status;
     }
 }
