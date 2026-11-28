@@ -3,9 +3,9 @@
  * (its health and the admins' notifications, SCRUM-46). AdminNav shows them in one bar. Add an admin page to its group
  * when its route is created.
  */
-export type AdminPath = '/admin/companies' | '/admin/accounts' | '/admin/health' | '/admin/notifications'
+type AdminPath = '/admin/companies' | '/admin/accounts' | '/admin/health' | '/admin/notifications'
 
-export interface AdminNavGroup {
+interface AdminNavGroup {
   label: string
   pages: { to: AdminPath; label: string }[]
 }

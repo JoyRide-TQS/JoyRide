@@ -5,7 +5,7 @@ import { geocode, reverseGeocode, type Coordinates } from '../../services/geocod
 const MIN_INTERVAL_MS = 1000
 
 /** 'address': the address of a place picked on the map; 'place': the place of a typed address. */
-export type GeocodeKind = 'address' | 'place'
+type GeocodeKind = 'address' | 'place'
 
 export type GeocodeState =
   | { status: 'idle' }

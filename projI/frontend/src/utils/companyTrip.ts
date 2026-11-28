@@ -15,7 +15,7 @@ export function scheduleText(trip: CompanyTrip): string {
 }
 
 /** How long after a trip ended its times can still be corrected (SCRUM-57 AC4, AC6). */
-export const CORRECTION_PERIOD_MS = 24 * 60 * 60 * 1000
+const CORRECTION_PERIOD_MS = 24 * 60 * 60 * 1000
 
 /** Whether the trip can be started now: scheduled, with a vehicle and a driver, and its scheduled start has come. */
 export function canStart(trip: CompanyTrip, now: Date): boolean {

@@ -49,7 +49,7 @@ export interface CompanyRules {
 export type VehicleState = 'AVAILABLE' | 'RESERVED' | 'IN_USE' | 'UNDER_MAINTENANCE' | 'INACTIVE' | 'RETIRED'
 
 /** What powers a vehicle (backend: EnergyType). */
-export type EnergyType = 'ELECTRIC' | 'DIESEL' | 'PETROL' | 'HYBRID'
+type EnergyType = 'ELECTRIC' | 'DIESEL' | 'PETROL' | 'HYBRID'
 
 /** The driving licence a vehicle requires: the Portuguese licence classes, plus a boat licence (backend: LicenceCategory). */
 export type LicenceCategory = 'AM' | 'A1' | 'A2' | 'A' | 'B' | 'C' | 'D' | 'BOAT'

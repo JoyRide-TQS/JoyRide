@@ -46,7 +46,7 @@ export function NothingToShow({ title }: { title: string }) {
 }
 
 /** A column of the dashboard's tables: its name, with an icon before it when there is one. */
-export interface Column {
+interface Column {
   text: string
   icon?: ReactNode
 }

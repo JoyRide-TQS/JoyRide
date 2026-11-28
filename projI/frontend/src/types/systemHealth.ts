@@ -2,7 +2,7 @@
 export type ComponentStatus = 'UP' | 'DEGRADED' | 'UNKNOWN' | 'DOWN'
 
 /** A component of the platform (backend: SystemComponent). */
-export type SystemComponent = 'BACKEND' | 'DATABASE' | 'KEYCLOAK' | 'PAYMENT_GATEWAY'
+type SystemComponent = 'BACKEND' | 'DATABASE' | 'KEYCLOAK' | 'PAYMENT_GATEWAY'
 
 /** One component at the last check (backend: SystemHealthResponse.Component). */
 export interface ComponentHealth {
@@ -43,7 +43,7 @@ export interface Outage {
 export type HistoryWindow = 'HOUR' | 'DAY' | 'WEEK'
 
 /** One component in one interval of the history (backend: HealthHistoryResponse.Component). */
-export interface ComponentInterval {
+interface ComponentInterval {
   component: SystemComponent
   /** Average response time over the checks it answered; null when it answered none */
   averageMs: number | null

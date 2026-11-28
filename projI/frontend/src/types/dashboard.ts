@@ -5,7 +5,7 @@ import type { PaymentStatus } from './payment'
 export type PaymentMethod = string
 
 /** The payment that paid a booking (backend: TouristDashboardResponse.BookingPayment). */
-export interface BookingPayment {
+interface BookingPayment {
   id: string
   /** This booking's share of the payment: an itinerary or a cart is paid in one payment (BR25) */
   amount: number

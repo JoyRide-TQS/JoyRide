@@ -41,7 +41,7 @@ export function VehicleIcon({ className = 'h-5 w-5' }: IconProps) {
 }
 
 /** Moliceiro: a long boat with a raised bow and a small sail, on the water. */
-export function BoatIcon({ className = 'h-5 w-5' }: IconProps) {
+function BoatIcon({ className = 'h-5 w-5' }: IconProps) {
   return (
     <svg {...base} className={className}>
       <path d="M2.5 13.5h17.5c.4-1.8 1.3-3.2 2.5-4-.2 4.6-2.6 8.5-6 8.5h-9c-2.4 0-4.2-1.7-5-4.5Z" />
@@ -52,7 +52,7 @@ export function BoatIcon({ className = 'h-5 w-5' }: IconProps) {
 }
 
 /** Tourist train: the front of a train on its rails. */
-export function TrainIcon({ className = 'h-5 w-5' }: IconProps) {
+function TrainIcon({ className = 'h-5 w-5' }: IconProps) {
   return (
     <svg {...base} className={className}>
       <rect x="5" y="3" width="14" height="13" rx="3" />
@@ -64,7 +64,7 @@ export function TrainIcon({ className = 'h-5 w-5' }: IconProps) {
 }
 
 /** Kart: a low kart seen from the side, with its driver. */
-export function KartIcon({ className = 'h-5 w-5' }: IconProps) {
+function KartIcon({ className = 'h-5 w-5' }: IconProps) {
   return (
     <svg {...base} className={className}>
       <circle cx="5.5" cy="17.5" r="2.5" />
