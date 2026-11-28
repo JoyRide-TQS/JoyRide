@@ -8,6 +8,7 @@ import { PaymentResult } from '../../components/tourist/checkout/PaymentResult'
 import { getPayment, paymentKeys } from '../../services/cart'
 import { isFakePayment, stripeAppearance, stripeFonts, stripePromise } from '../../services/stripe'
 import type { Payment } from '../../types/payment'
+import { largeSecondaryButton } from '../../components/shared/ui'
 
 const route = getRouteApi('/tourist/checkout/$paymentId')
 
@@ -112,7 +113,7 @@ function BackToCart() {
   return (
     <Link
       to="/tourist/cart"
-      className="clip-corners mt-4 block w-fit border border-gray-300 bg-white px-5 py-2.5 font-medium text-brand-navy hover:bg-gray-50"
+      className={`${largeSecondaryButton} mt-4 block w-fit bg-white`}
     >
       Back to cart
     </Link>

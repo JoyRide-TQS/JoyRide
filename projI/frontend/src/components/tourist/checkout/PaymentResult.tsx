@@ -6,6 +6,7 @@ import { cartKeys, getPayment, paymentKeys } from '../../../services/cart'
 import type { PaymentDetails } from '../../../types/payment'
 import { formatDay, formatPrice, formatTime } from '../../../utils/tripFormat'
 import { CheckIcon } from '../../shared/icons'
+import { largePrimaryButton } from '../../shared/ui'
 
 /** How often to ask whether Stripe's report has arrived, and for how long before saying it is taking a while. */
 const POLL_MS = 1_500
@@ -121,7 +122,7 @@ function Actions({ primary }: { primary: { to: '/tourist' | '/tourist/cart'; lab
   return (
     <Link
       to={primary.to}
-      className="clip-corners mt-5 inline-block bg-brand-navy px-5 py-2.5 font-medium text-white hover:bg-brand-navy/85"
+      className={`${largePrimaryButton} mt-5 inline-block`}
     >
       {primary.label}
     </Link>

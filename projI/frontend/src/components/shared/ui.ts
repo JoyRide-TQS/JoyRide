@@ -13,6 +13,16 @@ export const secondaryButton =
   'clip-corners border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-brand-navy hover:bg-gray-50 ' +
   'disabled:cursor-not-allowed disabled:opacity-60'
 
+/** The tourist pages' bigger buttons (confirmations, empty states, the payment result), navy or outlined. */
+export const largePrimaryButton = 'clip-corners bg-brand-navy px-5 py-2.5 font-medium text-white hover:bg-brand-navy/85'
+export const largeSecondaryButton =
+  'clip-corners border border-gray-300 px-5 py-2.5 font-medium text-brand-navy hover:bg-gray-50'
+
+/** The main action of a summary, across its whole width (Pay, Book itinerary). */
+export const wideButton =
+  'clip-corners w-full bg-brand-navy px-6 py-3.5 text-lg font-semibold text-white hover:bg-brand-navy/85 ' +
+  'disabled:cursor-not-allowed disabled:opacity-50'
+
 /** The confirm button of an action that destroys or cannot be undone (Cancel trip, Deactivate). */
 export const dangerButton =
   'clip-corners bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 ' +

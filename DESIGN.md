@@ -132,12 +132,12 @@ Buttons are rectangular and use `clip-corners`: an 8px cut on the top-left and b
 | Destructive (small)   | `secondary with text-red / hover-bg-red-50`                  | Deactivate, cancel booking                  |
 | Filter chip, selected | `border-navy / bg-navy / text-white`                         | State filters (unselected: secondary)       |
 
-| Size                 | Classes                                         |
-|----------------------|-------------------------------------------------|
-| Small (rows, cards)  | `px-3 py-1.5`, `text-xs` or `text-sm`           |
-| Default              | `px-4 py-2 text-sm font-medium`                 |
-| Large (landing page) | `px-5 py-2.5 font-medium`                       |
-| Booking              | `px-6 py-3.5 text-lg font-semibold`, full width |
+| Size                                   | Classes                                         | In `components/shared/ui.ts`                  |
+|----------------------------------------|-------------------------------------------------|-----------------------------------------------|
+| Small (rows, cards)                    | `px-3 py-1.5`, `text-xs` or `text-sm`           |                                               |
+| Default                                | `px-4 py-2 text-sm font-medium`                 | `primaryButton`, `secondaryButton`, `dangerButton` |
+| Large (landing page, tourist pages)    | `px-5 py-2.5 font-medium`                       | `largePrimaryButton`, `largeSecondaryButton`  |
+| Booking                                | `px-6 py-3.5 text-lg font-semibold`, full width | `wideButton`                                  |
 
 - **Disabled:** lower opacity (`disabled:opacity-60`) with `cursor-not-allowed`, or `cursor-wait` while sending.
 - **Pending:** the label changes, e.g. "Booking…".
@@ -393,7 +393,7 @@ All motion should respect `prefers-reduced-motion`.
 
 ### Do
 - Use the `brand-*` tokens instead of hex values.
-- Reuse `primaryButton`, `secondaryButton`, `inputClass` and the page state components.
+- Reuse the shared buttons (`components/shared/ui.ts`), the form parts (`inputClass`, `FormActions`, `ConfirmDialog`) and the page state components (`LoadError`, `EmptyState`).
 - Keep corners square.
 - Use navy text on orange and yellow.
 - Use orange sparingly, to point at one thing.
@@ -408,4 +408,3 @@ All motion should respect `prefers-reduced-motion`.
 
 ## Known Gaps
 - Trips have no photos yet; coloured placeholders stand in.
-- Some components repeat the classes of the shared buttons and inputs (`components/shared/ui.ts`) instead of using them.

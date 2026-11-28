@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { Itinerary } from '../../../types/itinerary'
 import { formatPrice, seatsLabel } from '../../../utils/tripFormat'
 import { CheckIcon } from '../../shared/icons'
+import { largePrimaryButton, largeSecondaryButton } from '../../shared/ui'
 
 /** The itinerary was booked: one unpaid booking per trip, each to be paid within 15 minutes (BR15). */
 export function ItineraryBooked({ itinerary, onStartNew }: { itinerary: Itinerary; onStartNew: () => void }) {
@@ -24,20 +25,20 @@ export function ItineraryBooked({ itinerary, onStartNew }: { itinerary: Itinerar
       <div className="mt-6 flex flex-wrap gap-3">
         <Link
           to="/tourist/cart"
-          className="clip-corners bg-brand-navy px-5 py-2.5 font-medium text-white hover:bg-brand-navy/85"
+          className={largePrimaryButton}
         >
           Go to cart
         </Link>
         <button
           type="button"
           onClick={onStartNew}
-          className="clip-corners border border-gray-300 px-5 py-2.5 font-medium text-brand-navy hover:bg-gray-50"
+          className={largeSecondaryButton}
         >
           Make a new itinerary
         </button>
         <Link
           to="/tourist"
-          className="clip-corners border border-gray-300 px-5 py-2.5 font-medium text-brand-navy hover:bg-gray-50"
+          className={largeSecondaryButton}
         >
           Back to trips
         </Link>

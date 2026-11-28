@@ -4,6 +4,7 @@ import { formatLongDay, formatPrice, seatsLabel } from '../../../utils/tripForma
 import { CalendarIcon } from '../../shared/icons'
 import { GroupSeats } from './GroupSeats'
 import { FormError } from '../../shared/FormParts'
+import { wideButton } from '../../shared/ui'
 
 interface ItinerarySummaryProps {
   /** The draft, or null before the tourist starts one */
@@ -59,7 +60,7 @@ export function ItinerarySummary({
         type="button"
         onClick={onBook}
         disabled={!draft?.bookable || booking}
-        className="clip-corners w-full bg-brand-navy px-6 py-3.5 text-lg font-semibold text-white hover:bg-brand-navy/85 disabled:cursor-not-allowed disabled:opacity-50"
+        className={wideButton}
       >
         {booking ? 'Booking…' : 'Book itinerary'}
       </button>

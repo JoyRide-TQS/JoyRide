@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { Booking } from '../../../types/booking'
 import { formatPrice, formatTime, seatsLabel } from '../../../utils/tripFormat'
 import { CheckIcon } from '../../shared/icons'
+import { largePrimaryButton, largeSecondaryButton } from '../../shared/ui'
 
 /** The booking was made: what was booked, and until when it must be paid (BR15). */
 export function BookingConfirmation({ booking }: { booking: Booking }) {
@@ -25,13 +26,13 @@ export function BookingConfirmation({ booking }: { booking: Booking }) {
       <div className="mt-6 flex flex-wrap gap-3">
         <Link
           to="/tourist/cart"
-          className="clip-corners bg-brand-navy px-5 py-2.5 font-medium text-white hover:bg-brand-navy/85"
+          className={largePrimaryButton}
         >
           Go to cart
         </Link>
         <Link
           to="/tourist"
-          className="clip-corners border border-gray-300 px-5 py-2.5 font-medium text-brand-navy hover:bg-gray-50"
+          className={largeSecondaryButton}
         >
           Back to trips
         </Link>

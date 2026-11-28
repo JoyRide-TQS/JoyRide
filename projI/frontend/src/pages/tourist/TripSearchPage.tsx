@@ -11,6 +11,7 @@ import { getTripFilterOptions, searchTrips, tripKeys } from '../../services/trip
 import type { TripSearchFilters } from '../../types/trip'
 import { isoDay } from '../../utils/tripFormat'
 import { LoadError } from '../../components/shared/PageParts'
+import { largePrimaryButton } from '../../components/shared/ui'
 
 const route = getRouteApi('/tourist/')
 
@@ -157,7 +158,7 @@ function NoTripsFound({ onClear }: { onClear: () => void }) {
       <button
         type="button"
         onClick={onClear}
-        className="clip-corners mt-6 bg-brand-navy px-5 py-2.5 font-medium text-white hover:bg-brand-navy/85"
+        className={`${largePrimaryButton} mt-6`}
       >
         Clear filters
       </button>
