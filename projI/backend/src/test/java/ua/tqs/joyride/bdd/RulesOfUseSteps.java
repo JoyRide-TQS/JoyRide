@@ -2,6 +2,7 @@ package ua.tqs.joyride.bdd;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static ua.tqs.joyride.bdd.HttpAssertions.assertStatus;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -167,6 +168,12 @@ public class RulesOfUseSteps {
                 tripsByTitle.get(title).getId(), Timestamp.from(madeAt), Timestamp.from(madeAt.plusSeconds(900)));
     }
 
+    @Given("I have set the price of the trip {string} to {bigdecimal}")
+    public void iHaveSetThePriceOfTheTrip(String title, BigDecimal price) {
+        iSetThePriceOfTheTrip(title, price);
+        assertStatus(common.response(), 200);
+    }
+
     // ----- When -----
 
     @When("I open the rules of use")
@@ -208,7 +215,6 @@ public class RulesOfUseSteps {
         common.setResponse(given().contentType(ContentType.JSON).body(body).when().post(COMPANY_TRIPS));
     }
 
-    @Given("I have set the price of the trip {string} to {bigdecimal}")
     @When("I set the price of the trip {string} to {bigdecimal}")
     public void iSetThePriceOfTheTrip(String title, BigDecimal price) {
         Trip trip = trips.findById(tripsByTitle.get(title).getId()).orElseThrow();

@@ -2,6 +2,7 @@ package ua.tqs.joyride.bdd;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static ua.tqs.joyride.bdd.HttpAssertions.assertStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -45,7 +46,7 @@ import ua.tqs.joyride.support.MutableClock;
 /**
  * Steps of close_maintenance_ticket.feature (SCRUM-67). They drive the REST API, like the web UI does; "the vehicle
  * stays ..." is checked by {@link VehicleSteps}, which tracks the vehicle created here, and "the request is refused" by
- * {@link MaintenanceTicketSteps}.
+ * {@link CommonSteps}.
  */
 public class CloseMaintenanceTicketSteps {
 
@@ -150,12 +151,23 @@ public class CloseMaintenanceTicketSteps {
         assertThat(openTicketIds()).contains(ticket.getId().toString());
     }
 
+    @Given("I closed one of the tickets as repaired")
+    public void iClosedOneOfTheTickets() {
+        iCloseTheTicketAsRepaired();
+        assertStatus(common.response(), 200);
+    }
+
+    @Given("I marked the ticket as assigned")
+    public void iMarkedTheTicketAsAssigned() {
+        iMarkTheTicketAsAssigned();
+        assertStatus(common.response(), 200);
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
     // When
     // ---------------------------------------------------------------------------------------------------------------
 
     @When("I close the ticket as repaired")
-    @Given("I closed one of the tickets as repaired")
     @When("I close one of the tickets as repaired")
     @When("I close the ticket")
     @When("I try to close the ticket")
@@ -186,7 +198,6 @@ public class CloseMaintenanceTicketSteps {
         close(ticket, "REPAIRED");
     }
 
-    @Given("I marked the ticket as assigned")
     @When("I mark the ticket as assigned")
     public void iMarkTheTicketAsAssigned() {
         changeState(ticket, Map.of("state", "ASSIGNED"));

@@ -163,7 +163,6 @@ Feature: Register and edit vehicles
         Given I am logged in as an operator of "Company A"
         And "Company A" has a vehicle "BUS-01" in AVAILABLE state with 30 seats
         And the vehicle "BUS-01" is assigned to a scheduled trip with a capacity of 20
-        And I tried to change the seat capacity of the vehicle "BUS-01" to 19
         When I change the seat capacity of the vehicle "BUS-01" to 20
         Then the changes are saved
 

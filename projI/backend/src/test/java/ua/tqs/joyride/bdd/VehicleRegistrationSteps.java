@@ -2,6 +2,7 @@ package ua.tqs.joyride.bdd;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static ua.tqs.joyride.bdd.HttpAssertions.assertStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -118,6 +119,12 @@ public class VehicleRegistrationSteps {
         saveScheduledTrip(code, 1, drivers.save(driver));
     }
 
+    @Given("I registered a vehicle with the code {string} at the hub {string}")
+    public void iRegisteredAVehicleAtTheHub(String code, String hub) {
+        iRegisterAVehicleAtTheHub(code, hub);
+        assertStatus(common.response(), 201);
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
     // When: register
     // ---------------------------------------------------------------------------------------------------------------
@@ -151,7 +158,6 @@ public class VehicleRegistrationSteps {
         register(body);
     }
 
-    @Given("I registered a vehicle with the code {string} at the hub {string}")
     @When("I register a vehicle with the code {string} at the hub {string}")
     public void iRegisterAVehicleAtTheHub(String code, String hub) {
         Map<String, Object> body = registration();
@@ -212,7 +218,6 @@ public class VehicleRegistrationSteps {
         edit(code, body);
     }
 
-    @Given("I tried to change the seat capacity of the vehicle {string} to {int}")
     @When("I change the seat capacity of the vehicle {string} to {int}")
     public void iChangeTheSeatCapacity(String code, int seats) {
         Map<String, Object> body = currentValues(code);

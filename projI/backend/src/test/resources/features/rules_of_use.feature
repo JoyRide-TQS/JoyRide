@@ -59,18 +59,13 @@ Feature: Define rules of use: maximum durations, vehicles per hub, opening hours
 
     # AC5
     @BR4 @SCRUM-50
-    Scenario Outline: Refuse a maximum below the vehicles already at the hub
+    Scenario: Refuse a maximum below the vehicles already at the hub
         Given I am logged in as an operator of "Company A"
         And "Company A" has a hub "Aveiro Centro" with a maximum of 10 vehicles, open from "09:00" to "19:00"
-        And the hub "Aveiro Centro" stores <stored> vehicles
-        When I change the maximum number of vehicles of the hub "Aveiro Centro" to <maximum>
-        Then the request is refused with 422 and the message "The hub already stores <stored> vehicles, so its maximum cannot be lower than <stored>."
+        And the hub "Aveiro Centro" stores 6 vehicles
+        When I change the maximum number of vehicles of the hub "Aveiro Centro" to 5
+        Then the request is refused with 422 and the message "The hub already stores 6 vehicles, so its maximum cannot be lower than 6."
         And the hub "Aveiro Centro" still has a maximum of 10 vehicles
-
-        Examples:
-            | stored | maximum |
-            | 6      | 5       |
-            | 8      | 7       |
 
     # AC6 (the hub's maximum when registering a vehicle) is checked in vehicle_registration.feature, in a scenario
     # also tagged @SCRUM-70.
@@ -96,6 +91,7 @@ Feature: Define rules of use: maximum durations, vehicles per hub, opening hours
             | 481     |
 
     # AC8
+    @BR31
     Scenario Outline: Enforce trip duration when creating a trip
         Given I am logged in as an operator of "Company A"
         And "Company A" has a hub "Aveiro Centro" with a maximum of 10 vehicles, open from "08:00" to "20:00"

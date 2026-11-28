@@ -38,7 +38,7 @@ Feature: Close a maintenance ticket
         And the vehicle stays UNDER_MAINTENANCE
 
     # AC4
-    @BR30
+    @BR30 @BR5
     Scenario: Closing the last open ticket makes the vehicle available
         Given I am logged in as an operator
         And a vehicle of my company in state UNDER_MAINTENANCE has two open tickets
@@ -123,7 +123,7 @@ Feature: Close a maintenance ticket
         Then the ticket changes to OPEN
 
     # Agreed with the PO: a duplicate or invalid report is cancelled; the vehicle leaves maintenance with its last ticket
-    @BR30
+    @BR30 @BR5
     Scenario Outline: Cancel a ticket
         Given I am logged in as an operator
         And my company has a ticket in state <state>
