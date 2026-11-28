@@ -4,7 +4,7 @@ import { AccountProfileForm, AccountRolesForm, CreateAccountForm } from '../../c
 import { Initial } from '../../components/admin/Initial'
 import { StatusBadge } from '../../components/admin/StatusBadge'
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
-import { dangerButton, dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
+import { dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
 import { Dialog } from '../../components/shared/Dialog'
 import { EmptyState, LoadError, Notice } from '../../components/shared/PageParts'
 import { primaryButton, secondaryButton } from '../../components/shared/ui'
@@ -13,6 +13,7 @@ import { adminKeys, listAccounts, setAccountEnabled } from '../../services/admin
 import type { Account } from '../../types/admin'
 import { inputClass } from '../../components/shared/form'
 import { apiErrorMessage } from '../../services/ApiError'
+import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 
 const PAGE_SIZE = 20
 /** How long typing must pause before the accounts are searched. */
@@ -66,6 +67,7 @@ export function AccountsPage() {
   })
 
   const close = () => setOpen({ kind: 'none' })
+  const status = open.kind === 'status' ? open.account : null
   const saved = (text: string) => {
     setNotice({ tone: 'success', text })
     close()
@@ -239,28 +241,21 @@ export function AccountsPage() {
         )}
       </Dialog>
 
-      <Dialog open={open.kind === 'status'}
-        title={open.kind === 'status' ? `${open.account.enabled ? 'Deactivate' : 'Activate'} ${nameOf(open.account)}?` : ''}
-        onClose={close}>
-        {open.kind === 'status' && (
-          <div className="space-y-5">
-            <p className="text-gray-700">
-              {open.account.enabled
-                ? 'They will be logged out and will not be able to log in again until the account is activated.'
-                : 'They will be able to log in again.'}
-            </p>
-            <div className="flex flex-wrap justify-end gap-3">
-              <button type="button" className={secondaryButton} onClick={close}>
-                Cancel
-              </button>
-              <button type="button" className={open.account.enabled ? dangerButton : primaryButton}
-                disabled={changeStatus.isPending} onClick={() => changeStatus.mutate(open.account)}>
-                {changeStatus.isPending ? 'Saving…' : open.account.enabled ? 'Deactivate' : 'Activate'}
-              </button>
-            </div>
-          </div>
-        )}
-      </Dialog>
+      <ConfirmDialog
+        open={open.kind === 'status'}
+        title={status ? `${status.enabled ? 'Deactivate' : 'Activate'} ${nameOf(status)}?` : ''}
+        confirmLabel={status?.enabled ? 'Deactivate' : 'Activate'}
+        pending={changeStatus.isPending}
+        danger={status?.enabled}
+        onCancel={close}
+        onConfirm={() => status && changeStatus.mutate(status)}
+      >
+        <p className="text-gray-700">
+          {status?.enabled
+            ? 'They will be logged out and will not be able to log in again until the account is activated.'
+            : 'They will be able to log in again.'}
+        </p>
+      </ConfirmDialog>
     </div>
   )
 }

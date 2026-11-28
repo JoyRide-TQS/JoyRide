@@ -3,9 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Role } from '../../contexts/AuthContext'
 import { adminKeys, createAccount, listCompanies, setAccountRoles, updateAccount } from '../../services/admin'
 import type { Account } from '../../types/admin'
-import { primaryButton, secondaryButton } from '../shared/ui'
 import { errorAttributes, formErrors, labelClass } from '../shared/form'
-import { FieldError, FormError, FormField } from '../shared/FormParts'
+import { FieldError, FormActions, FormError, FormField } from '../shared/FormParts'
 
 /** What each role may do, as shown next to its checkbox. */
 const ROLE_OPTIONS: { role: Role; label: string; description: string }[] = [
@@ -31,19 +30,6 @@ function useSaveAccount<T>(save: (input: T) => Promise<Account>, onSaved: (accou
 }
 
 const SAVE_FAILED = 'Could not save the account. Check your connection and try again.'
-
-function Buttons({ pending, label, onCancel }: { pending: boolean; label: string; onCancel: () => void }) {
-  return (
-    <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-      <button type="button" onClick={onCancel} className={secondaryButton}>
-        Cancel
-      </button>
-      <button type="submit" disabled={pending} className={primaryButton}>
-        {pending ? 'Saving…' : label}
-      </button>
-    </div>
-  )
-}
 
 /** Choose the account's roles and, for an operator, their company. */
 function RolePicker({
@@ -153,7 +139,7 @@ export function CreateAccountForm({ onCancel, onSaved }: FormProps) {
         onCompanyChange={setCompanyId} companyError={fieldErrors.companyId} />
       {fieldErrors.roles && <p className="text-sm text-red-700">{fieldErrors.roles}</p>}
       <FormError message={formError} />
-      <Buttons pending={save.isPending} label="Create account" onCancel={onCancel} />
+      <FormActions submitLabel="Create account" pending={save.isPending} onCancel={onCancel} />
     </form>
   )
 }
@@ -188,7 +174,7 @@ export function AccountProfileForm({ account, onCancel, onSaved }: FormProps & {
           error={fieldErrors.lastName} required maxLength={255} />
       </div>
       <FormError message={formError} />
-      <Buttons pending={save.isPending} label="Save changes" onCancel={onCancel} />
+      <FormActions submitLabel="Save changes" pending={save.isPending} onCancel={onCancel} />
     </form>
   )
 }
@@ -215,14 +201,7 @@ export function AccountRolesForm({ account, onCancel, onSaved }: FormProps & { a
       {roles.length === 0 && <p className="text-sm text-gray-600">Choose at least one role.</p>}
       {fieldErrors.roles && <p className="text-sm text-red-700">{fieldErrors.roles}</p>}
       <FormError message={formError} />
-      <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-        <button type="button" onClick={onCancel} className={secondaryButton}>
-          Cancel
-        </button>
-        <button type="submit" disabled={save.isPending || roles.length === 0} className={primaryButton}>
-          {save.isPending ? 'Saving…' : 'Save roles'}
-        </button>
-      </div>
+      <FormActions submitLabel="Save roles" pending={save.isPending} disabled={roles.length === 0} onCancel={onCancel} />
     </form>
   )
 }

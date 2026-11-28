@@ -1,14 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { cancelCompanyTrip, companyTripKeys } from '../../../services/companyTrips'
 import type { CompanyTrip } from '../../../types/operator'
-import { Dialog } from '../../shared/Dialog'
-import { secondaryButton } from '../../shared/ui'
-import { FormError } from '../../shared/FormParts'
+import { ConfirmDialog } from '../../shared/ConfirmDialog'
 import { apiErrorMessage } from '../../../services/ApiError'
 
-const dangerButton =
-  'clip-corners bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 ' +
-  'disabled:cursor-not-allowed disabled:opacity-60'
+const CANCEL_FAILED = 'Could not cancel the trip. Check your connection and try again.'
 
 interface CancelTripDialogProps {
   trip: CompanyTrip
@@ -38,7 +34,18 @@ export function CancelTripDialog({ trip, open, onClose, onCancelled }: CancelTri
   }
 
   return (
-    <Dialog open={open} title={`Cancel ${trip.title}?`} onClose={close}>
+    <ConfirmDialog
+      open={open}
+      title={`Cancel ${trip.title}?`}
+      confirmLabel="Cancel trip"
+      pendingLabel="Cancelling…"
+      pending={cancel.isPending}
+      danger
+      cancelLabel="Keep the trip"
+      error={cancel.isError ? apiErrorMessage(cancel.error, CANCEL_FAILED) : null}
+      onCancel={close}
+      onConfirm={() => cancel.mutate()}
+    >
       <p className="text-gray-600">This can't be undone. Cancelling the trip:</p>
       <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-gray-600">
         <li>removes it from the tourists' search;</li>
@@ -46,17 +53,6 @@ export function CancelTripDialog({ trip, open, onClose, onCancelled }: CancelTri
         <li>cancels its bookings: those paid online are refunded in full, the others get no refund;</li>
         <li>notifies every tourist who booked it.</li>
       </ul>
-
-      <FormError message={cancel.isError ? apiErrorMessage(cancel.error, 'Could not cancel the trip. Check your connection and try again.') : null} className="mt-4" />
-
-      <div className="mt-6 flex flex-wrap justify-end gap-3">
-        <button type="button" className={secondaryButton} onClick={close}>
-          Keep the trip
-        </button>
-        <button type="button" className={dangerButton} disabled={cancel.isPending} onClick={() => cancel.mutate()}>
-          {cancel.isPending ? 'Cancelling…' : 'Cancel trip'}
-        </button>
-      </div>
-    </Dialog>
+    </ConfirmDialog>
   )
 }

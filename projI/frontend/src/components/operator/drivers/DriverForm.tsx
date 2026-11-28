@@ -4,9 +4,8 @@ import { useVehicleOptions } from '../../../hooks/useVehicleOptions'
 import { driverKeys, registerDriver } from '../../../services/drivers'
 import type { Driver, DriverInput } from '../../../types/operator'
 import { todayInLisbon } from '../../../utils/licence'
-import { primaryButton, secondaryButton } from '../../shared/ui'
 import { errorAttributes, formErrors, labelClass } from '../../shared/form'
-import { FieldError, FormError } from '../../shared/FormParts'
+import { FieldError, FormActions, FormError } from '../../shared/FormParts'
 
 type Field = keyof DriverInput
 
@@ -179,14 +178,12 @@ export function DriverForm({ onCancel, onSaved }: DriverFormProps) {
 
       <FormError message={formError} />
 
-      <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-        <button type="button" onClick={onCancel} className={secondaryButton}>
-          Cancel
-        </button>
-        <button type="submit" disabled={save.isPending} className={primaryButton}>
-          {save.isPending ? 'Registering…' : 'Register driver'}
-        </button>
-      </div>
+      <FormActions
+        submitLabel="Register driver"
+        pendingLabel="Registering…"
+        pending={save.isPending}
+        onCancel={onCancel}
+      />
     </form>
   )
 }

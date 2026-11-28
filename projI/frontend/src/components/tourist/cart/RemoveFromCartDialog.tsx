@@ -1,5 +1,5 @@
 import { seatsLabel } from '../../../utils/tripFormat'
-import { Dialog } from '../../shared/Dialog'
+import { ConfirmDialog } from '../../shared/ConfirmDialog'
 import type { CartRemoval } from './useCartRemoval'
 
 interface RemoveFromCartDialogProps {
@@ -16,28 +16,19 @@ interface RemoveFromCartDialogProps {
 export function RemoveFromCartDialog({ removal, removing, onConfirm, onClose }: RemoveFromCartDialogProps) {
   const { title, text } = removal ? wording(removal) : { title: '', text: '' }
   return (
-    <Dialog open={removal !== null} title={title} onClose={removing ? () => undefined : onClose}>
+    <ConfirmDialog
+      open={removal !== null}
+      title={title}
+      confirmLabel="Remove"
+      pendingLabel="Removing…"
+      pending={removing}
+      cancelLabel="Keep it"
+      onCancel={onClose}
+      onConfirm={onConfirm}
+    >
       <p className="text-sm text-gray-700">{text}</p>
       <p className="mt-2 text-sm text-gray-500">Nothing was paid, so nothing is charged.</p>
-      <div className="mt-6 flex flex-wrap justify-end gap-3">
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={removing}
-          className="clip-corners border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-brand-navy hover:bg-gray-50 disabled:opacity-50"
-        >
-          Keep it
-        </button>
-        <button
-          type="button"
-          onClick={onConfirm}
-          disabled={removing}
-          className="clip-corners bg-brand-navy px-4 py-2 text-sm font-medium text-white hover:bg-brand-navy/85 disabled:opacity-50"
-        >
-          {removing ? 'Removing…' : 'Remove'}
-        </button>
-      </div>
-    </Dialog>
+    </ConfirmDialog>
   )
 }
 

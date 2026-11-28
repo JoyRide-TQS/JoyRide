@@ -1,7 +1,7 @@
 import type { DashboardBooking } from '../../../types/dashboard'
 import { refundIfCancelledNow } from '../../../utils/dashboard'
 import { formatPrice } from '../../../utils/tripFormat'
-import { Dialog } from '../../shared/Dialog'
+import { ConfirmDialog } from '../../shared/ConfirmDialog'
 import type { DashboardCancellation } from './useDashboardCancel'
 
 interface CancelBookingDialogProps {
@@ -23,7 +23,17 @@ export function CancelBookingDialog({ cancellation, cancelling, onConfirm, onClo
   const paid = trips.reduce((sum, booking) => sum + booking.price, 0)
 
   return (
-    <Dialog open={cancellation !== null} title={wording.title} onClose={cancelling ? () => undefined : onClose}>
+    <ConfirmDialog
+      open={cancellation !== null}
+      title={wording.title}
+      confirmLabel={confirmLabel(cancellation)}
+      pendingLabel="Cancelling…"
+      pending={cancelling}
+      danger
+      cancelLabel="Keep it"
+      onCancel={onClose}
+      onConfirm={onConfirm}
+    >
       <p className="text-sm text-gray-700">{wording.text}</p>
       <dl className="mt-4 space-y-1 border-l-4 border-brand-yellow bg-brand-yellow/10 py-3 pr-3 pl-4 text-sm">
         <div className="flex justify-between gap-4">
@@ -38,25 +48,7 @@ export function CancelBookingDialog({ cancellation, cancelling, onConfirm, onClo
       <p className="mt-3 text-xs text-gray-500">
         100% back from 24 hours before the trip, 50% from 2 hours before, nothing after.
       </p>
-      <div className="mt-6 flex flex-wrap justify-end gap-3">
-        <button
-          type="button"
-          onClick={onClose}
-          disabled={cancelling}
-          className="clip-corners border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-brand-navy hover:bg-gray-50 disabled:opacity-50"
-        >
-          Keep it
-        </button>
-        <button
-          type="button"
-          onClick={onConfirm}
-          disabled={cancelling}
-          className="clip-corners bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
-        >
-          {cancelling ? 'Cancelling…' : confirmLabel(cancellation)}
-        </button>
-      </div>
-    </Dialog>
+    </ConfirmDialog>
   )
 }
 

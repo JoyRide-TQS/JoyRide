@@ -6,11 +6,11 @@ import type { CompanyTrip, Hub, TripInput } from '../../../types/operator'
 import { fromLisbonLocal, toLisbonLocal } from '../../../utils/lisbonTime'
 import { formatDuration } from '../../../utils/tripFormat'
 import { useGeocoding } from '../useGeocoding'
-import { primaryButton, secondaryButton } from '../../shared/ui'
+import { secondaryButton } from '../../shared/ui'
 import { RouteMap } from './RouteMap'
 import { RouteStopList, type EditableStop } from './RouteStopList'
 import { errorAttributes, formErrors, labelClass } from '../../shared/form'
-import { FieldError, FormError } from '../../shared/FormParts'
+import { FieldError, FormActions, FormError } from '../../shared/FormParts'
 
 type TextField = 'title' | 'hubId' | 'start' | 'end' | 'capacity' | 'pricePerSeat'
 
@@ -282,14 +282,7 @@ export function TripForm({ hubs, trip, onCancel, onSaved }: TripFormProps) {
 
       <FormError message={formError} />
 
-      <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-        <button type="button" onClick={onCancel} className={secondaryButton}>
-          Cancel
-        </button>
-        <button type="submit" disabled={save.isPending} className={primaryButton}>
-          {save.isPending ? 'Saving…' : trip ? 'Save changes' : 'Create trip'}
-        </button>
-      </div>
+      <FormActions submitLabel={trip ? 'Save changes' : 'Create trip'} pending={save.isPending} onCancel={onCancel} />
     </form>
   )
 }

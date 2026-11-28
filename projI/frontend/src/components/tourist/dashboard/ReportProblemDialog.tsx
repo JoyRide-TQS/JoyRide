@@ -4,9 +4,8 @@ import { reportProblem } from '../../../services/problemReports'
 import type { DashboardBooking } from '../../../types/dashboard'
 import { formatDay, formatTime, vehicleLabel } from '../../../utils/tripFormat'
 import { Dialog } from '../../shared/Dialog'
-import { primaryButton, secondaryButton } from '../../shared/ui'
 import { errorAttributes, formErrors } from '../../shared/form'
-import { FormError } from '../../shared/FormParts'
+import { FormActions, FormError } from '../../shared/FormParts'
 
 const DESCRIPTION_MAX = 2000
 
@@ -92,14 +91,13 @@ function ReportProblemForm({ booking, onClose, onReported }: ReportProblemFormPr
 
       <FormError message={formError} />
 
-      <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-        <button type="button" onClick={onClose} className={secondaryButton}>
-          Close
-        </button>
-        <button type="submit" disabled={report.isPending} className={primaryButton}>
-          {report.isPending ? 'Sending…' : 'Send report'}
-        </button>
-      </div>
+      <FormActions
+        submitLabel="Send report"
+        pendingLabel="Sending…"
+        pending={report.isPending}
+        cancelLabel="Close"
+        onCancel={onClose}
+      />
     </form>
   )
 }

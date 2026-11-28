@@ -4,14 +4,15 @@ import { CompanyForm } from '../../components/admin/CompanyForm'
 import { Initial } from '../../components/admin/Initial'
 import { StatusBadge } from '../../components/admin/StatusBadge'
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
-import { dangerButton, dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
+import { dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
 import { Dialog } from '../../components/shared/Dialog'
 import { EmptyState, LoadError, Notice } from '../../components/shared/PageParts'
-import { primaryButton, secondaryButton } from '../../components/shared/ui'
+import { primaryButton } from '../../components/shared/ui'
 import { adminKeys, listCompanies, setCompanyActive } from '../../services/admin'
 import type { Company } from '../../types/admin'
 import { inputClass } from '../../components/shared/form'
 import { apiErrorMessage } from '../../services/ApiError'
+import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 
 /** The form or confirmation on top of the page, if any. */
 type Open =
@@ -62,6 +63,7 @@ export function CompaniesPage() {
   })
 
   const close = () => setOpen({ kind: 'none' })
+  const status = open.kind === 'status' ? open.company : null
 
   // Every company is already loaded, so the search filters them here, as the admin types
   const shown = matching(companies.data ?? [], search)
@@ -198,34 +200,21 @@ export function CompaniesPage() {
         )}
       </Dialog>
 
-      <Dialog
+      <ConfirmDialog
         open={open.kind === 'status'}
-        title={open.kind === 'status' ? `${open.company.active ? 'Deactivate' : 'Activate'} ${open.company.name}?` : ''}
-        onClose={close}
+        title={status ? `${status.active ? 'Deactivate' : 'Activate'} ${status.name}?` : ''}
+        confirmLabel={status?.active ? 'Deactivate' : 'Activate'}
+        pending={changeStatus.isPending}
+        danger={status?.active}
+        onCancel={close}
+        onConfirm={() => status && changeStatus.mutate(status)}
       >
-        {open.kind === 'status' && (
-          <div className="space-y-5">
-            <p className="text-gray-700">
-              {open.company.active
-                ? 'Its operators will no longer be able to log in, and its trips leave the search filters.'
-                : 'Its operators will be able to log in again.'}
-            </p>
-            <div className="flex flex-wrap justify-end gap-3">
-              <button type="button" className={secondaryButton} onClick={close}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={open.company.active ? dangerButton : primaryButton}
-                disabled={changeStatus.isPending}
-                onClick={() => changeStatus.mutate(open.company)}
-              >
-                {changeStatus.isPending ? 'Saving…' : open.company.active ? 'Deactivate' : 'Activate'}
-              </button>
-            </div>
-          </div>
-        )}
-      </Dialog>
+        <p className="text-gray-700">
+          {status?.active
+            ? 'Its operators will no longer be able to log in, and its trips leave the search filters.'
+            : 'Its operators will be able to log in again.'}
+        </p>
+      </ConfirmDialog>
     </div>
   )
 }

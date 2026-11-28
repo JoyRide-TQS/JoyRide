@@ -5,9 +5,8 @@ import { maintenanceTicketKeys, openMaintenanceTicket } from '../../../services/
 import { vehicleKeys } from '../../../services/vehicles'
 import type { MaintenancePriority, MaintenanceTicket, Vehicle } from '../../../types/operator'
 import { PRIORITIES } from '../../../utils/maintenance'
-import { primaryButton, secondaryButton } from '../../shared/ui'
 import { errorAttributes, formErrors, labelClass } from '../../shared/form'
-import { FieldError, FormError } from '../../shared/FormParts'
+import { FieldError, FormActions, FormError } from '../../shared/FormParts'
 
 const TITLE_MAX = 255
 const DESCRIPTION_MAX = 2000
@@ -141,14 +140,7 @@ export function OpenTicketForm({ vehicle, initialDescription = '', onCancel, onO
 
       <FormError message={formError} />
 
-      <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-        <button type="button" onClick={onCancel} className={secondaryButton}>
-          Cancel
-        </button>
-        <button type="submit" disabled={open.isPending} className={primaryButton}>
-          {open.isPending ? 'Opening…' : 'Open ticket'}
-        </button>
-      </div>
+      <FormActions submitLabel="Open ticket" pendingLabel="Opening…" pending={open.isPending} onCancel={onCancel} />
     </form>
   )
 }

@@ -5,9 +5,8 @@ import { registerVehicle, updateVehicle, vehicleKeys } from '../../../services/v
 import type { Hub, Vehicle, VehicleInput } from '../../../types/operator'
 import { LOCKED_STATES, STATE_LABELS } from '../../../utils/vehicleStates'
 import { OptionSelect } from '../OptionSelect'
-import { primaryButton, secondaryButton } from '../../shared/ui'
 import { errorAttributes, formErrors, labelClass } from '../../shared/form'
-import { FieldError, FormError } from '../../shared/FormParts'
+import { FieldError, FormActions, FormError } from '../../shared/FormParts'
 
 type Field = keyof VehicleInput
 
@@ -234,14 +233,11 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
 
       <FormError message={formError} />
 
-      <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-        <button type="button" onClick={onCancel} className={secondaryButton}>
-          Cancel
-        </button>
-        <button type="submit" disabled={save.isPending} className={primaryButton}>
-          {save.isPending ? 'Saving…' : vehicle ? 'Save changes' : 'Register vehicle'}
-        </button>
-      </div>
+      <FormActions
+        submitLabel={vehicle ? 'Save changes' : 'Register vehicle'}
+        pending={save.isPending}
+        onCancel={onCancel}
+      />
     </form>
   )
 }

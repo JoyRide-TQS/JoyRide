@@ -13,6 +13,11 @@ export const secondaryButton =
   'clip-corners border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-brand-navy hover:bg-gray-50 ' +
   'disabled:cursor-not-allowed disabled:opacity-60'
 
+/** The confirm button of an action that destroys or cannot be undone (Cancel trip, Deactivate). */
+export const dangerButton =
+  'clip-corners bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 ' +
+  'disabled:cursor-not-allowed disabled:opacity-60'
+
 /**
  * A card's main link, whose click area covers the whole card (the card is `relative`); other buttons on the card
  * need `relative z-10` to stay clickable above it.

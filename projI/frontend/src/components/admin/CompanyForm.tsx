@@ -2,9 +2,8 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { adminKeys, registerCompany, updateCompany } from '../../services/admin'
 import type { Company } from '../../types/admin'
-import { primaryButton, secondaryButton } from '../shared/ui'
 import { formErrors } from '../shared/form'
-import { FormError, FormField } from '../shared/FormParts'
+import { FormActions, FormError, FormField } from '../shared/FormParts'
 
 interface Values {
   name: string
@@ -174,14 +173,11 @@ export function CompanyForm({ company, onCancel, onSaved }: CompanyFormProps) {
 
       <FormError message={formError} />
 
-      <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-        <button type="button" onClick={onCancel} className={secondaryButton}>
-          Cancel
-        </button>
-        <button type="submit" disabled={save.isPending} className={primaryButton}>
-          {save.isPending ? 'Saving…' : company ? 'Save changes' : 'Register company'}
-        </button>
-      </div>
+      <FormActions
+        submitLabel={company ? 'Save changes' : 'Register company'}
+        pending={save.isPending}
+        onCancel={onCancel}
+      />
     </form>
   )
 }

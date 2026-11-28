@@ -1,5 +1,6 @@
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { errorAttributes, labelClass } from './form'
+import { primaryButton, secondaryButton } from './ui'
 
 /** The API's message about one input (400), under it; its id is the input's id followed by "-error". */
 export function FieldError({ id, message }: { id: string; message?: string }) {
@@ -52,6 +53,39 @@ export function FormError({ message, title, className = '' }: { message: string 
     <div role="alert" className={`border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800 ${className}`}>
       {title && <p className="font-semibold">{title}</p>}
       <p className={title ? 'mt-0.5' : undefined}>{message}</p>
+    </div>
+  )
+}
+
+interface FormActionsProps {
+  /** The submit button's text ("Register hub") */
+  submitLabel: string
+  /** Its text while the form is sent */
+  pendingLabel?: string
+  pending: boolean
+  /** Also disables the submit button, e.g. while nothing changed */
+  disabled?: boolean
+  cancelLabel?: string
+  onCancel: () => void
+}
+
+/** The end of a form, under a thin line: Cancel, and the button that sends the form. */
+export function FormActions({
+  submitLabel,
+  pendingLabel = 'Saving…',
+  pending,
+  disabled = false,
+  cancelLabel = 'Cancel',
+  onCancel,
+}: FormActionsProps) {
+  return (
+    <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
+      <button type="button" onClick={onCancel} className={secondaryButton}>
+        {cancelLabel}
+      </button>
+      <button type="submit" disabled={pending || disabled} className={primaryButton}>
+        {pending ? pendingLabel : submitLabel}
+      </button>
     </div>
   )
 }
