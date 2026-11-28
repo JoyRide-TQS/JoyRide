@@ -8,6 +8,7 @@ import {
   TICKET_STATE_LABELS,
 } from '../../../utils/maintenance'
 import { secondaryButton } from '../../shared/ui'
+import { tableHead } from '../ui'
 
 interface TicketTableProps {
   tickets: MaintenanceTicket[]
@@ -31,7 +32,7 @@ export function TicketTable({ tickets, busy, pendingId, onAssign, onStart, onClo
   return (
     <div className="mt-6 overflow-x-auto border border-gray-200 bg-white">
       <table className="w-full min-w-[72rem] text-left text-sm" aria-busy={busy}>
-        <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold tracking-wide text-brand-navy uppercase">
+        <thead className={tableHead}>
           <tr>
             <th scope="col" className="px-5 py-3">Ticket</th>
             <th scope="col" className="px-5 py-3">Vehicle</th>

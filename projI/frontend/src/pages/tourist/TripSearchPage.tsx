@@ -10,6 +10,7 @@ import { ApiError, apiErrorMessage } from '../../services/ApiError'
 import { getTripFilterOptions, searchTrips, tripKeys } from '../../services/trips'
 import type { TripSearchFilters } from '../../types/trip'
 import { isoDay } from '../../utils/tripFormat'
+import { LoadError } from '../../components/shared/PageParts'
 
 const route = getRouteApi('/tourist/')
 
@@ -131,20 +132,15 @@ function LoadingCards() {
  */
 function SearchError({ error, onRetry, onClear }: { error: Error; onRetry: () => void; onClear: () => void }) {
   const refusedFilter = error instanceof ApiError && error.status === 400
-  const message = apiErrorMessage(error, 'Something went wrong while searching for trips.')
-
   return (
-    <div role="alert" className="mt-5 border border-red-300 bg-red-50 px-6 py-5 text-red-800">
-      <p className="font-semibold">{refusedFilter ? 'One of the filters is not valid' : 'Could not load the trips'}</p>
-      <p className="mt-1 text-sm">{message}</p>
-      <button
-        type="button"
-        onClick={refusedFilter ? onClear : onRetry}
-        className="clip-corners mt-4 bg-brand-navy px-4 py-2 text-sm font-medium text-white hover:bg-brand-navy/85"
-      >
-        {refusedFilter ? 'Clear filters' : 'Try again'}
-      </button>
-    </div>
+    <LoadError
+      title={refusedFilter ? 'One of the filters is not valid' : 'Could not load the trips'}
+      error={error}
+      message={apiErrorMessage(error, 'Something went wrong while searching for trips.')}
+      onRetry={refusedFilter ? onClear : onRetry}
+      retryLabel={refusedFilter ? 'Clear filters' : 'Try again'}
+      className="mt-5"
+    />
   )
 }
 

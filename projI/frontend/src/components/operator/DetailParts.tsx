@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { Link, useCanGoBack, useRouter, type LinkProps } from '@tanstack/react-router'
-import { ApiError, apiErrorMessage } from '../../services/ApiError'
+import { ApiError } from '../../services/ApiError'
 import { ChevronIcon } from '../shared/icons'
-import { primaryButton } from '../shared/ui'
+import { LoadError } from '../shared/PageParts'
 
 const BACK_LINK =
   'inline-flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-brand-navy ' +
@@ -51,23 +51,11 @@ export function DetailsError({ what, error, onRetry }: { what: string; error: Er
   const status = error instanceof ApiError ? error.status : undefined
   const title =
     status === 404 ? `${what} not found` : status === 403 ? `This ${what.toLowerCase()} is not yours` : `Could not load the ${what.toLowerCase()}`
+  const known = status === 404 || status === 403
   const text =
-    status === 404
-      ? `This ${what.toLowerCase()} does not exist.`
-      : status === 403
-        ? `It belongs to another company.`
-        : apiErrorMessage(error, error.message)
-  return (
-    <div role="alert" className="mt-6 border border-red-300 bg-red-50 px-6 py-5 text-red-800">
-      <p className="font-semibold">{title}</p>
-      <p className="mt-1 text-sm">{text}</p>
-      {status !== 404 && status !== 403 && (
-        <button type="button" onClick={onRetry} className={`${primaryButton} mt-4`}>
-          Try again
-        </button>
-      )}
-    </div>
-  )
+    status === 404 ? `This ${what.toLowerCase()} does not exist.` : status === 403 ? 'It belongs to another company.' : undefined
+  // Trying again would not help when the item does not exist or is not the operator's
+  return <LoadError title={title} error={error} message={text} onRetry={known ? undefined : onRetry} />
 }
 
 /** A labelled value in a details panel. */

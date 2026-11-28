@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { tableHead } from '../ui'
 
 /**
  * A section of the operator's dashboard: a title with how many items it lists, an optional control on the right and
@@ -56,7 +57,7 @@ export function DashboardTable({ label, head, children }: { label: string; head:
   return (
     <div className="mt-4 overflow-x-auto border border-gray-200 bg-white">
       <table aria-label={label} className="w-full min-w-[48rem] text-left text-sm">
-        <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold tracking-wide text-brand-navy uppercase">
+        <thead className={tableHead}>
           <tr>
             {head.map((column) => (
               <th key={column.text} scope="col" className="px-5 py-3">

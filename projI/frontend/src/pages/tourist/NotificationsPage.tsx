@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { MessageCard } from '../../components/notifications/MessageCard'
-import { Notice } from '../../components/shared/PageParts'
+import { LoadError, Notice } from '../../components/shared/PageParts'
 import { primaryButton } from '../../components/shared/ui'
 import { BellIcon, CalendarIcon, ClockIcon, CloseIcon, MessageIcon, VehicleIcon } from '../../components/shared/icons'
 import { useMarkRead } from '../../hooks/useMarkRead'
@@ -54,19 +54,12 @@ export function NotificationsPage() {
           </ul>
         )}
         {query.isError && (
-          <div role="alert" className="border border-red-300 bg-red-50 px-6 py-5 text-red-800">
-            <p className="font-semibold">Could not load your notifications</p>
-            <p className="mt-1 text-sm">
-              {apiErrorMessage(query.error, 'Something went wrong. Check your connection.')}
-            </p>
-            <button
-              type="button"
-              onClick={() => void query.refetch()}
-              className="clip-corners mt-4 bg-brand-navy px-4 py-2 text-sm font-medium text-white hover:bg-brand-navy/85"
-            >
-              Try again
-            </button>
-          </div>
+          <LoadError
+            title="Could not load your notifications"
+            error={query.error}
+            onRetry={() => void query.refetch()}
+            className=""
+          />
         )}
         {loaded && notifications.length === 0 && (
           <div className="flex flex-col items-center border border-dashed border-gray-300 px-6 py-16 text-center">
