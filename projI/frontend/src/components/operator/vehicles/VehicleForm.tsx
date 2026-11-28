@@ -1,12 +1,13 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useVehicleOptions } from '../../../hooks/useVehicleOptions'
-import { ApiError } from '../../../services/ApiError'
 import { registerVehicle, updateVehicle, vehicleKeys } from '../../../services/vehicles'
 import type { Hub, Vehicle, VehicleInput } from '../../../types/operator'
 import { LOCKED_STATES, STATE_LABELS } from '../../../utils/vehicleStates'
 import { OptionSelect } from '../OptionSelect'
-import { errorMessage, primaryButton, secondaryButton } from '../../shared/ui'
+import { primaryButton, secondaryButton } from '../../shared/ui'
+import { errorAttributes, formErrors, labelClass } from '../../shared/form'
+import { FieldError, FormError } from '../../shared/FormParts'
 
 type Field = keyof VehicleInput
 
@@ -22,11 +23,6 @@ const EMPTY: Values = {
   hubId: '',
   description: '',
 }
-
-const inputClass =
-  'mt-1 block w-full border bg-white px-3 py-2 focus:border-brand-navy focus:ring-2 focus:ring-brand-navy/20 ' +
-  'focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500'
-const labelClass = 'block text-sm font-medium text-gray-700'
 
 function toValues(vehicle: Vehicle): Values {
   return {
@@ -91,8 +87,7 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
     },
   })
 
-  const fieldErrors = save.error instanceof ApiError ? save.error.fieldErrors : {}
-  const formError = save.isError && Object.keys(fieldErrors).length === 0 ? save.error : null
+  const { fieldErrors, formError } = formErrors(save, 'Could not save the vehicle. Check your connection and try again.')
 
   function set(field: Field, value: string) {
     setValues((current) => ({ ...current, [field]: value }))
@@ -110,9 +105,7 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
       name: field,
       value: values[field],
       onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => set(field, event.target.value),
-      'aria-invalid': error ? true : undefined,
-      'aria-describedby': error ? `vehicle-${field}-error` : undefined,
-      className: `${inputClass} ${error ? 'border-red-400' : 'border-gray-300'}`,
+      ...errorAttributes(`vehicle-${field}`, error),
     }
   }
 
@@ -156,7 +149,7 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
               The code can't be changed.
             </p>
           ) : (
-            <FieldError field="code" message={fieldErrors.code} />
+            <FieldError id="vehicle-code" message={fieldErrors.code} />
           )}
         </div>
         <div>
@@ -175,7 +168,7 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
               The type can't be changed.
             </p>
           ) : (
-            <FieldError field="type" message={fieldErrors.type} />
+            <FieldError id="vehicle-type" message={fieldErrors.type} />
           )}
         </div>
       </div>
@@ -191,7 +184,7 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
             placeholder="Choose an energy type"
             disabled={locked}
           />
-          <FieldError field="energyType" message={fieldErrors.energyType} />
+          <FieldError id="vehicle-energyType" message={fieldErrors.energyType} />
         </div>
         <div>
           <label htmlFor="vehicle-licenceCategory" className={labelClass}>
@@ -203,7 +196,7 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
             placeholder="Choose a licence category"
             disabled={locked}
           />
-          <FieldError field="licenceCategory" message={fieldErrors.licenceCategory} />
+          <FieldError id="vehicle-licenceCategory" message={fieldErrors.licenceCategory} />
         </div>
       </div>
 
@@ -213,7 +206,7 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
             Seats
           </label>
           <input {...fieldProps('seatCapacity')} type="number" required min={1} step={1} placeholder="20" />
-          <FieldError field="seatCapacity" message={fieldErrors.seatCapacity} />
+          <FieldError id="vehicle-seatCapacity" message={fieldErrors.seatCapacity} />
         </div>
         <div className="sm:col-span-2">
           <label htmlFor="vehicle-hubId" className={labelClass}>
@@ -225,7 +218,7 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
             </option>
             {hubs.map(hubOption)}
           </select>
-          <FieldError field="hubId" message={fieldErrors.hubId} />
+          <FieldError id="vehicle-hubId" message={fieldErrors.hubId} />
         </div>
       </div>
 
@@ -234,16 +227,12 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
           Description <span className="font-normal text-gray-500">(optional)</span>
         </label>
         <input {...fieldProps('description')} maxLength={255} placeholder="Blue moliceiro with a painted bow" />
-        <FieldError field="description" message={fieldErrors.description} />
+        <FieldError id="vehicle-description" message={fieldErrors.description} />
       </div>
 
       {!vehicle && <p className="text-sm text-gray-500">New vehicles start inactive: activate them when they're ready.</p>}
 
-      {formError && (
-        <p role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {errorMessage(formError, 'Could not save the vehicle. Check your connection and try again.')}
-        </p>
-      )}
+      <FormError message={formError} />
 
       <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
         <button type="button" onClick={onCancel} className={secondaryButton}>
@@ -254,14 +243,5 @@ export function VehicleForm({ hubs, vehicleCounts, vehicle, onCancel, onSaved }:
         </button>
       </div>
     </form>
-  )
-}
-
-function FieldError({ field, message }: { field: Field; message?: string }) {
-  if (!message) return null
-  return (
-    <p id={`vehicle-${field}-error`} className="mt-1 text-sm text-red-700">
-      {message}
-    </p>
   )
 }

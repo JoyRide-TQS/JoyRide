@@ -1,11 +1,12 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
-import { ApiError, apiErrorMessage } from '../../../services/ApiError'
 import { reportProblem } from '../../../services/problemReports'
 import type { DashboardBooking } from '../../../types/dashboard'
 import { formatDay, formatTime, vehicleLabel } from '../../../utils/tripFormat'
 import { Dialog } from '../../shared/Dialog'
 import { primaryButton, secondaryButton } from '../../shared/ui'
+import { errorAttributes, formErrors } from '../../shared/form'
+import { FormError } from '../../shared/FormParts'
 
 const DESCRIPTION_MAX = 2000
 
@@ -38,9 +39,8 @@ function ReportProblemForm({ booking, onClose, onReported }: ReportProblemFormPr
   })
 
   // A description the API refuses is shown under the field (400), any other reason above the buttons
-  const refused = report.error instanceof ApiError ? report.error.fieldErrors.description : undefined
-  const fieldError = isEmpty ? 'Describe the problem.' : refused
-  const formError = report.isError && !refused ? report.error : null
+  const { fieldErrors, formError } = formErrors(report, 'Could not send the report. Check your connection and try again.')
+  const fieldError = isEmpty ? 'Describe the problem.' : fieldErrors.description
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -77,11 +77,8 @@ function ReportProblemForm({ booking, onClose, onReported }: ReportProblemFormPr
           required
           maxLength={DESCRIPTION_MAX}
           placeholder="The left door does not close"
-          aria-invalid={fieldError ? true : undefined}
+          {...errorAttributes('problem-description', fieldError)}
           aria-describedby={fieldError ? 'problem-description-error' : 'problem-description-count'}
-          className={`mt-1 block w-full border bg-white px-3 py-2 focus:border-brand-navy focus:ring-2 focus:ring-brand-navy/20 focus:outline-none ${
-            fieldError ? 'border-red-400' : 'border-gray-300'
-          }`}
         />
         <p id="problem-description-count" className="mt-1 text-right text-xs text-gray-500">
           {description.length}/{DESCRIPTION_MAX}
@@ -93,11 +90,7 @@ function ReportProblemForm({ booking, onClose, onReported }: ReportProblemFormPr
         )}
       </div>
 
-      {formError && (
-        <p role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {apiErrorMessage(formError, 'Could not send the report. Check your connection and try again.')}
-        </p>
-      )}
+      <FormError message={formError} />
 
       <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
         <button type="button" onClick={onClose} className={secondaryButton}>

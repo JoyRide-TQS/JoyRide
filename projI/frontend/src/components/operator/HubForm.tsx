@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ApiError } from '../../services/ApiError'
 import { createHub, hubKeys, updateHub } from '../../services/hubs'
 import type { Hub, HubInput } from '../../types/operator'
 import { HubLocationMap } from './HubLocationMap'
 import { useGeocoding, type GeocodeState } from './useGeocoding'
-import { errorMessage, primaryButton, secondaryButton } from '../shared/ui'
+import { primaryButton, secondaryButton } from '../shared/ui'
+import { errorAttributes, formErrors, labelClass } from '../shared/form'
+import { FieldError, FormError } from '../shared/FormParts'
 
 type Field = keyof HubInput
 
@@ -21,11 +22,6 @@ const EMPTY: Values = {
   openingHours: '09:00',
   closingHours: '19:00',
 }
-
-const inputClass =
-  'mt-1 block w-full border bg-white px-3 py-2 focus:border-brand-navy focus:ring-2 focus:ring-brand-navy/20 ' +
-  'focus:outline-none'
-const labelClass = 'block text-sm font-medium text-gray-700'
 
 function toValues(hub: Hub): Values {
   return {
@@ -95,8 +91,7 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
     },
   })
 
-  const fieldErrors = save.error instanceof ApiError ? save.error.fieldErrors : {}
-  const formError = save.isError && Object.keys(fieldErrors).length === 0 ? save.error : null
+  const { fieldErrors, formError } = formErrors(save, 'Could not save the hub. Check your connection and try again.')
   const closesAfterMidnight = values.closingHours !== '' && values.closingHours < values.openingHours
 
   function set(field: Field, value: string) {
@@ -138,9 +133,7 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
       name: field,
       value: values[field],
       onChange: (event: ChangeEvent<HTMLInputElement>) => set(field, event.target.value),
-      'aria-invalid': error ? true : undefined,
-      'aria-describedby': error ? `hub-${field}-error` : undefined,
-      className: `${inputClass} ${error ? 'border-red-400' : 'border-gray-300'}`,
+      ...errorAttributes(`hub-${field}`, error),
     }
   }
 
@@ -151,7 +144,7 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
           Name
         </label>
         <input {...fieldProps('name')} required maxLength={255} placeholder="Hub Ria" />
-        <FieldError field="name" message={fieldErrors.name} />
+        <FieldError id="hub-name" message={fieldErrors.name} />
       </div>
 
       <div>
@@ -165,7 +158,7 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
           maxLength={255}
           placeholder="Canal Central, Aveiro"
         />
-        <FieldError field="address" message={fieldErrors.address} />
+        <FieldError id="hub-address" message={fieldErrors.address} />
         <AddressSuggestion state={geocoding.state} address={values.address} onUse={applyAddress} />
       </div>
 
@@ -190,7 +183,7 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
             step="0.000001"
             placeholder="40.641100"
           />
-          <FieldError field="latitude" message={fieldErrors.latitude} />
+          <FieldError id="hub-latitude" message={fieldErrors.latitude} />
         </div>
         <div>
           <label htmlFor="hub-longitude" className={labelClass}>
@@ -205,7 +198,7 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
             step="0.000001"
             placeholder="-8.653600"
           />
-          <FieldError field="longitude" message={fieldErrors.longitude} />
+          <FieldError id="hub-longitude" message={fieldErrors.longitude} />
         </div>
       </div>
 
@@ -215,21 +208,21 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
             Maximum vehicles
           </label>
           <input {...fieldProps('maxVehicles')} type="number" required min={1} step={1} placeholder="10" />
-          <FieldError field="maxVehicles" message={fieldErrors.maxVehicles} />
+          <FieldError id="hub-maxVehicles" message={fieldErrors.maxVehicles} />
         </div>
         <div>
           <label htmlFor="hub-openingHours" className={labelClass}>
             Opens at
           </label>
           <input {...fieldProps('openingHours')} type="time" required />
-          <FieldError field="openingHours" message={fieldErrors.openingHours} />
+          <FieldError id="hub-openingHours" message={fieldErrors.openingHours} />
         </div>
         <div>
           <label htmlFor="hub-closingHours" className={labelClass}>
             Closes at
           </label>
           <input {...fieldProps('closingHours')} type="time" required />
-          <FieldError field="closingHours" message={fieldErrors.closingHours} />
+          <FieldError id="hub-closingHours" message={fieldErrors.closingHours} />
         </div>
       </div>
       <p className="text-sm text-gray-500">
@@ -237,11 +230,7 @@ export function HubForm({ hub, onCancel, onSaved }: HubFormProps) {
         {closesAfterMidnight && ' The closing time is earlier than the opening time, so the hub closes after midnight.'}
       </p>
 
-      {formError && (
-        <p role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {errorMessage(formError, 'Could not save the hub. Check your connection and try again.')}
-        </p>
-      )}
+      <FormError message={formError} />
 
       <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
         <button type="button" onClick={onCancel} className={secondaryButton}>
@@ -317,13 +306,4 @@ function coordinate(value: string): number | null {
   if (value.trim() === '') return null
   const number = Number(value)
   return Number.isFinite(number) ? number : null
-}
-
-function FieldError({ field, message }: { field: Field; message?: string }) {
-  if (!message) return null
-  return (
-    <p id={`hub-${field}-error`} className="mt-1 text-sm text-red-700">
-      {message}
-    </p>
-  )
 }

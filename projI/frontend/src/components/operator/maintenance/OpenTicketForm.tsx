@@ -1,20 +1,16 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ApiError } from '../../../services/ApiError'
 import { companyTripKeys } from '../../../services/companyTrips'
 import { maintenanceTicketKeys, openMaintenanceTicket } from '../../../services/maintenanceTickets'
 import { vehicleKeys } from '../../../services/vehicles'
 import type { MaintenancePriority, MaintenanceTicket, Vehicle } from '../../../types/operator'
 import { PRIORITIES } from '../../../utils/maintenance'
-import { errorMessage, primaryButton, secondaryButton } from '../../shared/ui'
+import { primaryButton, secondaryButton } from '../../shared/ui'
+import { errorAttributes, formErrors, labelClass } from '../../shared/form'
+import { FieldError, FormError } from '../../shared/FormParts'
 
 const TITLE_MAX = 255
 const DESCRIPTION_MAX = 2000
-
-const inputClass =
-  'mt-1 block w-full border bg-white px-3 py-2 focus:border-brand-navy focus:ring-2 focus:ring-brand-navy/20 ' +
-  'focus:outline-none'
-const labelClass = 'block text-sm font-medium text-gray-700'
 
 interface OpenTicketFormProps {
   vehicle: Vehicle
@@ -52,8 +48,7 @@ export function OpenTicketForm({ vehicle, initialDescription = '', onCancel, onO
     },
   })
 
-  const fieldErrors = open.error instanceof ApiError ? open.error.fieldErrors : {}
-  const formError = open.isError && Object.keys(fieldErrors).length === 0 ? open.error : null
+  const { fieldErrors, formError } = formErrors(open, 'Could not open the ticket. Check your connection and try again.')
   const priorityError = noPriority ? 'Choose a priority.' : fieldErrors.priority
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -86,11 +81,9 @@ export function OpenTicketForm({ vehicle, initialDescription = '', onCancel, onO
           maxLength={TITLE_MAX}
           autoComplete="off"
           placeholder="Flat tyre"
-          aria-invalid={fieldErrors.title ? true : undefined}
-          aria-describedby={fieldErrors.title ? 'ticket-title-error' : undefined}
-          className={`${inputClass} ${fieldErrors.title ? 'border-red-400' : 'border-gray-300'}`}
+          {...errorAttributes('ticket-title', fieldErrors.title)}
         />
-        <FieldError id="ticket-title-error" message={fieldErrors.title} />
+        <FieldError id="ticket-title" message={fieldErrors.title} />
       </div>
 
       <div>
@@ -105,14 +98,13 @@ export function OpenTicketForm({ vehicle, initialDescription = '', onCancel, onO
           rows={4}
           maxLength={DESCRIPTION_MAX}
           placeholder="What is wrong with the vehicle?"
-          aria-invalid={fieldErrors.description ? true : undefined}
+          {...errorAttributes('ticket-description', fieldErrors.description)}
           aria-describedby={fieldErrors.description ? 'ticket-description-error' : 'ticket-description-count'}
-          className={`${inputClass} ${fieldErrors.description ? 'border-red-400' : 'border-gray-300'}`}
         />
         <p id="ticket-description-count" className="mt-1 text-right text-xs text-gray-500">
           {description.length}/{DESCRIPTION_MAX}
         </p>
-        <FieldError id="ticket-description-error" message={fieldErrors.description} />
+        <FieldError id="ticket-description" message={fieldErrors.description} />
       </div>
 
       <fieldset
@@ -144,14 +136,10 @@ export function OpenTicketForm({ vehicle, initialDescription = '', onCancel, onO
             </label>
           ))}
         </div>
-        <FieldError id="ticket-priority-error" message={priorityError} />
+        <FieldError id="ticket-priority" message={priorityError} />
       </fieldset>
 
-      {formError && (
-        <p role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {errorMessage(formError, 'Could not open the ticket. Check your connection and try again.')}
-        </p>
-      )}
+      <FormError message={formError} />
 
       <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
         <button type="button" onClick={onCancel} className={secondaryButton}>
@@ -162,14 +150,5 @@ export function OpenTicketForm({ vehicle, initialDescription = '', onCancel, onO
         </button>
       </div>
     </form>
-  )
-}
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null
-  return (
-    <p id={id} className="mt-1 text-sm text-red-700">
-      {message}
-    </p>
   )
 }

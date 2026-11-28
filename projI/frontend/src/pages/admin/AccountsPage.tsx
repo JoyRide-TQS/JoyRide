@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AccountProfileForm, AccountRolesForm, CreateAccountForm } from '../../components/admin/AccountForms'
-import { inputClass } from '../../components/admin/FormField'
 import { Initial } from '../../components/admin/Initial'
 import { StatusBadge } from '../../components/admin/StatusBadge'
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
@@ -12,6 +11,7 @@ import { errorMessage, primaryButton, secondaryButton } from '../../components/s
 import type { Role } from '../../contexts/AuthContext'
 import { adminKeys, listAccounts, setAccountEnabled } from '../../services/admin'
 import type { Account } from '../../types/admin'
+import { inputClass } from '../../components/shared/form'
 
 const PAGE_SIZE = 20
 /** How long typing must pause before the accounts are searched. */

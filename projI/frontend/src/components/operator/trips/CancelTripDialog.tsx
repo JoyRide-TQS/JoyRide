@@ -3,6 +3,7 @@ import { cancelCompanyTrip, companyTripKeys } from '../../../services/companyTri
 import type { CompanyTrip } from '../../../types/operator'
 import { Dialog } from '../../shared/Dialog'
 import { errorMessage, secondaryButton } from '../../shared/ui'
+import { FormError } from '../../shared/FormParts'
 
 const dangerButton =
   'clip-corners bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 ' +
@@ -45,11 +46,7 @@ export function CancelTripDialog({ trip, open, onClose, onCancelled }: CancelTri
         <li>notifies every tourist who booked it.</li>
       </ul>
 
-      {cancel.isError && (
-        <p role="alert" className="mt-4 border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {errorMessage(cancel.error, 'Could not cancel the trip. Check your connection and try again.')}
-        </p>
-      )}
+      <FormError message={cancel.isError ? errorMessage(cancel.error, 'Could not cancel the trip. Check your connection and try again.') : null} className="mt-4" />
 
       <div className="mt-6 flex flex-wrap justify-end gap-3">
         <button type="button" className={secondaryButton} onClick={close}>

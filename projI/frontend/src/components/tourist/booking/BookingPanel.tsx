@@ -6,6 +6,7 @@ import { formatLongDay, formatPrice, formatTime } from '../../../utils/tripForma
 import { CalendarIcon, CheckIcon } from '../../shared/icons'
 import { BookButton } from './BookButton'
 import { SeatPicker } from './SeatPicker'
+import { FormError } from '../../shared/FormParts'
 
 interface BookingPanelProps {
   trip: TripDetails
@@ -77,12 +78,7 @@ export function BookingPanel({
         </>
       )}
 
-      {error && (
-        <div role="alert" className="mt-4 border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <p className="font-semibold">Could not book this trip</p>
-          <p className="mt-0.5">{apiErrorMessage(error, error.message)}</p>
-        </div>
-      )}
+      <FormError title="Could not book this trip" message={error ? apiErrorMessage(error, error.message) : null} className="mt-4" />
 
       <ul className="mt-6 space-y-4 border-t border-gray-100 pt-6">
         <Assurance title="Seats held for 15 minutes">

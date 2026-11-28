@@ -3,6 +3,7 @@ import type { Itinerary } from '../../../types/itinerary'
 import { formatLongDay, formatPrice, seatsLabel } from '../../../utils/tripFormat'
 import { CalendarIcon } from '../../shared/icons'
 import { GroupSeats } from './GroupSeats'
+import { FormError } from '../../shared/FormParts'
 
 interface ItinerarySummaryProps {
   /** The draft, or null before the tourist starts one */
@@ -63,12 +64,7 @@ export function ItinerarySummary({
         {booking ? 'Booking…' : 'Book itinerary'}
       </button>
 
-      {bookError && (
-        <div role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <p className="font-semibold">Could not book your itinerary</p>
-          <p className="mt-0.5">{apiErrorMessage(bookError, bookError.message)}</p>
-        </div>
-      )}
+      <FormError title="Could not book your itinerary" message={bookError ? apiErrorMessage(bookError, bookError.message) : null} />
 
       {draft && (
         <button

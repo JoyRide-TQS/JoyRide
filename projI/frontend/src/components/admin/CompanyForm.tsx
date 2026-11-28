@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ApiError } from '../../services/ApiError'
 import { adminKeys, registerCompany, updateCompany } from '../../services/admin'
 import type { Company } from '../../types/admin'
-import { errorMessage, primaryButton, secondaryButton } from '../shared/ui'
-import { FormError, FormField } from './FormField'
+import { primaryButton, secondaryButton } from '../shared/ui'
+import { formErrors } from '../shared/form'
+import { FormError, FormField } from '../shared/FormParts'
 
 interface Values {
   name: string
@@ -65,11 +65,7 @@ export function CompanyForm({ company, onCancel, onSaved }: CompanyFormProps) {
     },
   })
 
-  const fieldErrors = save.error instanceof ApiError ? save.error.fieldErrors : {}
-  const formError =
-    save.isError && Object.keys(fieldErrors).length === 0
-      ? errorMessage(save.error, 'Could not save the company. Check your connection and try again.')
-      : null
+  const { fieldErrors, formError } = formErrors(save, 'Could not save the company. Check your connection and try again.')
 
   function set(field: keyof Values) {
     return (value: string) => setValues((current) => ({ ...current, [field]: value }))

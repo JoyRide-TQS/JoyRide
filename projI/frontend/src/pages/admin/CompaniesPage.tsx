@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CompanyForm } from '../../components/admin/CompanyForm'
-import { inputClass } from '../../components/admin/FormField'
 import { Initial } from '../../components/admin/Initial'
 import { StatusBadge } from '../../components/admin/StatusBadge'
 import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
@@ -11,6 +10,7 @@ import { EmptyState, LoadError, Notice } from '../../components/shared/PageParts
 import { errorMessage, primaryButton, secondaryButton } from '../../components/shared/ui'
 import { adminKeys, listCompanies, setCompanyActive } from '../../services/admin'
 import type { Company } from '../../types/admin'
+import { inputClass } from '../../components/shared/form'
 
 /** The form or confirmation on top of the page, if any. */
 type Open =
