@@ -17,9 +17,11 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import ua.tqs.joyride.config.OpenApiConfig;
 import ua.tqs.joyride.dto.tourist.CartPaymentRequest;
 import ua.tqs.joyride.dto.tourist.PaymentDetailsResponse;
 import ua.tqs.joyride.dto.tourist.PaymentRequest;
@@ -31,27 +33,26 @@ import ua.tqs.joyride.service.payment.PaymentService;
  * confirm anything: Stripe reports the result through its webhook (BR24).
  */
 @RestController
+@SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1")
 @PreAuthorize("hasRole('TOURIST')")
 @Tag(name = "Payments", description = "Online payments of bookings and itineraries")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = PaymentController.PROBLEM_JSON,
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON,
                 schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not a tourist",
-        content = @Content(mediaType = PaymentController.PROBLEM_JSON,
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON,
                 schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "400", description = "Missing payment method (or bookings, for the cart)",
-        content = @Content(mediaType = PaymentController.PROBLEM_JSON,
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON,
                 schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "422", description = "Cannot be paid (e.g. EXPIRED, BR15); the detail says why",
-        content = @Content(mediaType = PaymentController.PROBLEM_JSON,
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON,
                 schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "502", description = "The payment provider did not answer; nothing was charged",
-        content = @Content(mediaType = PaymentController.PROBLEM_JSON,
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON,
                 schema = @Schema(implementation = ProblemDetail.class)))
 public class PaymentController {
-
-    static final String PROBLEM_JSON = "application/problem+json";
 
     private final PaymentService paymentService;
 
@@ -67,7 +68,7 @@ public class PaymentController {
                     + "for it until Stripe's report arrives.")
     @ApiResponse(responseCode = "200", description = "The payment")
     @ApiResponse(responseCode = "404", description = "No such payment among the tourist's own",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public PaymentDetailsResponse getPayment(@PathVariable UUID id) {
         return paymentService.getPayment(id);
     }
@@ -81,7 +82,7 @@ public class PaymentController {
                     + "bookings while the payment waits for Stripe, it answers the same payment.")
     @ApiResponse(responseCode = "201", description = "The payment, waiting for Stripe")
     @ApiResponse(responseCode = "404", description = "A booking is not among the tourist's own",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<PaymentResponse> payCart(@Valid @RequestBody CartPaymentRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(paymentService.payBookings(request.bookingIds(), request.method()));
@@ -94,7 +95,7 @@ public class PaymentController {
                     + "Asked again while the payment waits for Stripe, it answers the same payment.")
     @ApiResponse(responseCode = "201", description = "The payment, waiting for Stripe")
     @ApiResponse(responseCode = "404", description = "No such booking among the tourist's own",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<PaymentResponse> payBooking(@PathVariable UUID id,
             @Valid @RequestBody PaymentRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(paymentService.payBooking(id, request));
@@ -106,7 +107,7 @@ public class PaymentController {
                     + "confirms it. Refused when any of its bookings is no longer waiting for payment.")
     @ApiResponse(responseCode = "201", description = "The payment, waiting for Stripe")
     @ApiResponse(responseCode = "404", description = "No such itinerary among the tourist's own",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<PaymentResponse> payItinerary(@PathVariable UUID id,
             @Valid @RequestBody PaymentRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(paymentService.payItinerary(id, request));

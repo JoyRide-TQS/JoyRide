@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
 
 /**
@@ -19,4 +20,9 @@ public record BookingResponse(
         BigDecimal price,
         BookingState status,
         Instant expiresAt) {
+
+    public static BookingResponse from(Booking booking) {
+        return new BookingResponse(booking.getId(), booking.getTrip().getId(), booking.getSeats(), booking.getPrice(),
+                booking.getStatus().getStatus(), booking.getExpiresAt());
+    }
 }

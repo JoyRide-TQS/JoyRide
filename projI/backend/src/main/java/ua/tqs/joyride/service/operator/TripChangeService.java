@@ -124,7 +124,7 @@ public class TripChangeService {
         if (driver != null) {
             List<Trip> clashes = trips.findClashesOfDriver(driver.getId(), trip.getId(), from, until);
             if (!clashes.isEmpty()) {
-                throw unavailable("driver " + driver.getFname() + " " + driver.getLname(), clashes.getFirst());
+                throw unavailable("driver " + driver.fullName(), clashes.getFirst());
             }
         }
     }

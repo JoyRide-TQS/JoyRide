@@ -13,7 +13,7 @@ import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
-import ua.tqs.joyride.repository.AdminRepository;
+import ua.tqs.joyride.repository.admin.AdminRepository;
 import ua.tqs.joyride.repository.NotificationRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
 

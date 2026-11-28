@@ -1,6 +1,5 @@
 package ua.tqs.joyride.service.tourist;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
@@ -13,15 +12,14 @@ import org.springframework.transaction.annotation.Transactional;
 import ua.tqs.joyride.dto.tourist.ItineraryResponse;
 import ua.tqs.joyride.dto.tourist.ItineraryTripResponse;
 import ua.tqs.joyride.dto.tourist.TripAvailability;
-import ua.tqs.joyride.entity.Itinerary;
-import ua.tqs.joyride.entity.ItineraryState;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
-import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.tourist.Booking;
+import ua.tqs.joyride.entity.tourist.Itinerary;
+import ua.tqs.joyride.entity.tourist.ItineraryState;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
-import ua.tqs.joyride.repository.ItineraryRepository;
+import ua.tqs.joyride.repository.tourist.ItineraryRepository;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.UserRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
@@ -234,23 +232,13 @@ public class ItineraryService {
         Instant now = clock.instant();
         List<ItineraryTripResponse> tripResponses = itinerary.getTrips().stream()
                 .sorted(Comparator.comparing(Trip::getScheduledStart))
-                .map(trip -> toResponse(trip, itinerary, now))
+                .map(trip -> toTripResponse(trip, itinerary, now))
                 .toList();
-        BigDecimal pricePerPerson = itinerary.getTrips().stream()
-                .map(Trip::getPrice)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        boolean bookable = itinerary.getStatus() == ItineraryState.DRAFT && !tripResponses.isEmpty()
-                && tripResponses.stream().allMatch(trip -> trip.availability() == TripAvailability.AVAILABLE);
-        return new ItineraryResponse(itinerary.getId(), itinerary.getStatus(), itinerary.getSeats(),
-                pricePerPerson.multiply(BigDecimal.valueOf(itinerary.getSeats())), bookable, tripResponses);
+        return ItineraryResponse.from(itinerary, tripResponses);
     }
 
-    /** The vehicle type is null once the trip has lost its vehicle (shown as {@link TripAvailability#NOT_OFFERED}). */
-    private ItineraryTripResponse toResponse(Trip trip, Itinerary itinerary, Instant now) {
+    private ItineraryTripResponse toTripResponse(Trip trip, Itinerary itinerary, Instant now) {
         int seatsLeft = bookingService.seatsLeft(trip, now);
-        TripAvailability availability = availability(trip, itinerary, seatsLeft, now);
-        VehicleCategory vehicleType = trip.getVehicle() == null ? null : trip.getVehicle().getType().getType();
-        return new ItineraryTripResponse(trip.getId(), trip.getTitle(), trip.getCompany().getName(), vehicleType,
-                trip.getHub().getName(), trip.getScheduledStart(), trip.getScheduledEnd(), trip.getPrice(), seatsLeft, availability, availability.reason());
+        return ItineraryTripResponse.from(trip, seatsLeft, availability(trip, itinerary, seatsLeft, now));
     }
 }

@@ -1,6 +1,5 @@
 package ua.tqs.joyride.controller.operator;
 
-import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
@@ -12,15 +11,17 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import ua.tqs.joyride.config.OpenApiConfig;
+import ua.tqs.joyride.controller.ApiResponses;
 import ua.tqs.joyride.dto.operator.DriverRequest;
 import ua.tqs.joyride.dto.operator.DriverResponse;
 import ua.tqs.joyride.service.operator.DriverService;
@@ -29,12 +30,13 @@ import ua.tqs.joyride.service.operator.DriverService;
  * Drivers of the logged-in operator's company (SCRUM-53). Drivers have no account on the platform.
  */
 @RestController
+@SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/drivers")
 @Tag(name = "Drivers", description = "Register the drivers of the operator's company")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not an operator, or the driver belongs to another company (BR3)",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 public class DriverController {
 
     private final DriverService driverService;
@@ -67,8 +69,6 @@ public class DriverController {
     @ApiResponse(responseCode = "422", description = "The licence has expired (BR34)")
     public ResponseEntity<DriverResponse> registerDriver(@Valid @RequestBody DriverRequest request) {
         DriverResponse created = driverService.registerDriver(request);
-        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{id}").buildAndExpand(created.id()).toUri();
-        return ResponseEntity.created(location).body(created);
+        return ApiResponses.created(created.id(), created);
     }
 }

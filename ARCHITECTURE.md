@@ -46,8 +46,8 @@ Package `ua.tqs.joyride`, layered `controller` → `service` → `repository`, w
 | `controller` | REST endpoints, grouped by role: `tourist`, `operator`, `admin`, `payment` (Stripe webhook). No business logic. |
 | `dto` | Request and response bodies; JPA entities never leave the backend. |
 | `service` | Business rules, grouped like the controllers (see below). Pure rules sit in `*Rules` classes with unit tests. |
-| `repository` | Spring Data JPA repositories and read-model queries (`tripsearch`, dashboard rows). |
-| `entity` | JPA entities. |
+| `repository` | Spring Data JPA repositories and read-model queries (`tripsearch`, dashboard rows), grouped by domain area. |
+| `entity` | JPA entities, grouped by domain area (`admin`, `health`, `operator`, `payment`, `tourist`). |
 | `adapter` | Implementations of the ports that talk to the outside: `payment` (Stripe, fake), `email` (EmailJS, fake) and `health` (probes). |
 | `identity` | `AccountDirectory` port and its Keycloak admin API adapter (`identity.keycloak`). |
 | `security` | Token to user: `CurrentUserProvider` port, `KeycloakCurrentUserProvider`, role converter. |
@@ -70,7 +70,7 @@ The diagram's service boxes map to these packages:
 | Dashboards | `service.tourist.DashboardService`, `service.operator.OperatorDashboardService`, `RevenueService`, `service.health` (platform health) |
 
 Cross-cutting: `NotificationService` (in-app notifications), `CompanyRulesService` and `RulesOfUseLookup` (each
-company's rules of use).
+company's rules of use), `OperatorAccess` (operator and BR3 ownership checks).
 
 ### Ports and adapters
 

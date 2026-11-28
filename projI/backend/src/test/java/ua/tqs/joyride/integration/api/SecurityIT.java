@@ -36,7 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.entity.User;
-import ua.tqs.joyride.repository.AdminRepository;
+import ua.tqs.joyride.repository.admin.AdminRepository;
 import ua.tqs.joyride.repository.UserRepository;
 import ua.tqs.joyride.repository.operator.OperatorRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;

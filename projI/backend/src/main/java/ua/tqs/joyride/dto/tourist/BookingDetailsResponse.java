@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import ua.tqs.joyride.entity.operator.VehicleCategory;
+import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
 
 /**
@@ -25,6 +26,12 @@ public record BookingDetailsResponse(
         UUID itineraryId,
         Trip trip) {
 
+    public static BookingDetailsResponse from(Booking booking, BookingState status) {
+        return new BookingDetailsResponse(booking.getId(), booking.getSeats(), booking.getPrice(), status,
+                booking.getExpiresAt(), booking.getItinerary() == null ? null : booking.getItinerary().getId(),
+                Trip.from(booking.getTrip()));
+    }
+
     /**
      * The booked trip.
      *
@@ -39,5 +46,13 @@ public record BookingDetailsResponse(
             Instant startTime,
             Instant endTime,
             BigDecimal price) {
+
+        public static Trip from(ua.tqs.joyride.entity.Trip trip) {
+            return new Trip(trip.getId(), trip.getTitle(),
+                    trip.getCompany() == null ? null : trip.getCompany().getName(),
+                    trip.getVehicle() == null ? null : trip.getVehicle().getType().getType(),
+                    trip.getHub() == null ? null : trip.getHub().getName(),
+                    trip.getScheduledStart(), trip.getScheduledEnd(), trip.getPrice());
+        }
     }
 }

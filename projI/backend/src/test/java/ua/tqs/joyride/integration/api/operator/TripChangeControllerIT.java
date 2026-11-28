@@ -38,7 +38,7 @@ import io.restassured.response.Response;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.config.ClockConfig;
-import ua.tqs.joyride.entity.Itinerary;
+import ua.tqs.joyride.entity.tourist.Itinerary;
 import ua.tqs.joyride.entity.Notification;
 import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.Trip;
@@ -57,7 +57,7 @@ import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.integration.persistence.TestData;
-import ua.tqs.joyride.repository.ItineraryRepository;
+import ua.tqs.joyride.repository.tourist.ItineraryRepository;
 import ua.tqs.joyride.repository.NotificationRepository;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripStatusRepository;

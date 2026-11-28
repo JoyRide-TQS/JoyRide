@@ -19,15 +19,10 @@ import ua.tqs.joyride.dto.operator.OperatorDashboardResponse.DashboardTrip;
 import ua.tqs.joyride.dto.operator.OperatorDashboardResponse.DashboardVehicle;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
-import ua.tqs.joyride.entity.operator.Driver;
-import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.MaintenanceTicket;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleState;
-import ua.tqs.joyride.entity.operator.VehicleType;
-import ua.tqs.joyride.exception.ForbiddenException;
-import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
@@ -72,9 +67,9 @@ public class OperatorDashboardService {
      */
     @Transactional(readOnly = true)
     public OperatorDashboardResponse dashboard(UUID hubId, boolean includeRetired) {
-        UUID companyId = operatorCompanyId();
+        UUID companyId = OperatorAccess.companyId(currentUser, "Only operators can open the operator dashboard.");
         if (hubId != null) {
-            ensureOwnHub(hubId, companyId);
+            OperatorAccess.ownHub(hubs, hubId, companyId);
         }
         Instant now = clock.instant();
         Instant tomorrow = OperatorDashboardRules.startOfTomorrow(now);
@@ -88,27 +83,11 @@ public class OperatorDashboardService {
         return new OperatorDashboardResponse(
                 OperatorDashboardRules.countByState(fleet.stream().map(OperatorDashboardService::stateOf).toList()),
                 fleet.stream().filter(vehicle -> includeRetired || stateOf(vehicle) != VehicleState.RETIRED)
-                        .map(OperatorDashboardService::toVehicle).toList(),
+                        .map(DashboardVehicle::from).toList(),
                 today.stream().map(trip -> toTrip(trip, seats)).toList(),
                 future.stream().map(trip -> toTrip(trip, seats)).toList(),
                 tickets.findOfCompanyAtHub(companyId, hubId, ACTIVE_TICKETS).stream()
                         .map(ticket -> toTicket(ticket, now)).toList());
-    }
-
-    private UUID operatorCompanyId() {
-        UUID companyId = currentUser.currentUser().companyId();
-        if (companyId == null) {
-            throw new ForbiddenException("Only operators can open the operator dashboard.");
-        }
-        return companyId;
-    }
-
-    private void ensureOwnHub(UUID hubId, UUID companyId) {
-        Hub hub = hubs.findById(hubId)
-                .orElseThrow(() -> new ResourceNotFoundException("Hub " + hubId + " not found."));
-        if (!hub.getCompany().getId().equals(companyId)) {
-            throw new ForbiddenException("The hub belongs to another company.");
-        }
     }
 
     private Map<UUID, Long> bookedSeats(List<Trip> today, List<Trip> future, Instant now) {
@@ -125,34 +104,16 @@ public class OperatorDashboardService {
         return vehicle.getStatus().getStatus();
     }
 
-    private static DashboardVehicle toVehicle(Vehicle vehicle) {
-        Hub hub = vehicle.getHub();
-        VehicleType type = vehicle.getType();
-        return new DashboardVehicle(vehicle.getId(), vehicle.getCode(), type == null ? null : type.getType(),
-                stateOf(vehicle), hub == null ? null : hub.getId(), hub == null ? null : hub.getName(),
-                vehicle.getEnergyLevel(), vehicle.getLastTelemetryAt());
-    }
-
     private static DashboardTrip toTrip(Trip trip, Map<UUID, Long> seats) {
         TripState state = trip.getStatus().getStatus();
-        Vehicle vehicle = trip.getVehicle();
-        Driver driver = trip.getDriver();
-        Hub hub = trip.getHub();
-        return new DashboardTrip(trip.getId(), trip.getTitle(), trip.getScheduledStart(), trip.getScheduledEnd(),
-                state, seats.getOrDefault(trip.getId(), 0L).intValue(), trip.getCapacity(),
-                hub == null ? null : hub.getId(), hub == null ? null : hub.getName(),
-                vehicle == null ? null : vehicle.getId(), vehicle == null ? null : vehicle.getCode(),
-                driver == null ? null : driver.getId(),
-                driver == null ? null : driver.getFname() + " " + driver.getLname(),
-                OperatorDashboardRules.missingVehicle(state, vehicle != null),
-                OperatorDashboardRules.missingDriver(state, driver != null));
+        return DashboardTrip.from(trip, seats.getOrDefault(trip.getId(), 0L).intValue(),
+                OperatorDashboardRules.missingVehicle(state, trip.getVehicle() != null),
+                OperatorDashboardRules.missingDriver(state, trip.getDriver() != null));
     }
 
     private static DashboardTicket toTicket(MaintenanceTicket ticket, Instant now) {
         MaintenanceTicketState state = ticket.getStatus().getStatus();
-        Vehicle vehicle = ticket.getVehicle();
-        return new DashboardTicket(ticket.getId(), ticket.getTitle(), vehicle.getId(), vehicle.getCode(), state,
-                ticket.getPriority(), OperatorDashboardRules.isAssigned(state), ticket.getSlaDeadline(),
+        return DashboardTicket.from(ticket, OperatorDashboardRules.isAssigned(state),
                 MaintenanceSla.isOverdue(ticket.getSlaDeadline(), now));
     }
 }

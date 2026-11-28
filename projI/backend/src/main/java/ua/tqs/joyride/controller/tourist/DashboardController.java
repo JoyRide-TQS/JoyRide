@@ -10,8 +10,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import ua.tqs.joyride.config.OpenApiConfig;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse;
 import ua.tqs.joyride.service.tourist.DashboardService;
 
@@ -19,12 +21,11 @@ import ua.tqs.joyride.service.tourist.DashboardService;
  * The logged-in tourist's dashboard (SCRUM-68).
  */
 @RestController
+@SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/dashboard")
 @PreAuthorize("hasRole('TOURIST')")
 @Tag(name = "Dashboard", description = "The tourist's bookings, payments and charges")
 public class DashboardController {
-
-    private static final String PROBLEM_JSON = "application/problem+json";
 
     private final DashboardService dashboardService;
 
@@ -43,9 +44,9 @@ public class DashboardController {
                     + "refunded). A tourist with nothing gets empty lists and zero totals.")
     @ApiResponse(responseCode = "200", description = "The dashboard")
     @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "403", description = "Not a tourist",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public TouristDashboardResponse getDashboard() {
         return dashboardService.dashboard();
     }

@@ -5,7 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import ua.tqs.joyride.entity.ItineraryState;
+import ua.tqs.joyride.entity.tourist.ItineraryState;
 import ua.tqs.joyride.entity.payment.PaymentMethodType;
 import ua.tqs.joyride.entity.payment.PaymentStatus;
 import ua.tqs.joyride.entity.payment.RefundStatus;

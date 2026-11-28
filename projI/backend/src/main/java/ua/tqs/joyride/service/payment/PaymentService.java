@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -20,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import ua.tqs.joyride.dto.tourist.PaymentDetailsResponse;
 import ua.tqs.joyride.dto.tourist.PaymentRequest;
 import ua.tqs.joyride.dto.tourist.PaymentResponse;
-import ua.tqs.joyride.entity.Itinerary;
-import ua.tqs.joyride.entity.ItineraryState;
+import ua.tqs.joyride.entity.tourist.Itinerary;
+import ua.tqs.joyride.entity.tourist.ItineraryState;
 import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentChannel;
 import ua.tqs.joyride.entity.payment.PaymentMethodType;
@@ -31,7 +30,7 @@ import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.entity.tourist.BookingStatus;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
-import ua.tqs.joyride.repository.ItineraryRepository;
+import ua.tqs.joyride.repository.tourist.ItineraryRepository;
 import ua.tqs.joyride.repository.payment.PaymentAllocRepository;
 import ua.tqs.joyride.repository.payment.PaymentMethodRepository;
 import ua.tqs.joyride.repository.payment.PaymentRepository;
@@ -148,13 +147,7 @@ public class PaymentService {
     public PaymentDetailsResponse getPayment(UUID paymentId) {
         Payment payment = payments.findByIdAndTouristUserId(paymentId, touristId())
                 .orElseThrow(() -> new ResourceNotFoundException("Payment " + paymentId + " not found."));
-        List<PaymentDetailsResponse.PaidBooking> paid = payment.getBookings().stream()
-                .sorted(Comparator.comparing(booking -> booking.getTrip().getScheduledStart()))
-                .map(booking -> new PaymentDetailsResponse.PaidBooking(booking.getId(),
-                        booking.getStatus().getStatus(), booking.getCode(), booking.getTrip().getTitle(),
-                        booking.getTrip().getScheduledStart(), booking.getPrice()))
-                .toList();
-        return new PaymentDetailsResponse(payment.getId(), payment.getAmount(), payment.getStatus(), paid);
+        return PaymentDetailsResponse.from(payment);
     }
 
     /**

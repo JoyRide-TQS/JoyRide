@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 
 /**
@@ -25,4 +26,12 @@ public record ItineraryTripResponse(
         int seatsLeft,
         TripAvailability availability,
         String unavailableReason) {
+
+    /** The vehicle type is null once the trip has lost its vehicle (shown as {@link TripAvailability#NOT_OFFERED}). */
+    public static ItineraryTripResponse from(Trip trip, int seatsLeft, TripAvailability availability) {
+        VehicleCategory vehicleType = trip.getVehicle() == null ? null : trip.getVehicle().getType().getType();
+        return new ItineraryTripResponse(trip.getId(), trip.getTitle(), trip.getCompany().getName(), vehicleType,
+                trip.getHub().getName(), trip.getScheduledStart(), trip.getScheduledEnd(), trip.getPrice(), seatsLeft,
+                availability, availability.reason());
+    }
 }

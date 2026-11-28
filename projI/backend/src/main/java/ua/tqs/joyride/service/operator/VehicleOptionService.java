@@ -10,7 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 import ua.tqs.joyride.dto.operator.VehicleOptionResponse;
 import ua.tqs.joyride.entity.operator.EnergyType;
 import ua.tqs.joyride.entity.operator.LicenceCategory;
-import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleType;
 import ua.tqs.joyride.repository.operator.VehicleTypeRepository;
 

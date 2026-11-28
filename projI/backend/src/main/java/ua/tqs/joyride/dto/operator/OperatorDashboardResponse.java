@@ -8,11 +8,17 @@ import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
+import ua.tqs.joyride.entity.operator.Driver;
+import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.MaintenancePriority;
+import ua.tqs.joyride.entity.operator.MaintenanceTicket;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
+import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleState;
+import ua.tqs.joyride.entity.operator.VehicleType;
 
 /**
  * The operator's dashboard (SCRUM-69): the company's vehicles, today's and future trips and active maintenance
@@ -42,6 +48,14 @@ public record OperatorDashboardResponse(
             BigDecimal energyLevel,
             @Schema(description = "When the vehicle last sent telemetry; null if it never did")
             Instant lastTelemetryAt) {
+
+        public static DashboardVehicle from(Vehicle vehicle) {
+            Hub hub = vehicle.getHub();
+            VehicleType type = vehicle.getType();
+            return new DashboardVehicle(vehicle.getId(), vehicle.getCode(), type == null ? null : type.getType(),
+                    vehicle.getStatus().getStatus(), hub == null ? null : hub.getId(),
+                    hub == null ? null : hub.getName(), vehicle.getEnergyLevel(), vehicle.getLastTelemetryAt());
+        }
     }
 
     public record DashboardTrip(
@@ -65,6 +79,18 @@ public record OperatorDashboardResponse(
             boolean missingVehicle,
             @Schema(description = "A SCHEDULED trip with no driver (AC9)")
             boolean missingDriver) {
+
+        public static DashboardTrip from(Trip trip, int bookedSeats, boolean missingVehicle, boolean missingDriver) {
+            Vehicle vehicle = trip.getVehicle();
+            Driver driver = trip.getDriver();
+            Hub hub = trip.getHub();
+            return new DashboardTrip(trip.getId(), trip.getTitle(), trip.getScheduledStart(), trip.getScheduledEnd(),
+                    trip.getStatus().getStatus(), bookedSeats, trip.getCapacity(),
+                    hub == null ? null : hub.getId(), hub == null ? null : hub.getName(),
+                    vehicle == null ? null : vehicle.getId(), vehicle == null ? null : vehicle.getCode(),
+                    driver == null ? null : driver.getId(), driver == null ? null : driver.fullName(),
+                    missingVehicle, missingDriver);
+        }
     }
 
     public record DashboardTicket(
@@ -80,5 +106,11 @@ public record OperatorDashboardResponse(
             Instant slaDeadline,
             @Schema(description = "Past its SLA deadline; exactly at it is still on time (BR30)")
             boolean overdue) {
+
+        public static DashboardTicket from(MaintenanceTicket ticket, boolean assigned, boolean overdue) {
+            Vehicle vehicle = ticket.getVehicle();
+            return new DashboardTicket(ticket.getId(), ticket.getTitle(), vehicle.getId(), vehicle.getCode(),
+                    ticket.getStatus().getStatus(), ticket.getPriority(), assigned, ticket.getSlaDeadline(), overdue);
+        }
     }
 }

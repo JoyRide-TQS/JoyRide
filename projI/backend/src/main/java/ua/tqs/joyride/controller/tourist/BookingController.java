@@ -1,6 +1,5 @@
 package ua.tqs.joyride.controller.tourist;
 
-import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,9 +19,12 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import ua.tqs.joyride.config.OpenApiConfig;
+import ua.tqs.joyride.controller.ApiResponses;
 import ua.tqs.joyride.dto.tourist.BookingDetailsResponse;
 import ua.tqs.joyride.dto.tourist.BookingRequest;
 import ua.tqs.joyride.dto.tourist.BookingResponse;
@@ -34,16 +36,15 @@ import ua.tqs.joyride.service.tourist.BookingService;
  * Bookings of seats on trips (SCRUM-59), by the logged-in tourist.
  */
 @RestController
+@SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/bookings")
 @PreAuthorize("hasRole('TOURIST')")
 @Tag(name = "Bookings", description = "Seats tourists book on trips")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not a tourist",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 public class BookingController {
-
-    private static final String PROBLEM_JSON = "application/problem+json";
 
     private final BookingService bookingService;
 
@@ -60,14 +61,14 @@ public class BookingController {
                     + "an unpaid booking on the trip (add seats to it instead).")
     @ApiResponse(responseCode = "201", description = "The booking; its address is in the Location header")
     @ApiResponse(responseCode = "400", description = "Missing trip or fewer than 1 seat",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "No such trip",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "422", description = "A booking rule refuses it; the detail says which",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<BookingResponse> book(@Valid @RequestBody BookingRequest request) {
         BookingResponse booking = bookingService.book(request);
-        return ResponseEntity.created(URI.create("/api/v1/bookings/" + booking.id())).body(booking);
+        return ApiResponses.createdAt("/api/v1/bookings", booking.id(), booking);
     }
 
     @GetMapping
@@ -77,7 +78,7 @@ public class BookingController {
                     + "still within their 15 minutes to pay (an unpaid booking past them is EXPIRED, BR15).")
     @ApiResponse(responseCode = "200", description = "The bookings")
     @ApiResponse(responseCode = "400", description = "Unknown status",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public List<BookingDetailsResponse> listMine(@RequestParam(required = false) BookingState status) {
         return bookingService.listMine(status);
     }
@@ -87,7 +88,7 @@ public class BookingController {
             description = "An unpaid booking whose 15 minutes to pay are over is EXPIRED (BR15).")
     @ApiResponse(responseCode = "200", description = "The booking")
     @ApiResponse(responseCode = "404", description = "No such booking among the tourist's own",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public BookingResponse getBooking(@PathVariable UUID id) {
         return bookingService.getBooking(id);
     }
@@ -99,11 +100,11 @@ public class BookingController {
                     + "per person (BR33). A paid booking cannot change: cancel it and book again.")
     @ApiResponse(responseCode = "200", description = "The changed booking")
     @ApiResponse(responseCode = "400", description = "Fewer than 1 seat",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "No such booking among the tourist's own",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "422", description = "A booking rule refuses it; the detail says which",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public BookingResponse addSeats(@PathVariable UUID id, @Valid @RequestBody BookingSeatsRequest request) {
         return bookingService.addSeats(id, request.seats());
     }

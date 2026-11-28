@@ -10,7 +10,7 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
-import ua.tqs.joyride.entity.Admin;
+import ua.tqs.joyride.entity.admin.Admin;
 import ua.tqs.joyride.entity.BaseEntity;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.UserProfile;

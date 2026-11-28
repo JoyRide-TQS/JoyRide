@@ -35,7 +35,7 @@ import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.tourist.BookingDetailsResponse;
 import ua.tqs.joyride.dto.tourist.BookingRequest;
 import ua.tqs.joyride.dto.tourist.BookingResponse;
-import ua.tqs.joyride.entity.Itinerary;
+import ua.tqs.joyride.entity.tourist.Itinerary;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.TripStatus;

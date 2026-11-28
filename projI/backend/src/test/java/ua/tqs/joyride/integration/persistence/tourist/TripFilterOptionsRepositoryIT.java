@@ -12,8 +12,8 @@ import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.integration.persistence.TestData;
-import ua.tqs.joyride.repository.CompanyRow;
-import ua.tqs.joyride.repository.DeparturePointRow;
+import ua.tqs.joyride.repository.operator.CompanyRow;
+import ua.tqs.joyride.repository.operator.DeparturePointRow;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 

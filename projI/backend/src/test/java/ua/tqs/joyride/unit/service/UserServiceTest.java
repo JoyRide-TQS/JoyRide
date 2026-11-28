@@ -24,13 +24,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.dto.CurrentUserResponse;
-import ua.tqs.joyride.entity.Admin;
+import ua.tqs.joyride.entity.admin.Admin;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.exception.BusinessRuleException;
-import ua.tqs.joyride.repository.AdminRepository;
+import ua.tqs.joyride.repository.admin.AdminRepository;
 import ua.tqs.joyride.repository.UserRepository;
 import ua.tqs.joyride.repository.operator.OperatorRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;

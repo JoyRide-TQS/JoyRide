@@ -7,7 +7,11 @@ import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
+import ua.tqs.joyride.entity.operator.Driver;
+import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.Vehicle;
 
 /**
  * A trip of the operator's company, as the operator sees it (SCRUM-54).
@@ -40,4 +44,16 @@ public record CompanyTripResponse(
         String driverName,
         @Schema(description = "Whether tourists can find and book it: only once it has a vehicle and a driver")
         boolean visibleToTourists) {
+
+    public static CompanyTripResponse from(Trip trip, List<RouteStopDto> route, boolean visibleToTourists) {
+        Hub hub = trip.getHub();
+        Vehicle vehicle = trip.getVehicle();
+        Driver driver = trip.getDriver();
+        return new CompanyTripResponse(trip.getId(), trip.getTitle(), hub.getId(), hub.getName(), route,
+                trip.getScheduledStart(), trip.getScheduledEnd(), trip.scheduledDurationMinutes(), trip.getCapacity(),
+                trip.getPrice(), trip.getStatus().getStatus(), trip.getActualStart(), trip.getActualEnd(),
+                vehicle == null ? null : vehicle.getId(), vehicle == null ? null : vehicle.getCode(),
+                driver == null ? null : driver.getId(), driver == null ? null : driver.fullName(),
+                visibleToTourists);
+    }
 }

@@ -13,23 +13,18 @@ import ua.tqs.joyride.dto.operator.VehicleResponse;
 import ua.tqs.joyride.dto.operator.VehicleUpdateRequest;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
-import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
-import ua.tqs.joyride.entity.operator.LicenceCategory;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.entity.operator.VehicleType;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.DuplicateResourceException;
-import ua.tqs.joyride.exception.ForbiddenException;
-import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
 import ua.tqs.joyride.repository.operator.VehicleTypeRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 
 /**
@@ -69,7 +64,7 @@ public class VehicleRegistrationService {
 
     public VehicleResponse register(VehicleRequest request) {
         UUID companyId = operatorCompanyId();
-        Hub hub = findOwnHub(request.hubId(), companyId);
+        Hub hub = OperatorAccess.ownHub(hubs, request.hubId(), companyId);
         String code = request.code().strip();
         if (vehicles.existsByCodeIgnoreCase(code)) {
             throw new DuplicateResourceException("The code " + code + " is already in use.");
@@ -91,12 +86,12 @@ public class VehicleRegistrationService {
 
     public VehicleResponse update(UUID id, VehicleUpdateRequest request) {
         UUID companyId = operatorCompanyId();
-        Vehicle vehicle = findOwnVehicle(id, companyId);
+        Vehicle vehicle = OperatorAccess.ownVehicle(vehicles, id, companyId);
         VehicleState state = vehicle.getStatus().getStatus();
         if (state == VehicleState.RETIRED) {
             throw new BusinessRuleException("A retired vehicle can't be edited.");
         }
-        Hub hub = findOwnHub(request.hubId(), companyId);
+        Hub hub = OperatorAccess.ownHub(hubs, request.hubId(), companyId);
         boolean moves = vehicle.getHub() == null || !vehicle.getHub().getId().equals(hub.getId());
         if (LOCKED_STATES.contains(state) && (moves || changesLockedFields(vehicle, request))) {
             throw new BusinessRuleException("The vehicle is reserved or in use, so its hub, energy type and licence "
@@ -143,14 +138,10 @@ public class VehicleRegistrationService {
                     + "so it needs at least %d seats.").formatted(largestTrip, largestTrip));
         }
         if (otherLicence && scheduled.stream().map(Trip::getDriver).filter(Objects::nonNull)
-                .anyMatch(driver -> !hasLicence(driver, request.licenceCategory()))) {
+                .anyMatch(driver -> !driver.holdsLicence(request.licenceCategory()))) {
             throw new BusinessRuleException("The driver assigned to a scheduled trip with this vehicle doesn't have "
                     + "a " + request.licenceCategory() + " licence.");
         }
-    }
-
-    private static boolean hasLicence(Driver driver, LicenceCategory category) {
-        return driver.holdsLicence(category);
     }
 
     private VehicleType type(VehicleCategory category) {
@@ -158,30 +149,6 @@ public class VehicleRegistrationService {
     }
 
     private UUID operatorCompanyId() {
-        CurrentUser user = currentUser.currentUser();
-        if (user.companyId() == null) {
-            throw new ForbiddenException("Only operators can manage vehicles.");
-        }
-        return user.companyId();
-    }
-
-    /** BR3: the hub must exist and belong to the operator's company. */
-    private Hub findOwnHub(UUID id, UUID companyId) {
-        Hub hub = hubs.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Hub " + id + " not found."));
-        if (!hub.getCompany().getId().equals(companyId)) {
-            throw new ForbiddenException("The hub belongs to another company.");
-        }
-        return hub;
-    }
-
-    /** BR3: the vehicle must exist and belong to the operator's company. */
-    private Vehicle findOwnVehicle(UUID id, UUID companyId) {
-        Vehicle vehicle = vehicles.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Vehicle " + id + " not found."));
-        if (!vehicle.getCompany().getId().equals(companyId)) {
-            throw new ForbiddenException("The vehicle belongs to another company.");
-        }
-        return vehicle;
+        return OperatorAccess.companyId(currentUser, "Only operators can manage vehicles.");
     }
 }

@@ -17,9 +17,11 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import ua.tqs.joyride.config.OpenApiConfig;
 import ua.tqs.joyride.dto.operator.CompanyTripResponse;
 import ua.tqs.joyride.dto.operator.DriverResponse;
 import ua.tqs.joyride.dto.operator.TripAssignmentRequest;
@@ -30,15 +32,16 @@ import ua.tqs.joyride.service.operator.TripAssignmentService;
  * Assigning a vehicle and a driver to a trip of the operator's company, and the options to choose from (SCRUM-56).
  */
 @RestController
+@SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/company/trips/{id}")
 @Tag(name = "Trip assignment", description = "Assign a vehicle and a driver to a trip of the operator's company")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not an operator, or the trip, vehicle or driver belongs to another "
         + "company (BR3)",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "404", description = "No trip, vehicle or driver with this id",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 public class TripAssignmentController {
 
     private final TripAssignmentService assignmentService;

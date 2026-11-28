@@ -13,7 +13,6 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 import ua.tqs.joyride.entity.BaseEntity;
-import ua.tqs.joyride.entity.Itinerary;
 import ua.tqs.joyride.entity.Trip;
 
 @Entity

@@ -9,7 +9,6 @@ import static ua.tqs.joyride.entity.operator.VehicleState.UNDER_MAINTENANCE;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -20,11 +19,8 @@ import ua.tqs.joyride.dto.operator.VehicleResponse;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.exception.BusinessRuleException;
-import ua.tqs.joyride.exception.ForbiddenException;
-import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 
 /**
@@ -79,7 +75,7 @@ public class VehicleService {
 
     @Transactional(readOnly = true)
     public VehicleResponse getVehicle(UUID id) {
-        return VehicleResponse.from(findOwnVehicle(id, operatorCompanyId()));
+        return VehicleResponse.from(OperatorAccess.ownVehicle(vehicles, id, operatorCompanyId()));
     }
 
     /**
@@ -93,7 +89,7 @@ public class VehicleService {
         if (outOfService) {
             outOfServiceTrips.lock(id);
         }
-        Vehicle vehicle = ownVehicle(vehicles.findByIdForUpdate(id), id, companyId);
+        Vehicle vehicle = OperatorAccess.ownVehicleForUpdate(vehicles, id, companyId);
         ensureOperatorMayChange(vehicle.getStatus().getStatus(), target);
         vehicle.setStatus(statuses.findByStatus(target).orElseThrow());
         if (outOfService) {
@@ -132,23 +128,6 @@ public class VehicleService {
     }
 
     private UUID operatorCompanyId() {
-        CurrentUser user = currentUser.currentUser();
-        if (user.companyId() == null) {
-            throw new ForbiddenException("Only operators can manage vehicles.");
-        }
-        return user.companyId();
-    }
-
-    /** BR3: the vehicle must exist and belong to the operator's company. */
-    private Vehicle findOwnVehicle(UUID id, UUID companyId) {
-        return ownVehicle(vehicles.findById(id), id, companyId);
-    }
-
-    private static Vehicle ownVehicle(Optional<Vehicle> found, UUID id, UUID companyId) {
-        Vehicle vehicle = found.orElseThrow(() -> new ResourceNotFoundException("Vehicle " + id + " not found."));
-        if (!vehicle.getCompany().getId().equals(companyId)) {
-            throw new ForbiddenException("The vehicle belongs to another company.");
-        }
-        return vehicle;
+        return OperatorAccess.companyId(currentUser, "Only operators can manage vehicles.");
     }
 }

@@ -34,9 +34,9 @@ import ua.tqs.joyride.service.health.SystemHealthService;
 @SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @Tag(name = "System health (admin)", description = "Whether each component of the platform is up, and its outages")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not an admin",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 public class SystemHealthController {
 
     private final SystemHealthService health;

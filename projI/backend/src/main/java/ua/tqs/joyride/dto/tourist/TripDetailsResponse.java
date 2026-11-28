@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 
 /**
@@ -32,4 +33,12 @@ public record TripDetailsResponse(
         boolean full,
         int maxSeatsPerPerson,
         boolean bookable) {
+
+    public static TripDetailsResponse from(Trip trip, int seatsLeft, boolean bookable) {
+        VehicleCategory vehicleType = trip.getVehicle().getType().getType();
+        return new TripDetailsResponse(trip.getId(), trip.getTitle(), trip.getCompany().getName(), vehicleType,
+                trip.getHub().getName(), trip.getHub().getAddress(), trip.getScheduledStart(), trip.getScheduledEnd(),
+                trip.scheduledDurationMinutes(), trip.getPrice(), seatsLeft, seatsLeft == 0,
+                vehicleType.maxSeatsPerPerson(), bookable);
+    }
 }

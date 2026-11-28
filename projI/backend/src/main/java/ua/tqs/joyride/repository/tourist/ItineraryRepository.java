@@ -1,4 +1,4 @@
-package ua.tqs.joyride.repository;
+package ua.tqs.joyride.repository.tourist;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -6,8 +6,8 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
-import ua.tqs.joyride.entity.Itinerary;
-import ua.tqs.joyride.entity.ItineraryState;
+import ua.tqs.joyride.entity.tourist.Itinerary;
+import ua.tqs.joyride.entity.tourist.ItineraryState;
 
 /** Itineraries; a tourist only ever reaches their own ones, so another tourist's are not found (SCRUM-60). */
 @Repository

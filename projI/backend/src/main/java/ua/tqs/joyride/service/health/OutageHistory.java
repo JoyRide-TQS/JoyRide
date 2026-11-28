@@ -10,9 +10,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.config.ClockConfig;
-import ua.tqs.joyride.entity.ComponentOutage;
+import ua.tqs.joyride.entity.health.ComponentOutage;
 import ua.tqs.joyride.entity.NotificationType;
-import ua.tqs.joyride.repository.ComponentOutageRepository;
+import ua.tqs.joyride.repository.health.ComponentOutageRepository;
 import ua.tqs.joyride.service.NotificationService;
 
 /**

@@ -3,6 +3,8 @@ package ua.tqs.joyride.dto.admin;
 import java.util.List;
 import java.util.UUID;
 
+import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.identity.DirectoryAccount;
 import ua.tqs.joyride.security.Role;
 
 /**
@@ -19,5 +21,13 @@ public record AccountResponse(
 
     public AccountResponse {
         roles = List.copyOf(roles);
+    }
+
+    public static AccountResponse from(DirectoryAccount account, Company company) {
+        // Only operators are shown with a company
+        Company shown = account.roles().contains(Role.OPERATOR) ? company : null;
+        return new AccountResponse(account.id(), account.email(), account.firstName(), account.lastName(),
+                account.enabled(), account.roles().stream().sorted().toList(),
+                shown == null ? null : shown.getId(), shown == null ? null : shown.getName());
     }
 }

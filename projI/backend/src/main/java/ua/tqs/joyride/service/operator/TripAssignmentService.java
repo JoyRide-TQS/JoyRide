@@ -18,8 +18,6 @@ import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.exception.BusinessRuleException;
-import ua.tqs.joyride.exception.ForbiddenException;
-import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.DriverRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
@@ -63,15 +61,15 @@ public class TripAssignmentService {
 
     public CompanyTripResponse assign(UUID tripId, TripAssignmentRequest request) {
         UUID companyId = TripAccess.operatorCompanyId(currentUser);
-        Trip trip = ownTrip(trips.findByIdForUpdate(tripId), tripId, companyId);
+        Trip trip = OperatorAccess.ownTripForUpdate(trips, tripId, companyId);
         TripAccess.ensureScheduled(trip, "assigned");
         boolean newVehicle = request.vehicleId() != null;
         boolean newDriver = request.driverId() != null;
         Vehicle vehicle = newVehicle
-                ? ownVehicle(vehicles.findByIdForUpdate(request.vehicleId()), request.vehicleId(), companyId)
+                ? OperatorAccess.ownVehicleForUpdate(vehicles, request.vehicleId(), companyId)
                 : trip.getVehicle();
         Driver driver = newDriver
-                ? ownDriver(drivers.findByIdForUpdate(request.driverId()), request.driverId(), companyId)
+                ? OperatorAccess.ownDriverForUpdate(drivers, request.driverId(), companyId)
                 : trip.getDriver();
 
         RulesOfUse companyRules = rules.rulesOf(companyId);
@@ -104,7 +102,7 @@ public class TripAssignmentService {
         Trip trip = scheduledOwnTrip(tripId, companyId);
         Driver driver = driverId == null
                 ? trip.getDriver()
-                : ownDriver(drivers.findById(driverId), driverId, companyId);
+                : OperatorAccess.ownDriver(drivers, driverId, companyId);
         RulesOfUse companyRules = rules.rulesOf(companyId);
         return vehicles.findByHubIdOrderByCodeAsc(trip.getHub().getId()).stream()
                 .filter(vehicle -> companyId.equals(vehicle.getCompany().getId()))
@@ -121,7 +119,7 @@ public class TripAssignmentService {
         Trip trip = scheduledOwnTrip(tripId, companyId);
         Vehicle vehicle = vehicleId == null
                 ? trip.getVehicle()
-                : ownVehicle(vehicles.findById(vehicleId), vehicleId, companyId);
+                : OperatorAccess.ownVehicle(vehicles, vehicleId, companyId);
         LocalDate today = LocalDate.now(clock);
         RulesOfUse companyRules = rules.rulesOf(companyId);
         return drivers.findByCompanyIdOrderByLnameAscFnameAsc(companyId).stream()
@@ -151,8 +149,7 @@ public class TripAssignmentService {
         return TripAssignmentRules.expiryProblem(driver, trip)
                 .or(() -> trips.findClashesOfDriver(driver.getId(), trip.getId(),
                         trip.getScheduledStart().minus(gap), trip.getScheduledEnd().plus(gap)).stream().findFirst()
-                        .map(clash -> clashProblem("driver", driver.getFname() + " " + driver.getLname(), trip,
-                                clash, gap)));
+                        .map(clash -> clashProblem("driver", driver.fullName(), trip, clash, gap)));
     }
 
     /** Why the vehicle or driver is not free: on an overlapping trip, or on one too close to this one (BR8). */
@@ -174,35 +171,8 @@ public class TripAssignmentService {
     }
 
     private Trip scheduledOwnTrip(UUID tripId, UUID companyId) {
-        Trip trip = ownTrip(trips.findById(tripId), tripId, companyId);
+        Trip trip = OperatorAccess.ownTrip(trips, tripId, companyId);
         TripAccess.ensureScheduled(trip, "assigned");
         return trip;
-    }
-
-    /** BR3: the trip must exist and belong to the operator's company. */
-    private static Trip ownTrip(Optional<Trip> found, UUID id, UUID companyId) {
-        Trip trip = found.orElseThrow(() -> new ResourceNotFoundException("Trip " + id + " not found."));
-        if (!trip.getCompany().getId().equals(companyId)) {
-            throw new ForbiddenException("The trip belongs to another company.");
-        }
-        return trip;
-    }
-
-    /** BR3: the vehicle must exist and belong to the operator's company. */
-    private static Vehicle ownVehicle(Optional<Vehicle> found, UUID id, UUID companyId) {
-        Vehicle vehicle = found.orElseThrow(() -> new ResourceNotFoundException("Vehicle " + id + " not found."));
-        if (!vehicle.getCompany().getId().equals(companyId)) {
-            throw new ForbiddenException("The vehicle belongs to another company.");
-        }
-        return vehicle;
-    }
-
-    /** BR3: the driver must exist and belong to the operator's company. */
-    private static Driver ownDriver(Optional<Driver> found, UUID id, UUID companyId) {
-        Driver driver = found.orElseThrow(() -> new ResourceNotFoundException("Driver " + id + " not found."));
-        if (!driver.getCompany().getId().equals(companyId)) {
-            throw new ForbiddenException("The driver belongs to another company.");
-        }
-        return driver;
     }
 }
