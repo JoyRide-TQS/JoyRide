@@ -1,4 +1,4 @@
-import type { GeocodeState } from './useGeocoding'
+import type { GeocodeState } from '../../hooks/useGeocoding'
 
 const STATUS_TEXT = {
   address: {

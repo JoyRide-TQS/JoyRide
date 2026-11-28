@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useGeocoding } from './useGeocoding'
+import { useGeocoding } from '../../hooks/useGeocoding'
 
 interface HubLocationOptions {
   /** The address as it is in the form now */

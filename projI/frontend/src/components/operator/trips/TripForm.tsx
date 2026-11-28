@@ -5,7 +5,7 @@ import { companyTripKeys, createCompanyTrip, updateCompanyTrip } from '../../../
 import type { CompanyTrip, Hub, TripInput } from '../../../types/operator'
 import { fromLisbonLocal, toLisbonLocal } from '../../../utils/lisbonTime'
 import { formatDuration } from '../../../utils/tripFormat'
-import { useGeocoding } from '../useGeocoding'
+import { useGeocoding } from '../../../hooks/useGeocoding'
 import { secondaryButton } from '../../shared/ui'
 import { RouteMap } from './RouteMap'
 import { RouteStopList, type EditableStop } from './RouteStopList'

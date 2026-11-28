@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { geocode, reverseGeocode, type Coordinates } from '../../services/geocoding'
+import { geocode, reverseGeocode, type Coordinates } from '../services/geocoding'
 
 /** The public Nominatim allows one request per second. */
 const MIN_INTERVAL_MS = 1000
