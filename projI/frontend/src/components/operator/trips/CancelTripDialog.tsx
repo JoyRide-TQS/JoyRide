@@ -2,8 +2,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { cancelCompanyTrip, companyTripKeys } from '../../../services/companyTrips'
 import type { CompanyTrip } from '../../../types/operator'
 import { Dialog } from '../../shared/Dialog'
-import { errorMessage, secondaryButton } from '../../shared/ui'
+import { secondaryButton } from '../../shared/ui'
 import { FormError } from '../../shared/FormParts'
+import { apiErrorMessage } from '../../../services/ApiError'
 
 const dangerButton =
   'clip-corners bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 ' +
@@ -46,7 +47,7 @@ export function CancelTripDialog({ trip, open, onClose, onCancelled }: CancelTri
         <li>notifies every tourist who booked it.</li>
       </ul>
 
-      <FormError message={cancel.isError ? errorMessage(cancel.error, 'Could not cancel the trip. Check your connection and try again.') : null} className="mt-4" />
+      <FormError message={cancel.isError ? apiErrorMessage(cancel.error, 'Could not cancel the trip. Check your connection and try again.') : null} className="mt-4" />
 
       <div className="mt-6 flex flex-wrap justify-end gap-3">
         <button type="button" className={secondaryButton} onClick={close}>

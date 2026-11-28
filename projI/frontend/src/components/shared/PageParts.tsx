@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { errorMessage, primaryButton } from './ui'
+import { primaryButton } from './ui'
+import { apiErrorMessage } from '../../services/ApiError'
 
 /** Title of a page, with its main action on the right. */
 export function PageHeader({ eyebrow, title, children }: { eyebrow: string; title: string; children?: ReactNode }) {
@@ -34,7 +35,7 @@ export function LoadError({ title, error, onRetry }: { title: string; error: unk
   return (
     <div role="alert" className="mt-6 border border-red-300 bg-red-50 px-6 py-5 text-red-800">
       <p className="font-semibold">{title}</p>
-      <p className="mt-1 text-sm">{errorMessage(error, 'Something went wrong. Check your connection.')}</p>
+      <p className="mt-1 text-sm">{apiErrorMessage(error, 'Something went wrong. Check your connection.')}</p>
       <button type="button" onClick={onRetry} className={`${primaryButton} mt-4`}>
         Try again
       </button>

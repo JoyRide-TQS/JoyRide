@@ -10,8 +10,9 @@ import { vehicleKeys } from '../../../services/vehicles'
 import type { CompanyTrip, Driver, TripAssignmentInput, Vehicle } from '../../../types/operator'
 import { licencesText, licenceText } from '../../../utils/licence'
 import { Dialog } from '../../shared/Dialog'
-import { errorMessage, primaryButton, secondaryButton } from '../../shared/ui'
+import { primaryButton, secondaryButton } from '../../shared/ui'
 import { FormError } from '../../shared/FormParts'
+import { apiErrorMessage } from '../../../services/ApiError'
 
 const selectClass =
   'mt-1 block w-full border border-gray-300 bg-white px-3 py-2 focus:border-brand-navy focus:ring-2 ' +
@@ -148,7 +149,7 @@ function AssignTripForm({ trip, onClose, onAssigned }: Omit<AssignTripDialogProp
         trips. Tourists see the trip once it has both a vehicle and a driver.
       </p>
 
-      <FormError message={assign.isError ? errorMessage(assign.error, 'Could not save the assignment. Check your connection and try again.') : null} />
+      <FormError message={assign.isError ? apiErrorMessage(assign.error, 'Could not save the assignment. Check your connection and try again.') : null} />
 
       <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
         <button type="button" onClick={onClose} className={secondaryButton}>

@@ -6,11 +6,12 @@ import { Sparkline } from '../../components/admin/health/Sparkline'
 import { WindowPicker } from '../../components/admin/health/WindowPicker'
 import { tableCard, tableHead, tableRow } from '../../components/admin/ui'
 import { EmptyState, LoadError } from '../../components/shared/PageParts'
-import { errorMessage, secondaryButton } from '../../components/shared/ui'
+import { secondaryButton } from '../../components/shared/ui'
 import { useNow } from '../../hooks/useNow'
 import { getHistory, getSystemHealth, listOutages, systemHealthKeys } from '../../services/systemHealth'
 import type { ComponentHealth, ComponentStatus, HealthHistory, HistoryWindow, Outage } from '../../types/systemHealth'
 import { ago, dayAndTime, fullTime, percentile95, span, windowPhrase } from '../../utils/healthFormat'
+import { apiErrorMessage } from '../../services/ApiError'
 
 /** The backend checks every 30 seconds; the page asks for the result as often (AC4). */
 const REFRESH_MS = 30_000
@@ -80,7 +81,7 @@ export function SystemHealthPage() {
         <>
           {health.isError && (
             <p role="alert" className="mt-6 border border-red-300 bg-red-50 px-5 py-3 text-sm text-red-800">
-              The backend did not answer ({errorMessage(health.error, 'no connection')}). This is the last check, from{' '}
+              The backend did not answer ({apiErrorMessage(health.error, 'no connection')}). This is the last check, from{' '}
               {ago(health.data.checkedAt, now)}.
             </p>
           )}

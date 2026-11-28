@@ -1,8 +1,8 @@
 import { Link, useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { useQueryErrorResetBoundary } from '@tanstack/react-query'
 import { ErrorPage } from '../components/errors/ErrorPage'
-import { errorMessage, primaryButton, secondaryButton } from '../components/shared/ui'
-import { ApiError } from '../services/ApiError'
+import { primaryButton, secondaryButton } from '../components/shared/ui'
+import { ApiError, apiErrorMessage } from '../services/ApiError'
 import { ForbiddenError } from '../utils/ForbiddenError'
 import { ForbiddenPage } from './ForbiddenPage'
 import { NotFoundPage } from './NotFoundPage'
@@ -54,7 +54,7 @@ export function RouteErrorPage({ error, reset }: ErrorComponentProps) {
     <ErrorPage
       code={500}
       title="We hit a bump in the road"
-      message={errorMessage(error, 'Something went wrong on our side. Try again in a moment.')}
+      message={apiErrorMessage(error, 'Something went wrong on our side. Try again in a moment.')}
       scene="broken"
       tabTitle="Something went wrong"
       actions={actions}

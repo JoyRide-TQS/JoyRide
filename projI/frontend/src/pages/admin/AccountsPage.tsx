@@ -7,11 +7,12 @@ import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
 import { dangerButton, dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
 import { Dialog } from '../../components/shared/Dialog'
 import { EmptyState, LoadError, Notice } from '../../components/shared/PageParts'
-import { errorMessage, primaryButton, secondaryButton } from '../../components/shared/ui'
+import { primaryButton, secondaryButton } from '../../components/shared/ui'
 import type { Role } from '../../contexts/AuthContext'
 import { adminKeys, listAccounts, setAccountEnabled } from '../../services/admin'
 import type { Account } from '../../types/admin'
 import { inputClass } from '../../components/shared/form'
+import { apiErrorMessage } from '../../services/ApiError'
 
 const PAGE_SIZE = 20
 /** How long typing must pause before the accounts are searched. */
@@ -59,7 +60,7 @@ export function AccountsPage() {
       setOpen({ kind: 'none' })
     },
     onError: (error) => {
-      setNotice({ tone: 'error', text: errorMessage(error, 'Could not change the account. Try again.') })
+      setNotice({ tone: 'error', text: apiErrorMessage(error, 'Could not change the account. Try again.') })
       setOpen({ kind: 'none' })
     },
   })

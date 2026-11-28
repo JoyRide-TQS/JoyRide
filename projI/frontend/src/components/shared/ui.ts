@@ -1,7 +1,5 @@
-import { ApiError } from '../../services/ApiError'
-
 /**
- * Buttons and helpers shared by every area (tourist, operator, admin). The admin tables add their own look in
+ * Buttons and classes shared by every area (tourist, operator, admin). The admin tables add their own look in
  * components/admin/ui.ts.
  */
 
@@ -22,9 +20,3 @@ export const secondaryButton =
 export const wholeCardLink =
   'after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 ' +
   'focus-visible:after:outline-offset-2 focus-visible:after:outline-brand-navy'
-
-/** The message to show for a failed request: the API's reason when it gave one. */
-export function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) return error.detail ?? error.title
-  return fallback
-}

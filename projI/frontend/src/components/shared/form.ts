@@ -1,6 +1,5 @@
 /** Classes and helpers of the forms; their components (FieldError, FormField, FormError) are in FormParts.tsx. */
-import { ApiError } from '../../services/ApiError'
-import { errorMessage } from './ui'
+import { ApiError, apiErrorMessage } from '../../services/ApiError'
 
 /** The look of every text input, select and textarea of the forms; add the border colour (see errorAttributes). */
 export const inputClass =
@@ -26,6 +25,6 @@ export function errorAttributes(id: string, error?: string) {
  */
 export function formErrors(save: { isError: boolean; error: unknown }, fallback: string) {
   const fieldErrors: Record<string, string> = save.error instanceof ApiError ? save.error.fieldErrors : {}
-  const formError = save.isError && Object.keys(fieldErrors).length === 0 ? errorMessage(save.error, fallback) : null
+  const formError = save.isError && Object.keys(fieldErrors).length === 0 ? apiErrorMessage(save.error, fallback) : null
   return { fieldErrors, formError }
 }

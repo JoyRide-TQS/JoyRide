@@ -5,7 +5,7 @@ import { CancelTicketDialog } from '../../components/operator/maintenance/Cancel
 import { CloseTicketDialog } from '../../components/operator/maintenance/CloseTicketDialog'
 import { TicketTable } from '../../components/operator/maintenance/TicketTable'
 import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/shared/PageParts'
-import { errorMessage, primaryButton } from '../../components/shared/ui'
+import { primaryButton } from '../../components/shared/ui'
 import {
   changeMaintenanceTicketState,
   listMaintenanceTickets,
@@ -15,6 +15,7 @@ import { vehicleKeys } from '../../services/vehicles'
 import type { MaintenanceOutcome, MaintenanceTicket, MaintenanceTicketState } from '../../types/operator'
 import { TICKET_STATE_LABELS, TICKET_STATES } from '../../utils/maintenance'
 import { STATE_LABELS } from '../../utils/vehicleStates'
+import { apiErrorMessage } from '../../services/ApiError'
 
 const route = getRouteApi('/operator/maintenance')
 
@@ -45,7 +46,7 @@ export function MaintenancePage() {
     onError: (error, { ticket }) => {
       setMessage({
         tone: 'error',
-        text: `"${ticket.title}": ${errorMessage(error, 'Could not change the ticket. Check your connection.')}`,
+        text: `"${ticket.title}": ${apiErrorMessage(error, 'Could not change the ticket. Check your connection.')}`,
       })
     },
     // The vehicle may have left maintenance; another operator may have changed the ticket in the meantime

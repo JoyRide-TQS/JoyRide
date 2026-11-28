@@ -7,10 +7,11 @@ import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
 import { dangerButton, dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
 import { Dialog } from '../../components/shared/Dialog'
 import { EmptyState, LoadError, Notice } from '../../components/shared/PageParts'
-import { errorMessage, primaryButton, secondaryButton } from '../../components/shared/ui'
+import { primaryButton, secondaryButton } from '../../components/shared/ui'
 import { adminKeys, listCompanies, setCompanyActive } from '../../services/admin'
 import type { Company } from '../../types/admin'
 import { inputClass } from '../../components/shared/form'
+import { apiErrorMessage } from '../../services/ApiError'
 
 /** The form or confirmation on top of the page, if any. */
 type Open =
@@ -55,7 +56,7 @@ export function CompaniesPage() {
       setOpen({ kind: 'none' })
     },
     onError: (error) => {
-      setNotice({ tone: 'error', text: errorMessage(error, 'Could not change the company. Try again.') })
+      setNotice({ tone: 'error', text: apiErrorMessage(error, 'Could not change the company. Try again.') })
       setOpen({ kind: 'none' })
     },
   })
