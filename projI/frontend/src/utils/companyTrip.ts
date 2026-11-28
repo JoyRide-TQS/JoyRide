@@ -22,6 +22,12 @@ export function canStart(trip: CompanyTrip, now: Date): boolean {
   return trip.state === 'SCHEDULED' && !!trip.vehicleId && !!trip.driverId && new Date(trip.scheduledStart) <= now
 }
 
+/** Why a scheduled trip can't be started yet (SCRUM-57 AC1). */
+export function startHint(trip: CompanyTrip): string {
+  if (!trip.vehicleId || !trip.driverId) return 'The trip can be started once it has a vehicle and a driver.'
+  return `The trip can be started from its scheduled start, at ${formatTime(trip.scheduledStart)}.`
+}
+
 /** Whether the trip's actual times can be corrected now: in progress, or ended less than 24 hours ago. */
 export function canCorrectTimes(trip: CompanyTrip, now: Date): boolean {
   if (trip.state === 'IN_PROGRESS') return true

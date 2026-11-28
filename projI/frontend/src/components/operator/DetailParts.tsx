@@ -79,3 +79,36 @@ export function DetailRow({ label, children }: { label: string; children: ReactN
     </div>
   )
 }
+
+/** A card on the side of a details page: a title, an optional action next to it, and its content. */
+export function DetailCard({
+  id,
+  title,
+  action,
+  children,
+}: {
+  /** The heading's id, which names the section */
+  id: string
+  title: string
+  action?: ReactNode
+  children: ReactNode
+}) {
+  const heading = (
+    <h2 id={id} className="text-lg font-semibold text-brand-navy">
+      {title}
+    </h2>
+  )
+  return (
+    <section aria-labelledby={id} className="border border-gray-200 bg-white p-6">
+      {action ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {heading}
+          {action}
+        </div>
+      ) : (
+        heading
+      )}
+      {children}
+    </section>
+  )
+}
