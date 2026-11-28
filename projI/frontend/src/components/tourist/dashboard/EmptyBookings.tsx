@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { CalendarIcon } from '../icons'
+import { CalendarIcon } from '../../shared/icons'
 import type { BookingTab } from './BookingTabs'
 
 /** AC3: no bookings in this tab, which is not an error: where to go to book something. */

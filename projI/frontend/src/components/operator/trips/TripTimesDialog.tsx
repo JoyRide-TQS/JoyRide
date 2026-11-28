@@ -8,8 +8,8 @@ import {
 } from '../../../services/companyTrips'
 import type { CompanyTrip, TripTimesInput } from '../../../types/operator'
 import { fromLisbonLocal, toLisbonLocal } from '../../../utils/lisbonTime'
-import { Dialog } from '../Dialog'
-import { errorMessage, primaryButton, secondaryButton } from '../ui'
+import { Dialog } from '../../shared/Dialog'
+import { errorMessage, primaryButton, secondaryButton } from '../../shared/ui'
 
 /** What the dialog does: start the trip, end it, or correct its recorded times (SCRUM-57). */
 export type TripTimesAction = 'start' | 'end' | 'correct'

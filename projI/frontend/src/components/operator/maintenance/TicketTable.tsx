@@ -7,7 +7,7 @@ import {
   PRIORITY_LABELS,
   TICKET_STATE_LABELS,
 } from '../../../utils/maintenance'
-import { secondaryButton } from '../ui'
+import { secondaryButton } from '../../shared/ui'
 
 interface TicketTableProps {
   tickets: MaintenanceTicket[]

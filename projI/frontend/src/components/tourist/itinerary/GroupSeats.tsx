@@ -1,4 +1,4 @@
-import { MinusIcon, PlusIcon } from '../icons'
+import { MinusIcon, PlusIcon } from '../../shared/icons'
 
 /** Same look as the seat picker of the trip page (booking/SeatPicker). */
 const STEP_CLASS =

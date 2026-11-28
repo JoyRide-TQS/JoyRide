@@ -4,7 +4,7 @@ import type { Role } from '../../contexts/AuthContext'
 import { ApiError } from '../../services/ApiError'
 import { adminKeys, createAccount, listCompanies, setAccountRoles, updateAccount } from '../../services/admin'
 import type { Account } from '../../types/admin'
-import { errorMessage, primaryButton, secondaryButton } from '../operator/ui'
+import { errorMessage, primaryButton, secondaryButton } from '../shared/ui'
 import { FormError, FormField, inputClass, labelClass } from './FormField'
 
 /** What each role may do, as shown next to its checkbox. */

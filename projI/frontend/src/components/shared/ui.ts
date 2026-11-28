@@ -1,6 +1,11 @@
 import { ApiError } from '../../services/ApiError'
 
-/** Primary button of the operator pages: navy, with the corners cut on hover (clip-corners, in index.css). */
+/**
+ * Buttons and helpers shared by every area (tourist, operator, admin). The admin tables add their own look in
+ * components/admin/ui.ts.
+ */
+
+/** Primary button: navy, with the corners cut on hover (clip-corners, in index.css). */
 export const primaryButton =
   'clip-corners bg-brand-navy px-4 py-2 text-sm font-medium text-white hover:bg-brand-navy/85 ' +
   'disabled:cursor-not-allowed disabled:opacity-60'

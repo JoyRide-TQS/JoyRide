@@ -1,5 +1,5 @@
 import { CountLink } from '../layout/CountLink'
-import { MessageIcon } from '../tourist/icons'
+import { MessageIcon } from '../shared/icons'
 
 interface MessagesButtonProps {
   to: '/operator/notifications' | '/tourist/notifications'

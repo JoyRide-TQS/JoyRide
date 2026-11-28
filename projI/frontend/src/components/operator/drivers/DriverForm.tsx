@@ -5,7 +5,7 @@ import { ApiError } from '../../../services/ApiError'
 import { driverKeys, registerDriver } from '../../../services/drivers'
 import type { Driver, DriverInput } from '../../../types/operator'
 import { todayInLisbon } from '../../../utils/licence'
-import { errorMessage, primaryButton, secondaryButton } from '../ui'
+import { errorMessage, primaryButton, secondaryButton } from '../../shared/ui'
 
 type Field = keyof DriverInput
 

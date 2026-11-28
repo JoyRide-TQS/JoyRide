@@ -1,9 +1,9 @@
-import { VehicleTypeIcon } from '../../tourist/icons'
+import { VehicleTypeIcon } from '../../shared/icons'
 import type { Vehicle } from '../../../types/operator'
 import { TICKET_VEHICLE_STATES } from '../../../utils/maintenance'
 import { licenceText } from '../../../utils/licence'
 import { STATE_BADGES, STATE_LABELS, vehicleActions, type VehicleAction } from '../../../utils/vehicleStates'
-import { secondaryButton } from '../ui'
+import { secondaryButton } from '../../shared/ui'
 import { EnergyLevel } from './EnergyLevel'
 
 interface VehicleRowProps {

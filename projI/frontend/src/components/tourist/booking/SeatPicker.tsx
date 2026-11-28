@@ -1,6 +1,6 @@
 import type { TripDetails } from '../../../types/trip'
 import { seatLimitMessage } from '../../../utils/booking'
-import { MinusIcon, PlusIcon } from '../icons'
+import { MinusIcon, PlusIcon } from '../../shared/icons'
 
 const STEP_CLASS =
   'flex h-11 w-11 items-center justify-center border border-gray-300 text-brand-navy hover:bg-gray-100 disabled:cursor-wait disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40'

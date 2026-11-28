@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { errorMessage, primaryButton } from './ui'
 
-/** Title of an operator page, with its main action on the right. */
+/** Title of a page, with its main action on the right. */
 export function PageHeader({ eyebrow, title, children }: { eyebrow: string; title: string; children?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-4">

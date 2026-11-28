@@ -9,8 +9,8 @@ import {
 import { vehicleKeys } from '../../../services/vehicles'
 import type { CompanyTrip, Driver, TripAssignmentInput, Vehicle } from '../../../types/operator'
 import { licencesText, licenceText } from '../../../utils/licence'
-import { Dialog } from '../Dialog'
-import { errorMessage, primaryButton, secondaryButton } from '../ui'
+import { Dialog } from '../../shared/Dialog'
+import { errorMessage, primaryButton, secondaryButton } from '../../shared/ui'
 
 const selectClass =
   'mt-1 block w-full border border-gray-300 bg-white px-3 py-2 focus:border-brand-navy focus:ring-2 ' +

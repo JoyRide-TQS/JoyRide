@@ -408,4 +408,4 @@ All motion should respect `prefers-reduced-motion`.
 
 ## Known Gaps
 - Trips have no photos yet; coloured placeholders stand in.
-- The shared buttons live under `components/operator/`, and some components repeat their classes.
+- Some components repeat the classes of the shared buttons and inputs (`components/shared/ui.ts`) instead of using them.

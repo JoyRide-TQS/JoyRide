@@ -1,7 +1,7 @@
 import { Link, useRouter, type ErrorComponentProps } from '@tanstack/react-router'
 import { useQueryErrorResetBoundary } from '@tanstack/react-query'
 import { ErrorPage } from '../components/errors/ErrorPage'
-import { errorMessage, primaryButton, secondaryButton } from '../components/operator/ui'
+import { errorMessage, primaryButton, secondaryButton } from '../components/shared/ui'
 import { ApiError } from '../services/ApiError'
 import { ForbiddenError } from '../utils/ForbiddenError'
 import { ForbiddenPage } from './ForbiddenPage'

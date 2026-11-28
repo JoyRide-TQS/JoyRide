@@ -6,7 +6,7 @@ import { registerVehicle, updateVehicle, vehicleKeys } from '../../../services/v
 import type { Hub, Vehicle, VehicleInput } from '../../../types/operator'
 import { LOCKED_STATES, STATE_LABELS } from '../../../utils/vehicleStates'
 import { OptionSelect } from '../OptionSelect'
-import { errorMessage, primaryButton, secondaryButton } from '../ui'
+import { errorMessage, primaryButton, secondaryButton } from '../../shared/ui'
 
 type Field = keyof VehicleInput
 

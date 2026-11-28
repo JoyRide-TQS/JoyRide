@@ -4,8 +4,8 @@ import { ApiError, apiErrorMessage } from '../../../services/ApiError'
 import { reportProblem } from '../../../services/problemReports'
 import type { DashboardBooking } from '../../../types/dashboard'
 import { formatDay, formatTime, vehicleLabel } from '../../../utils/tripFormat'
-import { Dialog } from '../../operator/Dialog'
-import { primaryButton, secondaryButton } from '../../operator/ui'
+import { Dialog } from '../../shared/Dialog'
+import { primaryButton, secondaryButton } from '../../shared/ui'
 
 const DESCRIPTION_MAX = 2000
 

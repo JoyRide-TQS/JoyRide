@@ -1,4 +1,4 @@
-/** Small line icons of the trip search (24×24, drawn with the current text colour). */
+/** Small line icons, shared by every area (24×24, drawn with the current text colour). */
 type IconProps = { className?: string }
 
 const base = {

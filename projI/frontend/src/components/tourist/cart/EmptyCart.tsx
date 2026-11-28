@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { EmptyCartIcon } from '../icons'
+import { EmptyCartIcon } from '../../shared/icons'
 
 /** Nothing to pay: where to go to book something. */
 export function EmptyCart() {

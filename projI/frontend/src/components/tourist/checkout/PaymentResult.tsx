@@ -5,7 +5,7 @@ import { useNow } from '../../../hooks/useNow'
 import { cartKeys, getPayment, paymentKeys } from '../../../services/cart'
 import type { PaymentDetails } from '../../../types/payment'
 import { formatDay, formatPrice, formatTime } from '../../../utils/tripFormat'
-import { CheckIcon } from '../icons'
+import { CheckIcon } from '../../shared/icons'
 
 /** How often to ask whether Stripe's report has arrived, and for how long before saying it is taking a while. */
 const POLL_MS = 1_500

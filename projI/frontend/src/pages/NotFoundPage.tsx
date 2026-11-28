@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ErrorPage } from '../components/errors/ErrorPage'
-import { primaryButton, secondaryButton } from '../components/operator/ui'
+import { primaryButton, secondaryButton } from '../components/shared/ui'
 
 /** 404: no page at this address (the router's notFoundComponent). */
 export function NotFoundPage() {

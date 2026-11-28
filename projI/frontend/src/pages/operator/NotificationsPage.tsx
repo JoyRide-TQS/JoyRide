@@ -1,6 +1,6 @@
 import { ReportCard } from '../../components/operator/notifications/ReportCard'
-import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
-import { errorMessage } from '../../components/operator/ui'
+import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/shared/PageParts'
+import { errorMessage } from '../../components/shared/ui'
 import { useMarkRead } from '../../hooks/useMarkRead'
 import { useProblemReports } from '../../hooks/useProblemReports'
 import { markProblemReportRead, problemReportKeys } from '../../services/problemReports'

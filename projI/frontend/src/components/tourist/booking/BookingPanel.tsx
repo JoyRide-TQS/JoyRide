@@ -3,7 +3,7 @@ import { apiErrorMessage } from '../../../services/ApiError'
 import type { TripDetails } from '../../../types/trip'
 import { totalPrice } from '../../../utils/booking'
 import { formatLongDay, formatPrice, formatTime } from '../../../utils/tripFormat'
-import { CalendarIcon, CheckIcon } from '../icons'
+import { CalendarIcon, CheckIcon } from '../../shared/icons'
 import { BookButton } from './BookButton'
 import { SeatPicker } from './SeatPicker'
 

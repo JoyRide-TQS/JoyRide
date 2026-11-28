@@ -1,5 +1,5 @@
 import { formatPrice } from '../../../utils/tripFormat'
-import { LockIcon, ShieldIcon } from '../icons'
+import { LockIcon, ShieldIcon } from '../../shared/icons'
 
 /** The total, the Checkout button and what the tourist should know before paying. */
 export function OrderSummary({

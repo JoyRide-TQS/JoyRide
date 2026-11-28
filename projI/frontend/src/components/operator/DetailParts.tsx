@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { Link, useCanGoBack, useRouter, type LinkProps } from '@tanstack/react-router'
 import { ApiError, apiErrorMessage } from '../../services/ApiError'
-import { ChevronIcon } from '../tourist/icons'
-import { primaryButton } from './ui'
+import { ChevronIcon } from '../shared/icons'
+import { primaryButton } from '../shared/ui'
 
 const BACK_LINK =
   'inline-flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-brand-navy ' +

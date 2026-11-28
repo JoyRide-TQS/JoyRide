@@ -1,6 +1,6 @@
 import type { MaintenanceTicket } from '../../../types/operator'
-import { Dialog } from '../Dialog'
-import { primaryButton, secondaryButton } from '../ui'
+import { Dialog } from '../../shared/Dialog'
+import { primaryButton, secondaryButton } from '../../shared/ui'
 
 interface CancelTicketDialogProps {
   /** The ticket to cancel; the dialog is closed without one */

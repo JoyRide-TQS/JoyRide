@@ -2,7 +2,7 @@ import { PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { type FormEvent, useState } from 'react'
 import { isStripeTestMode } from '../../../services/stripe'
 import { formatPrice } from '../../../utils/tripFormat'
-import { LockIcon } from '../icons'
+import { LockIcon } from '../../shared/icons'
 
 /**
  * Stripe's card form and the Pay button (inside <Elements>). The card details go straight to Stripe; JoyRide never

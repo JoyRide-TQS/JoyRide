@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../../services/ApiError'
 import { adminKeys, registerCompany, updateCompany } from '../../services/admin'
 import type { Company } from '../../types/admin'
-import { errorMessage, primaryButton, secondaryButton } from '../operator/ui'
+import { errorMessage, primaryButton, secondaryButton } from '../shared/ui'
 import { FormError, FormField } from './FormField'
 
 interface Values {

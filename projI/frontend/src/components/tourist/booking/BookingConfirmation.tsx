@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { Booking } from '../../../types/booking'
 import { formatPrice, formatTime, seatsLabel } from '../../../utils/tripFormat'
-import { CheckIcon } from '../icons'
+import { CheckIcon } from '../../shared/icons'
 
 /** The booking was made: what was booked, and until when it must be paid (BR15). */
 export function BookingConfirmation({ booking }: { booking: Booking }) {

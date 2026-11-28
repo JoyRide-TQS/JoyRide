@@ -3,7 +3,7 @@ import { formatDeadline } from '../../../utils/maintenance'
 import { formatRelative } from '../../../utils/relativeTime'
 import { vehicleLabel } from '../../../utils/tripFormat'
 import { STATE_BADGES, STATE_LABELS, VEHICLE_STATES } from '../../../utils/vehicleStates'
-import { PinIcon } from '../../tourist/icons'
+import { PinIcon } from '../../shared/icons'
 import { DashboardSection, DashboardTable, Meter, NothingToShow } from './DashboardSection'
 import { BatteryIcon, SignalIcon } from './icons'
 

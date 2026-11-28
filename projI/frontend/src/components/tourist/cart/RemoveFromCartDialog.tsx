@@ -1,5 +1,5 @@
 import { seatsLabel } from '../../../utils/tripFormat'
-import { Dialog } from '../../operator/Dialog'
+import { Dialog } from '../../shared/Dialog'
 import type { CartRemoval } from './useCartRemoval'
 
 interface RemoveFromCartDialogProps {

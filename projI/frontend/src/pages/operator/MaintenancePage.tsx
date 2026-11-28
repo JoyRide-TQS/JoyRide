@@ -4,8 +4,8 @@ import { getRouteApi, Link } from '@tanstack/react-router'
 import { CancelTicketDialog } from '../../components/operator/maintenance/CancelTicketDialog'
 import { CloseTicketDialog } from '../../components/operator/maintenance/CloseTicketDialog'
 import { TicketTable } from '../../components/operator/maintenance/TicketTable'
-import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
-import { errorMessage, primaryButton } from '../../components/operator/ui'
+import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/shared/PageParts'
+import { errorMessage, primaryButton } from '../../components/shared/ui'
 import {
   changeMaintenanceTicketState,
   listMaintenanceTickets,

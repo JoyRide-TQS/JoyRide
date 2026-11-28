@@ -1,7 +1,7 @@
 import { apiErrorMessage } from '../../../services/ApiError'
 import type { Itinerary } from '../../../types/itinerary'
 import { formatLongDay, formatPrice, seatsLabel } from '../../../utils/tripFormat'
-import { CalendarIcon } from '../icons'
+import { CalendarIcon } from '../../shared/icons'
 import { GroupSeats } from './GroupSeats'
 
 interface ItinerarySummaryProps {

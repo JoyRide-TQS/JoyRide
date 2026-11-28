@@ -1,7 +1,7 @@
 import type { DashboardBooking } from '../../../types/dashboard'
 import { refundIfCancelledNow } from '../../../utils/dashboard'
 import { formatPrice } from '../../../utils/tripFormat'
-import { Dialog } from '../../operator/Dialog'
+import { Dialog } from '../../shared/Dialog'
 import type { DashboardCancellation } from './useDashboardCancel'
 
 interface CancelBookingDialogProps {

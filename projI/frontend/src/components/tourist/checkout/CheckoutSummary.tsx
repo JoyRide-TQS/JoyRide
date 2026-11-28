@@ -1,6 +1,6 @@
 import type { PaymentDetails } from '../../../types/payment'
 import { formatDay, formatPrice, formatTime } from '../../../utils/tripFormat'
-import { ShieldIcon } from '../icons'
+import { ShieldIcon } from '../../shared/icons'
 
 /** What is being paid: each booking with its trip and price, and the total. */
 export function CheckoutSummary({ payment }: { payment: PaymentDetails | undefined }) {

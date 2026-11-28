@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { cancelCompanyTrip, companyTripKeys } from '../../../services/companyTrips'
 import type { CompanyTrip } from '../../../types/operator'
-import { Dialog } from '../Dialog'
-import { errorMessage, secondaryButton } from '../ui'
+import { Dialog } from '../../shared/Dialog'
+import { errorMessage, secondaryButton } from '../../shared/ui'
 
 const dangerButton =
   'clip-corners bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 ' +

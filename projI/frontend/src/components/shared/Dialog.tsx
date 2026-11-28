@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { CloseIcon } from '../tourist/icons'
+import { CloseIcon } from './icons'
 
 interface DialogProps {
   open: boolean

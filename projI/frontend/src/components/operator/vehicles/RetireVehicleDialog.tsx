@@ -1,6 +1,6 @@
 import type { Vehicle } from '../../../types/operator'
-import { Dialog } from '../Dialog'
-import { primaryButton, secondaryButton } from '../ui'
+import { Dialog } from '../../shared/Dialog'
+import { primaryButton, secondaryButton } from '../../shared/ui'
 
 interface RetireVehicleDialogProps {
   /** The vehicle to retire; the dialog is closed without one */

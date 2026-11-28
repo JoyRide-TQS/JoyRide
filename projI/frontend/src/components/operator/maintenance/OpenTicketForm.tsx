@@ -6,7 +6,7 @@ import { maintenanceTicketKeys, openMaintenanceTicket } from '../../../services/
 import { vehicleKeys } from '../../../services/vehicles'
 import type { MaintenancePriority, MaintenanceTicket, Vehicle } from '../../../types/operator'
 import { PRIORITIES } from '../../../utils/maintenance'
-import { errorMessage, primaryButton, secondaryButton } from '../ui'
+import { errorMessage, primaryButton, secondaryButton } from '../../shared/ui'
 
 const TITLE_MAX = 255
 const DESCRIPTION_MAX = 2000

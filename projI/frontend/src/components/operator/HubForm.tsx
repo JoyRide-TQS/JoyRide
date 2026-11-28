@@ -5,7 +5,7 @@ import { createHub, hubKeys, updateHub } from '../../services/hubs'
 import type { Hub, HubInput } from '../../types/operator'
 import { HubLocationMap } from './HubLocationMap'
 import { useGeocoding, type GeocodeState } from './useGeocoding'
-import { errorMessage, primaryButton, secondaryButton } from './ui'
+import { errorMessage, primaryButton, secondaryButton } from '../shared/ui'
 
 type Field = keyof HubInput
 

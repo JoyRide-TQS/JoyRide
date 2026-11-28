@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { Itinerary } from '../../../types/itinerary'
 import { formatPrice, seatsLabel } from '../../../utils/tripFormat'
-import { CheckIcon } from '../icons'
+import { CheckIcon } from '../../shared/icons'
 
 /** The itinerary was booked: one unpaid booking per trip, each to be paid within 15 minutes (BR15). */
 export function ItineraryBooked({ itinerary, onStartNew }: { itinerary: Itinerary; onStartNew: () => void }) {
