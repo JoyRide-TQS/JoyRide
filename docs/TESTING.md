@@ -100,7 +100,8 @@ The SLOs, how each is verified and the rules for testing telemetry are in [OBSER
 
 The specification asks for a kind of test for each rule (see its "Covered by" column). Tag Cucumber scenarios with the rules they check (`@BR11`) and the Jira story. See [BUSINESS-RULES.md](BUSINESS-RULES.md#rule-catalogue).
 
-- The specification asks for Gherkin tags `@BR6`, `@BR9`, `@BR10` and `@BR17`. These rules are implemented, but no scenario has the tag. Their behaviour may be covered by untagged scenarios: check before adding any.
+- The specification asks for Gherkin tags `@BR6`, `@BR9`, `@BR10` and `@BR17`. Scenarios that check these rules have the tag.
+- Put rule tags on the scenario, not on the feature. A scenario that covers the same acceptance criterion for a second story also has that story's tag. When removing such a duplicate, link the surviving Test to the second story in Jira.
 - BR18 to BR23 and BR26 are not implemented, so they have no scenarios.
 - Only tags were checked. This is not an audit of the other kinds of test the specification asks for.
 
@@ -119,6 +120,16 @@ Do not rename the workflow: `ai-triage.yml` depends on its name.
 | `xray-script-test` | Tests of the Xray import script | PRs and pushes to `dev` or `main` |
 | `xray-import` | Cucumber results into Xray; only warns when Xray or Jira are down | Pushes to `dev` or `main` (a manual run is a dry run) |
 | `e2e` | Playwright against Docker Compose; skips while there are no tests | Pushes to `main` and manual runs |
+| `publish-images` | Builds and pushes `backend`, `frontend` and `keycloak` images to GHCR (`sha-<commit>`, `latest`) | Pushes to `main` after all quality and security checks pass |
+
+### Delivery and runner workflows
+
+| Workflow | What it does | When |
+|---|---|---|
+| `cd.yml` | Checks `<head_sha>` matches `origin/main`, syncs `~/joyride`, backs up PostgreSQL (`~/backups/`), pulls the `sha-<commit>` images from GHCR, updates `IMAGE_TAG` in `.env`, deploys and recreates `proxy`, checks `keycloak-init` and service health, and removes old `sha-*` tags (keeping the last 2 for rollback) | After `CI` succeeds on a push to `main` (self-hosted runner `joyride-vm`) |
+| `runner-test.yml` | Prints `whoami`, Docker/Compose versions and checks that `~/joyride/projI/deploy/.env` exists | Manual (`workflow_dispatch`, self-hosted runner `joyride-vm`) |
+
+Neither checked-in workflow triggers on `pull_request`, though GitHub does not prevent a branch pushed by a collaborator with write access from targeting `joyride-vm`; see [SECURITY.md](SECURITY.md#self-hosted-runner-and-continuous-deployment) and [`projI/deploy/README.md`](../projI/deploy/README.md#continuous-deployment) for setup and rollback.
 
 Load tests are not in CI *(planned)*.
 

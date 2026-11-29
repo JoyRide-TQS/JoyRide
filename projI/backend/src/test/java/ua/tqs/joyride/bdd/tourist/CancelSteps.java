@@ -1,5 +1,6 @@
 package ua.tqs.joyride.bdd.tourist;
 
+import static ua.tqs.joyride.bdd.HttpAssertions.assertStatus;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -18,7 +19,6 @@ import java.util.regex.Pattern;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import io.cucumber.java.After;
 import io.cucumber.java.ParameterType;
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
@@ -97,24 +97,15 @@ public class CancelSteps {
     private Response cancellation;
     private String cancelledTripId;
     private int seatsLeftBefore;
-    private final Map<String, Response> refusals = new LinkedHashMap<>();
+    /** The booking's status and refunded amount that a refused cancellation must leave unchanged. */
+    private String statusAfterRefusal;
+    private BigDecimal refundedAfterRefusal;
 
     public CancelSteps(TripSearchSteps tripSearch, PaymentSteps payments, MutableClock clock, JdbcTemplate jdbc) {
         this.tripSearch = tripSearch;
         this.payments = payments;
         this.clock = clock;
         this.jdbc = jdbc;
-    }
-
-    /** Refunds and payments point to bookings, and bookings to itineraries: before CommonSteps' clean-up. */
-    @After(value = "@SCRUM-61", order = 20000)
-    public void deleteCancellations() {
-        jdbc.update("delete from refund");
-        jdbc.update("delete from payment_alloc");
-        jdbc.update("delete from payment");
-        jdbc.update("delete from booking");
-        jdbc.update("delete from itinerary_trip");
-        jdbc.update("delete from itinerary");
     }
 
     /** How long before the trip, as in the feature: "24h", "23h 59min". */
@@ -139,11 +130,6 @@ public class CancelSteps {
     public void iPaid(BigDecimal amount) {
         paid = amount;
         bookingId = paidBooking(TRIP_STARTS_IN, amount);
-    }
-
-    @Given("I have a booking")
-    public void iHaveABooking() {
-        aPaidBooking();
     }
 
     /** "Booked" as the tourist says it: booked and paid, so its trips are CONFIRMED. */
@@ -174,6 +160,11 @@ public class CancelSteps {
     }
 
     /** The first trip of the itinerary. */
+    @When("I cancel the booking inside the time limit")
+    public void iCancelTheBookingInsideTheTimeLimit() {
+        cancellation = cancelBooking(bookingId);
+    }
+
     @When("I cancel one trip")
     public void iCancelOneTrip() {
         cancelledTrip = itinerary.getFirst();
@@ -190,7 +181,7 @@ public class CancelSteps {
     @When("I cancel it")
     public void iCancelIt() {
         bookingId = payments.bookingId();
-        cancelledTripId = myBooking(bookingId).path("tripId");
+        cancelledTripId = PaymentSteps.myBooking(bookingId).path("tripId");
         seatsLeftBefore = seatsLeft(cancelledTripId);
         cancellation = cancelBooking(bookingId);
     }
@@ -199,21 +190,34 @@ public class CancelSteps {
      * The three cases, one after another: the booking of "I have a booking", cancelled once (accepted) and then
      * again; another paid booking, whose trip is over (COMPLETED); and a third, at the moment its trip starts.
      */
-    @When("I cancel a booking already cancelled or completed, or a trip already started")
-    public void iCancelABookingAlreadyCancelledOrCompletedOrATripAlreadyStarted() {
+    @Given("I have a booking already cancelled")
+    public void iHaveABookingAlreadyCancelled() {
+        bookingId = paidBooking(TRIP_STARTS_IN, PRICE);
         assertStatus(cancelBooking(bookingId), 200);
-        refusals.put(bookingId, cancelBooking(bookingId));
+        // refunded once, by this first cancellation
+        expectedAfterRefusal("CANCELLED", PRICE);
+    }
 
-        String completed = paidBooking(TRIP_STARTS_IN.plusDays(1), PRICE);
+    @Given("I have a booking already completed")
+    public void iHaveABookingAlreadyCompleted() {
+        bookingId = paidBooking(TRIP_STARTS_IN, PRICE);
         jdbc.update("""
                 update booking set status_id = (select id from booking_status where status = 'COMPLETED')
                 where id = ?
-                """, UUID.fromString(completed));
-        refusals.put(completed, cancelBooking(completed));
+                """, UUID.fromString(bookingId));
+        expectedAfterRefusal("COMPLETED", BigDecimal.ZERO);
+    }
 
-        String started = paidBooking(TRIP_STARTS_IN.plusDays(2), PRICE);
+    @Given("I have a booking whose trip has already started")
+    public void iHaveABookingWhoseTripHasAlreadyStarted() {
+        bookingId = paidBooking(TRIP_STARTS_IN, PRICE);
         clock.setInstant(tripStart);
-        refusals.put(started, cancelBooking(started));
+        expectedAfterRefusal("CONFIRMED", BigDecimal.ZERO);
+    }
+
+    @When("I try to cancel it")
+    public void iTryToCancelIt() {
+        cancellation = cancelBooking(bookingId);
     }
 
     // ----- Then -----
@@ -227,9 +231,8 @@ public class CancelSteps {
     }
 
     /** All that was paid, 24h or more before the trip; never more (BR27). */
-    @Then("a refund of {bigdecimal}€ is accepted \\(inside the time limit)")
-    public void aRefundIsAcceptedInsideTheTimeLimit(BigDecimal amount) {
-        cancellation = cancelBooking(bookingId);
+    @Then("I am refunded the whole {bigdecimal}€")
+    public void iAmRefundedTheWhole(BigDecimal amount) {
         assertStatus(cancellation, 200);
         assertCancelled(bookingId, 100, amount);
         assertThat(refundedOfPayments()).as("refunded of the payment").isEqualByComparingTo(paid);
@@ -274,7 +277,7 @@ public class CancelSteps {
         assertStatus(cancellation, 200);
         assertThat(cancellation.jsonPath().getList("bookings")).hasSize(1);
         assertCancelled(cancelledTrip.bookingId(), 0, BigDecimal.ZERO);
-        assertThat(paymentCount()).as("payments").isZero();
+        assertThat(PaymentSteps.paymentCount(jdbc)).as("payments").isZero();
         for (ItineraryBooking other : otherTrips()) {
             assertThat(statusOf(other.bookingId())).as(other.trip().title()).isEqualTo("PENDING_PAYMENT");
         }
@@ -316,28 +319,23 @@ public class CancelSteps {
     public void itBecomesCancelledWithNoRefundAndTheSeatsAreReleased() {
         assertStatus(cancellation, 200);
         assertCancelled(bookingId, 0, BigDecimal.ZERO);
-        assertThat(paymentCount()).as("payments").isZero();
-        int seats = myBooking(bookingId).path("seats");
+        assertThat(PaymentSteps.paymentCount(jdbc)).as("payments").isZero();
+        int seats = PaymentSteps.myBooking(bookingId).path("seats");
         assertThat(seatsLeft(cancelledTripId)).as("seats left").isEqualTo(seatsLeftBefore + seats);
     }
 
-    /** 422 with the reason; each booking keeps its status and only the first, accepted, cancellation refunded. */
+    /** 422 with the reason; the booking keeps its status and the refused cancellation refunds nothing. */
     @Then("it is refused")
     public void itIsRefused() {
-        assertThat(refusals).hasSize(3);
-        refusals.values().forEach(response -> {
-            assertStatus(response, 422);
-            assertThat(response.<String>path("detail")).as("reason").isNotBlank();
-        });
+        assertStatus(cancellation, 422);
+        assertThat(cancellation.<String>path("detail")).as("reason").isNotBlank();
+        assertThat(statusOf(bookingId)).as("status").isEqualTo(statusAfterRefusal);
+        assertThat(refunded(bookingId)).as("refunded").isEqualByComparingTo(refundedAfterRefusal);
+    }
 
-        List<String> ids = List.copyOf(refusals.keySet());
-        assertThat(statusOf(ids.get(0))).as("already cancelled").isEqualTo("CANCELLED");
-        assertThat(statusOf(ids.get(1))).as("completed").isEqualTo("COMPLETED");
-        assertThat(statusOf(ids.get(2))).as("trip already started").isEqualTo("CONFIRMED");
-
-        assertThat(refunded(ids.get(0))).as("refunded once, by the first cancellation").isEqualByComparingTo(PRICE);
-        assertThat(refunded(ids.get(1))).as("completed").isZero();
-        assertThat(refunded(ids.get(2))).as("trip already started").isZero();
+    private void expectedAfterRefusal(String status, BigDecimal refunded) {
+        statusAfterRefusal = status;
+        refundedAfterRefusal = refunded;
     }
 
     // ----- Helpers -----
@@ -435,14 +433,8 @@ public class CancelSteps {
         return price.multiply(BigDecimal.valueOf(percent)).divide(BigDecimal.valueOf(100), 2, RoundingMode.DOWN);
     }
 
-    private static Response myBooking(String id) {
-        Response booking = given().when().get(BOOKINGS + "/" + id);
-        assertStatus(booking, 200);
-        return booking;
-    }
-
     private static String statusOf(String id) {
-        return myBooking(id).path("status");
+        return PaymentSteps.myBooking(id).path("status");
     }
 
     /** Seats left on the trip, as the trip search shows them. */
@@ -465,11 +457,6 @@ public class CancelSteps {
         return jdbc.queryForObject("select coalesce(sum(amount), 0) from refund", BigDecimal.class);
     }
 
-    private int paymentCount() {
-        Integer count = jdbc.queryForObject("select count(*) from payment", Integer.class);
-        return count == null ? 0 : count;
-    }
-
     private String itineraryStatus() {
         return jdbc.queryForObject("select status from itinerary where id = ?", String.class,
                 UUID.fromString(itineraryId));
@@ -477,9 +464,5 @@ public class CancelSteps {
 
     private static BigDecimal decimal(Object value) {
         return new BigDecimal(String.valueOf(value));
-    }
-
-    private static void assertStatus(Response response, int status) {
-        assertThat(response.statusCode()).as(response.asString()).isEqualTo(status);
     }
 }

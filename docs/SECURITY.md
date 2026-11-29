@@ -54,6 +54,7 @@ A new public endpoint must be added to this table, with its protection.
 - The local `User` keeps only the link to Keycloak (`external_id`, the `sub` claim).
 - Problem reports shown to operators do not say who the tourist is.
 - API responses use DTOs; JPA entities are never exposed.
+- With `joyride.email.gateway=emailjs`, receipt emails (SCRUM-279) send the tourist's email address and name, with their payment and reservations, to EmailJS and the sender mailbox's provider. The backend stores neither address nor name, and logs only the payment's id. The default `fake` gateway sends nothing.
 - Error and health reasons are a fixed text, an HTTP status or an SQL state, never an exception message, which could hold a URL or a secret.
 
 ## Logs and diagnostics
@@ -75,7 +76,7 @@ From the TQS observability lecture (TP10). How to write logs is in [OBSERVABILIT
 
 | Where | Secrets |
 |---|---|
-| `projI/.env` (never in Git) | Database and Keycloak passwords, `JOYRIDE_BACKEND_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SONAR_TOKEN`, `NVD_API_KEY` |
+| `projI/.env` (never in Git) | Database and Keycloak passwords, `JOYRIDE_BACKEND_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `EMAILJS_PRIVATE_KEY` (with the other `EMAILJS_*` values), `SONAR_TOKEN`, `NVD_API_KEY` |
 | GitHub Actions secrets | `SONAR_TOKEN`, `SONAR_HOST_URL`, `NVD_API_KEY`, `XRAY_CLIENT_ID`, `XRAY_CLIENT_SECRET`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` |
 
 - Secrets are created and entered by people. AI agents do not ask for, read or write them.
@@ -114,7 +115,7 @@ The production image (`projI/frontend/nginx.conf.template`) sends a Content Secu
 | OWASP Dependency-Check | CVSS 7 or higher | `projI/backend/dependency-check-suppressions.xml` |
 | Trivy (backend image) | High and critical | `.trivyignore` |
 
-Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY`.
+Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY`. Only the backend image is scanned by Trivy today; scanning the `frontend` and `keycloak` images is tracked as an open risk below.
 
 ## AI agents in CI
 
@@ -146,6 +147,27 @@ Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY
 **4. One person's account.** The workflows use the Claude account of whoever owns the token.
 
 - *Mitigation:* make sure the team knows; revoke the token if exposed.
+
+## Self-hosted runner and continuous deployment
+
+`.github/workflows/cd.yml` and `.github/workflows/runner-test.yml` run on the self-hosted runner (`joyride-vm`) on the DETI VM `deti-tqs-11.ua.pt`, which has access to Docker and the deployed environment.
+
+### Safeguards
+
+- The repository is private, so outside users cannot fork it or open pull requests that reach the runner.
+- `cd.yml` runs only on `workflow_run` (evaluated from `main`) after `CI` finishes with `conclusion == 'success'` on a `push` to `main`, verifies `<head_sha>` is still the tip of `origin/main`, and uses `permissions: contents: read, packages: read` with only `GITHUB_TOKEN`.
+- `runner-test.yml` checks `if: github.ref == 'refs/heads/main'` on manual `workflow_dispatch`, uses `permissions: {}`, and checks `.env` with `ls -l` without ever printing its contents.
+
+### Open risks
+
+**1. Anyone with write access can run code on the VM.** Nothing on GitHub restricts which branches or workflow events may target `[self-hosted, joyride-vm]`, and branch or environment protection rules (such as required reviewers on `production`) are not available on the current plan (see [Repository protection](#repository-protection)).
+
+- *Risk:* anyone with write access to this repository (or a compromised token/SSH key with push access) can push an unmerged branch that adds or edits a workflow with `on: push` or `on: pull_request` and `runs-on: [self-hosted, joyride-vm]`. That job runs **before any review or merge**, with access to the Docker daemon (effectively root on the VM), `~/joyride/projI/deploy/.env`, the TLS private key in `certs/`, and a persistent runner host where changes can outlast the job. Code review happens too late to stop it.
+- *Mitigation:* grant repository write access only to trusted team members, protect developer credentials, and revoke access immediately if an account or key is compromised.
+
+**2. Frontend and Keycloak images are deployed without a Trivy scan.** `ci.yml` builds and scans only the backend image (`container-scan`), while `publish-images` and `cd.yml` also build and deploy `joyride-frontend` and `joyride-keycloak`.
+
+- *Mitigation:* extend Trivy image scanning in CI to `joyride-frontend` and `joyride-keycloak` in a follow-up story.
 
 ## Repository protection
 

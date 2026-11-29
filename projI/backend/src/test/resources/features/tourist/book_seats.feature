@@ -56,7 +56,7 @@ Feature: Book seats on a trip
     @BR15 @Boundary
     Scenario: Unpaid booking expires
         Given a trip with 6 seats left
-        And I booked 2 seats on this trip
+        When I book 2 seats on this trip
         Then I have 15 minutes to pay the booking
         And at 15:00 the seats are still held
         And at 15:01 the booking is EXPIRED and the seats are released

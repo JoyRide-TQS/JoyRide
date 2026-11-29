@@ -45,7 +45,8 @@ import ua.tqs.joyride.service.tourist.BookingService;
  * Paying bookings online (SCRUM-62). The tourist starts a payment of a {@code PENDING_PAYMENT} booking, or of every
  * booking of an itinerary in one step (BR25), within its 15 minutes to pay (BR15). Stripe then reports the result
  * through its webhook: a booking is confirmed only after a successful payment, and a repeated report has no further
- * effect (BR24). A payment reported after the hold expired is rejected and refunded automatically.
+ * effect (BR24). A payment reported after the hold expired is rejected and refunded automatically. A confirmed
+ * payment's receipt is emailed to the tourist (SCRUM-279).
  */
 @Service
 @Transactional
@@ -67,12 +68,14 @@ public class PaymentService {
     private final TouristRepository tourists;
     private final PaymentGatewayPort gateway;
     private final CurrentUserProvider currentUser;
+    private final PaymentReceiptSender receipts;
     private final Clock clock;
 
-    @SuppressWarnings("java:S107") // the repositories of a payment and its bookings, the gateway and the clock
+    @SuppressWarnings("java:S107") // a payment's repositories, the gateway, the receipt email and the clock
     public PaymentService(PaymentRepository payments, PaymentAllocRepository allocations, BookingRepository bookings,
             BookingStatusRepository statuses, ItineraryRepository itineraries, PaymentMethodRepository methods,
-            TouristRepository tourists, PaymentGatewayPort gateway, CurrentUserProvider currentUser, Clock clock) {
+            TouristRepository tourists, PaymentGatewayPort gateway, CurrentUserProvider currentUser,
+            PaymentReceiptSender receipts, Clock clock) {
         this.payments = payments;
         this.allocations = allocations;
         this.bookings = bookings;
@@ -82,6 +85,7 @@ public class PaymentService {
         this.tourists = tourists;
         this.gateway = gateway;
         this.currentUser = currentUser;
+        this.receipts = receipts;
         this.clock = clock;
     }
 
@@ -281,6 +285,7 @@ public class PaymentService {
         payment.setStatus(PaymentStatus.SUCCEEDED);
         payment.setConfirmedAt(now);
         allocations.saveAll(PaymentSplit.allocate(payment, payment.getBookings()));
+        receipts.sendAfterCommit(payment);
     }
 
     /** The money is given back whole; bookings past their time to pay are marked EXPIRED (BR15). */

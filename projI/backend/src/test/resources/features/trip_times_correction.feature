@@ -104,7 +104,7 @@ Feature: Manually correct the start or end of a trip
         And the trip "Ria at sunset" has the state <state>
         And it is "2026-12-02T18:00:00Z"
         When I correct the actual <time> of the trip "Ria at sunset" to "2026-12-02T16:05:00Z"
-        Then the correction is rejected
+        Then the request is refused with 422
         And the state and recorded times of the trip "Ria at sunset" stay unchanged
 
         Examples:
@@ -121,7 +121,7 @@ Feature: Manually correct the start or end of a trip
         And I am logged in as an operator of "Company B"
         And it is "2026-12-02T16:30:00Z"
         When I <action>
-        Then the action is denied
+        Then the request is refused with 403
         And the state and recorded times of the trip "Ria at sunset" stay unchanged
 
         Examples:

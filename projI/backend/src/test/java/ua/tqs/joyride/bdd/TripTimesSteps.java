@@ -1,5 +1,6 @@
 package ua.tqs.joyride.bdd;
 
+import static ua.tqs.joyride.bdd.HttpAssertions.assertStatus;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -145,14 +146,9 @@ public class TripTimesSteps {
         assertThat(offered.jsonPath().getList("id", String.class)).contains(driverId);
     }
 
-    @Then("the correction is rejected")
-    public void theCorrectionIsRejected() {
-        assertThat(common.response().statusCode()).as(common.response().asString()).isEqualTo(422);
-    }
-
     @Then("the correction is rejected with a message saying {string}")
     public void theCorrectionIsRejectedWithAMessageSaying(String message) {
-        theCorrectionIsRejected();
+        assertStatus(common.response(), 422);
         assertThat(common.response().<String>path("detail")).contains(message);
     }
 
