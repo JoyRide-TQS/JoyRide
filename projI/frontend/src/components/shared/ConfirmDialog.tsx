@@ -40,7 +40,7 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   return (
-    <Dialog open={open} title={title} onClose={pending ? () => undefined : onCancel}>
+    <Dialog open={open} title={title} onClose={onCancel} dismissible={!pending}>
       {children}
       <FormError message={error} className="mt-4" />
       <div className="mt-6 flex flex-wrap justify-end gap-3">
