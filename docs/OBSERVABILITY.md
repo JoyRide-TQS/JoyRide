@@ -65,7 +65,7 @@ The backend publishes Micrometer's metrics at `/actuator/prometheus` (`micromete
 - `/actuator/prometheus` is open without a token, so Prometheus can scrape it inside the Docker network. The deployed proxy never forwards `/actuator` (see [SECURITY.md](SECURITY.md#endpoints-open-without-a-token)).
 - Every metric has the tag `application=joyride`.
 - `http_server_requests_seconds` has histogram buckets (`percentiles-histogram`), so the p95 is computed in Prometheus with `histogram_quantile`, and can be aggregated across instances.
-- The ones the dashboard uses: `http_server_requests_seconds_*` (tags `method`, `uri`, `status`, `outcome`), `jvm_memory_*`, `process_cpu_usage`, `system_cpu_usage`, `hikaricp_connections_*` and Prometheus' own `up`.
+- The ones the dashboard uses: `http_server_requests_seconds_*` (tags `method`, `uri`, `status`, `outcome`), `jvm_memory_*`, `process_cpu_usage`, `system_cpu_usage`, `system_cpu_count`, `system_load_average_1m`, `hikaricp_connections_*` and Prometheus' own `up`.
 
 ## Prometheus and Grafana
 
@@ -89,7 +89,8 @@ The *JoyRide overview* dashboard, from the TP10 lecture's first dashboard:
 |---|---|
 | SLO status | One stat per runtime SLO, green or red against its target, over the selected time range: backend up, uptime over 7 days (SLO7, 99%), p95 of `POST /api/v1/bookings` (SLO1, 500 ms), p95 of `GET /api/v1/trips` (SLO3, 300 ms), 5xx ratio (SLO4, 1%) and p95 of `GET /api/v1/company/dashboard` (SLO8, 800 ms). "No requests" when the endpoint had no traffic |
 | API | Requests per second by status; 5xx ratio; bookings created; 4xx per second by endpoint; 401 and 403 per second (a runtime view of SLO9); p95 of the 10 slowest endpoints; the p95 of SLO1, SLO3 and SLO8 over time, with their threshold |
-| Resources | JVM heap; CPU; database connections (active, waiting, max); wait for a connection (average, max, timeouts) |
+| CPU and memory | CPU of the backend process and of the system; system load against the CPU cores; JVM heap; JVM non-heap memory. Not the RAM of the whole container or machine |
+| Database pool | Database connections (active, waiting, max); wait for a connection (average, max, timeouts) |
 
 - Requests to `/actuator` are left out of the API panels.
 - Requests refused by the security filters before reaching a controller are counted with their status (401) and the matched route.
