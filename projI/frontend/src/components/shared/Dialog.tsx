@@ -40,7 +40,7 @@ export function Dialog({ open, title, onClose, children, size = 'sm', dismissibl
         if (!dismissible) event.preventDefault()
       }}
       // The browser may close it anyway (Chrome ignores preventDefault on a second Escape), so open it again
-      onClose={() => {
+        else if (open && ref.current && !ref.current.open) ref.current.showModal()
         if (dismissible) onClose()
         else if (open) ref.current?.showModal()
       }}
