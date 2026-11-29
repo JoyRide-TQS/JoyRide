@@ -18,6 +18,8 @@ groups:
 
       - alert: WeeklyUptimeBelow99
         expr: avg_over_time(up{job="joyride-backend"}[7d]) < 0.99
+        # Not on the first scrapes of a new environment, when Prometheus starts before the backend
+        for: 5m
         labels:
           severity: critical
           slo: SLO7

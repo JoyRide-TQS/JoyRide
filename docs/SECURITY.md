@@ -77,7 +77,7 @@ From the TQS observability lecture (TP10). How to write logs is in [OBSERVABILIT
 
 | Where | Secrets |
 |---|---|
-| `projI/.env` (never in Git) | Database and Keycloak passwords, `JOYRIDE_BACKEND_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SONAR_TOKEN`, `NVD_API_KEY` |
+| `projI/.env` (never in Git) | Database and Keycloak passwords, `JOYRIDE_BACKEND_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SONAR_TOKEN`, `NVD_API_KEY`, `GRAFANA_ADMIN_PASSWORD` |
 | GitHub Actions secrets | `SONAR_TOKEN`, `SONAR_HOST_URL`, `NVD_API_KEY`, `XRAY_CLIENT_ID`, `XRAY_CLIENT_SECRET`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` |
 
 - Secrets are created and entered by people. AI agents do not ask for, read or write them.

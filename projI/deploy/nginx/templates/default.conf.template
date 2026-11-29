@@ -39,6 +39,10 @@ server {
     # No Strict-Transport-Security while the certificate is not trusted by every browser: with HSTS, a browser that
     # does not trust it could not even accept the warning.
 
+    # Relative redirects (nginx adds the "/" of /grafana): an absolute one would carry the port nginx listens on inside
+    # the container, not the one the browser used
+    absolute_redirect off;
+
     # Docker's DNS. The upstreams are resolved per request (proxy_pass with a variable), so the proxy starts even if a
     # service is not up yet and follows a container that was recreated with a new IP address.
     resolver 127.0.0.11 valid=10s ipv6=off;

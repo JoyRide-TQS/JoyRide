@@ -635,7 +635,7 @@
           }
         }
       ],
-      "description": "Validation errors, missing resources and refused requests. Requests refused by the security filters have no route: their uri is UNKNOWN.",
+      "description": "Validation errors, missing resources and refused requests. Requests refused by the security filters are counted with their status and the matched route.",
       "options": {
         "legend": {
           "displayMode": "list",
@@ -671,7 +671,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(http_server_requests_seconds_count{job=\"joyride-backend\", uri!~\"/actuator.*\", status=\"401\"}[$__rate_interval]))",
+          "expr": "sum(rate(http_server_requests_seconds_count{job=\"joyride-backend\", uri!~\"/actuator.*\", status=\"401\"}[$__rate_interval])) or vector(0)",
           "legendFormat": "401 no or invalid token",
           "refId": "A",
           "datasource": {
@@ -680,7 +680,7 @@
           }
         },
         {
-          "expr": "sum(rate(http_server_requests_seconds_count{job=\"joyride-backend\", uri!~\"/actuator.*\", status=\"403\"}[$__rate_interval]))",
+          "expr": "sum(rate(http_server_requests_seconds_count{job=\"joyride-backend\", uri!~\"/actuator.*\", status=\"403\"}[$__rate_interval])) or vector(0)",
           "legendFormat": "403 wrong role or company",
           "refId": "B",
           "datasource": {

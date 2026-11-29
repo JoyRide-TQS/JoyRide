@@ -113,7 +113,7 @@ Prometheus evaluates the rules of `projI/monitoring/prometheus/rules/slo.yml`:
 | Alert | SLO | Severity | Fires when |
 |---|---|---|---|
 | `BackendDown` | SLO7 | critical | Prometheus could not scrape the backend for 2 minutes |
-| `WeeklyUptimeBelow99` | SLO7 | critical | The share of successful scrapes over the last 7 days is under 99% |
+| `WeeklyUptimeBelow99` | SLO7 | critical | The share of successful scrapes over the last 7 days is under 99%, for 5 minutes |
 | `BookingLatencyHigh` | SLO1 | warning | p95 of `POST /api/v1/bookings` over 5 minutes is above 500 ms, for 5 minutes |
 | `TripSearchLatencyHigh` | SLO3 | warning | p95 of `GET /api/v1/trips` over 5 minutes is above 300 ms, for 5 minutes |
 | `ServerErrorRateHigh` | SLO4 | critical | Over 1% of API requests answer 5xx over 5 minutes, for 5 minutes |
