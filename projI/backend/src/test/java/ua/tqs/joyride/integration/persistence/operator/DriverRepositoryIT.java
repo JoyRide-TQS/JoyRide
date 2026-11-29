@@ -94,6 +94,19 @@ class DriverRepositoryIT {
     }
 
     @Test
+    void savesAndLoadsAllLicenceCategories() {
+        Driver driver = driver(companyA, "Ana", "Sample", "AV-123456");
+        driver.setLicenceCategories(EnumSet.allOf(LicenceCategory.class));
+        Driver saved = drivers.saveAndFlush(driver);
+        em.clear();
+
+        assertThat(drivers.findById(saved.getId()).orElseThrow().getLicenceCategories())
+                .containsExactlyInAnyOrder(LicenceCategory.AM, LicenceCategory.A1, LicenceCategory.A2,
+                        LicenceCategory.A, LicenceCategory.B, LicenceCategory.C, LicenceCategory.D,
+                        LicenceCategory.BOAT);
+    }
+
+    @Test
     void deletingADriverDeletesTheirLicenceCategories() { // SCRUM-56: bulk deletes, as in tests, must work too
         Driver saved = drivers.saveAndFlush(driver(companyA, "Ana", "Sample", "AV-123456"));
         em.clear();

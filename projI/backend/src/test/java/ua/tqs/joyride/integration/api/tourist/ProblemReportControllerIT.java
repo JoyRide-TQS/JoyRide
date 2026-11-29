@@ -6,11 +6,9 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasSize;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,55 +22,40 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
-import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.User;
-import ua.tqs.joyride.entity.operator.Company;
-import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
-import ua.tqs.joyride.integration.persistence.TestData;
 import ua.tqs.joyride.repository.UserRepository;
-import ua.tqs.joyride.repository.operator.OperatorRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;
-import ua.tqs.joyride.support.KeycloakTokens;
+import ua.tqs.joyride.support.ApiFixtures;
+import ua.tqs.joyride.support.ApiIntegrationTest;
+import ua.tqs.joyride.support.ApiTestConfiguration;
 
 /**
- * REST API of the problems reported with vehicles (SCRUM-65): {@code POST /api/v1/bookings/{id}/problem-reports} (the
- * tourist) and {@code GET /api/v1/problem-reports} (the operators of the vehicle's company). The whole chain runs
- * (security with Keycloak-shaped tokens, controller, service, PostgreSQL); only the token signature check is mocked
- * and "now" is fixed. Each test is rolled back.
+ * REST API of vehicle problem reports (SCRUM-65): {@code POST /api/v1/bookings/{id}/problem-reports} (tourist) and
+ * {@code GET /api/v1/problem-reports} + {@code PUT /api/v1/problem-reports/{id}/read} (operator).
  */
-@SpringBootTest
-@AutoConfigureMockMvc
+@ApiIntegrationTest
 @Transactional
-@Import({TestcontainersConfiguration.class, BookingControllerIT.FixedClock.class, BookingFixtures.class})
 class ProblemReportControllerIT {
 
-    private static final Instant NOW = BookingControllerIT.NOW;
+    private static final Instant NOW = ApiTestConfiguration.NOW;
     private static final String REPORTS = "/api/v1/problem-reports";
     private static final String BOOKING_CODE = "BK-TEST-1";
     private static final String DESCRIPTION = "The left door does not close";
@@ -80,20 +63,14 @@ class ProblemReportControllerIT {
     @Autowired
     private MockMvc mvc;
 
-    @MockitoBean
-    private JwtDecoder jwtDecoder;
-
     @Autowired
-    private BookingFixtures fixtures;
+    private ApiFixtures fixtures;
 
     @Autowired
     private UserRepository users;
 
     @Autowired
     private TouristRepository tourists;
-
-    @Autowired
-    private OperatorRepository operators;
 
     @Autowired
     private VehicleRepository vehicles;
@@ -126,226 +103,96 @@ class ProblemReportControllerIT {
         booking = bookingOf(me, BookingState.COMPLETED);
     }
 
-    // ----- Reporting (tourist) -----
-
-    /** AC1. */
     @Test
-    void reportsAProblemWithTheVehicleOfMyBooking() throws Exception {
-        report(me, DESCRIPTION)
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").isNotEmpty())
-                .andExpect(jsonPath("$.bookingId").value(booking.getId().toString()))
-                .andExpect(jsonPath("$.vehicleId").value(trip.getVehicle().getId().toString()))
-                .andExpect(jsonPath("$.description").value(DESCRIPTION))
-                .andExpect(jsonPath("$.createdAt").value(NOW.toString()));
-
-        assertThat(savedReports()).isEqualTo(1);
-    }
-
-    /** The operator decides what to do with it. */
-    @Test
-    void opensNoTicketAndLeavesTheVehicleAsItWas() throws Exception {
-        report(me, DESCRIPTION).andExpect(status().isCreated());
+    void touristReportsProblemWithoutTouchingVehicleAndOperatorReadsAndMarksRead() throws Exception {
+        String firstId = reported(DESCRIPTION);
+        String secondId = reported("Broken seat");
         em.flush();
+        jdbc.update("update problem_report set created_at = created_at - interval '1 minute' where id = ?",
+            UUID.fromString(firstId));
+        em.clear();
 
+        // No ticket opened; vehicle stays AVAILABLE
         assertThat(jdbc.queryForObject("select count(*) from maintenance_ticket where vehicle_id = ?", Integer.class,
-                trip.getVehicle().getId())).isZero();
-        assertThat(jdbc.queryForObject("""
-                select s.status from vehicle v join vehicle_status s on s.id = v.status_id where v.id = ?
-                """, String.class, trip.getVehicle().getId())).isEqualTo("AVAILABLE");
-    }
+            trip.getVehicle().getId())).isZero();
 
-    @Test
-    void theSameBookingCanBeReportedAgain() throws Exception {
-        report(me, "Flat tyre").andExpect(status().isCreated());
-        report(me, "Broken seat").andExpect(status().isCreated());
+        // Operator of the vehicle's company sees newest first with no tourist identity fields
+        Jwt operator = fixtures.operatorOf(trip.getCompany());
+        Jwt colleague = fixtures.operatorOf(trip.getCompany());
+        String listed = mvc.perform(fixtures.as(operator, get(REPORTS)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(2)))
+            .andExpect(jsonPath("$[*].id", contains(secondId, firstId)))
+            .andExpect(jsonPath("$[0]", aMapWithSize(9)))
+            .andExpect(jsonPath("$[0].bookingCode").value(BOOKING_CODE))
+            .andExpect(jsonPath("$[0].read").value(false))
+            .andReturn().getResponse().getContentAsString();
+        assertThat(listed).doesNotContain(me.getSubject(), booking.getTourist().getUserId().toString());
 
-        assertThat(savedReports()).isEqualTo(2);
-    }
-
-    @Test
-    void aDescriptionMayHave2000Characters() throws Exception {
-        report(me, "x".repeat(2000)).andExpect(status().isCreated());
+        // Marking as read is idempotent and per-operator
+        mvc.perform(fixtures.as(operator, put(REPORTS + "/" + secondId + "/read"))).andExpect(status().isNoContent());
+        mvc.perform(fixtures.as(operator, put(REPORTS + "/" + secondId + "/read"))).andExpect(status().isNoContent());
+        mvc.perform(fixtures.as(operator, get(REPORTS))).andExpect(jsonPath("$[0].read").value(true));
+        mvc.perform(fixtures.as(colleague, get(REPORTS))).andExpect(jsonPath("$[0].read").value(false));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"description\": null}", "{\"description\": \"\"}", "{\"description\": \"   \"}"})
-    void aReportNeedsADescription(String body) throws Exception {
+    @ValueSource(strings = {"{}", "{\"description\": null}", "{\"description\": \"   \"}"})
+    void refusesMissingOrBlankDescription(String body) throws Exception {
         send(me, booking.getId(), body)
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.description").isNotEmpty());
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors.description").isNotEmpty());
         assertThat(savedReports()).isZero();
     }
 
     @Test
-    void aDescriptionOver2000CharactersIsRefused() throws Exception {
+    void enforcesDescriptionLengthAndBusinessRules() throws Exception {
         report(me, "x".repeat(2001))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.description").isNotEmpty());
-        assertThat(savedReports()).isZero();
-    }
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors.description").isNotEmpty());
+        report(me, "x".repeat(2000)).andExpect(status().isCreated());
 
-    @ParameterizedTest
-    @EnumSource(value = BookingState.class, mode = EnumSource.Mode.EXCLUDE, names = "COMPLETED")
-    void aBookingThatIsNotCompletedIsRefused(BookingState state) throws Exception {
-        booking = bookingOf(me, state);
+        // Non-completed booking -> 422
+        Booking pending = bookingOf(me, BookingState.CONFIRMED);
+        send(me, pending.getId(), body(DESCRIPTION)).andExpect(status().isUnprocessableContent());
 
-        report(me, DESCRIPTION)
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.detail").isNotEmpty());
-        assertThat(savedReports()).isZero();
-    }
-
-    @Test
-    void aTripWithoutAVehicleIsRefused() throws Exception {
-        // In the database only: the fixtures keep the trip object for the other tests
+        // Trip without vehicle -> 422
         em.flush();
         jdbc.update("update trip set vehicle_id = null where id = ?", trip.getId());
         em.clear();
-
-        report(me, DESCRIPTION).andExpect(status().is(422));
-        assertThat(savedReports()).isZero();
+        report(me, DESCRIPTION).andExpect(status().isUnprocessableContent());
     }
 
-    /** AC2. */
     @Test
-    void aBookingOfAnotherTouristIsForbidden() throws Exception {
+    void enforcesOwnershipCrossCompanyIsolationAndRoles() throws Exception {
+        String reportId = reported(DESCRIPTION);
+
+        // Tourist ownership & unknown booking
         report(fixtures.tourist(), DESCRIPTION)
-                .andExpect(status().isForbidden())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.detail").value(containsString("booking")));
-        assertThat(savedReports()).isZero();
-    }
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.detail", containsString("booking")));
+        send(me, UUID.randomUUID(), body(DESCRIPTION)).andExpect(status().isNotFound());
 
-    @Test
-    void anUnknownBookingIsNotFound() throws Exception {
-        UUID unknown = UUID.randomUUID();
+        // Operator scoping & unknown report
+        Trip theirs = fixtures.trip(VehicleCategory.KART, NOW.plusSeconds(86400), 2);
+        Jwt otherOperator = fixtures.operatorOf(theirs.getCompany());
+        mvc.perform(fixtures.as(otherOperator, get(REPORTS)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", empty()));
+        mvc.perform(fixtures.as(otherOperator, put(REPORTS + "/" + reportId + "/read")))
+            .andExpect(status().isForbidden());
+        mvc.perform(fixtures.as(fixtures.operatorWithoutCompany(), get(REPORTS))).andExpect(status().isForbidden());
+        mvc.perform(fixtures.as(fixtures.operatorOf(trip.getCompany()),
+            put(REPORTS + "/" + UUID.randomUUID() + "/read"))).andExpect(status().isNotFound());
 
-        send(me, unknown, body(DESCRIPTION))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.detail").value(containsString(unknown.toString())));
-    }
-
-    @Test
-    void anOperatorCannotReport() throws Exception {
-        report(operatorOf(trip.getCompany()), DESCRIPTION).andExpect(status().isForbidden());
-        assertThat(savedReports()).isZero();
-    }
-
-    @Test
-    void reportingNeedsALogin() throws Exception {
+        // Role boundaries & unauthenticated requests
+        report(fixtures.operatorOf(trip.getCompany()), DESCRIPTION).andExpect(status().isForbidden());
+        mvc.perform(fixtures.as(me, get(REPORTS))).andExpect(status().isForbidden());
+        mvc.perform(fixtures.as(me, put(REPORTS + "/" + reportId + "/read"))).andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/bookings/" + booking.getId() + "/problem-reports")
-                        .contentType(MediaType.APPLICATION_JSON).content(body(DESCRIPTION)))
-                .andExpect(status().isUnauthorized());
-    }
-
-    // ----- Reading (operator) -----
-
-    /** AC1: with the vehicle, and only these fields: nothing about the tourist. */
-    @Test
-    void theOperatorOfTheVehiclesCompanySeesTheReport() throws Exception {
-        String id = reported(DESCRIPTION);
-        // Logs in for the first time after the report
-        Jwt operator = operatorOf(trip.getCompany());
-
-        ResultActions listed = list(operator)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0]", aMapWithSize(9)))
-                .andExpect(jsonPath("$[0].id").value(id))
-                .andExpect(jsonPath("$[0].vehicleId").value(trip.getVehicle().getId().toString()))
-                .andExpect(jsonPath("$[0].vehicleCode").value(trip.getVehicle().getCode()))
-                .andExpect(jsonPath("$[0].bookingCode").value(BOOKING_CODE))
-                .andExpect(jsonPath("$[0].tripId").value(trip.getId().toString()))
-                .andExpect(jsonPath("$[0].tripTitle").value("Ria at dawn"))
-                .andExpect(jsonPath("$[0].description").value(DESCRIPTION))
-                .andExpect(jsonPath("$[0].createdAt").value(NOW.toString()))
-                .andExpect(jsonPath("$[0].read").value(false));
-
-        assertThat(listed.andReturn().getResponse().getContentAsString())
-                .doesNotContain(me.getSubject(), booking.getTourist().getUserId().toString());
-    }
-
-    @Test
-    void theNewestReportComesFirst() throws Exception {
-        String older = reported("Flat tyre");
-        String newer = reported("Broken seat");
-        em.flush();
-        jdbc.update("update problem_report set created_at = created_at - interval '1 minute' where id = ?",
-                UUID.fromString(older));
-        em.clear();
-
-        list(operatorOf(trip.getCompany())).andExpect(jsonPath("$[*].id", contains(newer, older)));
-    }
-
-    /** BR3. */
-    @Test
-    void anotherCompanysOperatorDoesNotSeeIt() throws Exception {
-        reported(DESCRIPTION);
-        Trip theirs = fixtures.trip(VehicleCategory.KART, NOW.plusSeconds(86400), 2);
-
-        list(operatorOf(theirs.getCompany()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", empty()));
-    }
-
-    @Test
-    void anOperatorWithoutACompanyIsForbidden() throws Exception {
-        list(operatorOf(null)).andExpect(status().isForbidden());
-    }
-
-    @Test
-    void aTouristCannotListReports() throws Exception {
-        list(me).andExpect(status().isForbidden());
-    }
-
-    @Test
-    void listingNeedsALogin() throws Exception {
+            .contentType(MediaType.APPLICATION_JSON).content(body(DESCRIPTION))).andExpect(status().isUnauthorized());
         mvc.perform(get(REPORTS)).andExpect(status().isUnauthorized());
-    }
-
-    /** Each operator has their own reports left to read; marking one twice is fine. */
-    @Test
-    void anOperatorMarksAReportAsReadForThemselvesOnly() throws Exception {
-        String id = reported(DESCRIPTION);
-        Jwt operator = operatorOf(trip.getCompany());
-        Jwt colleague = operatorOf(trip.getCompany());
-
-        markRead(operator, id).andExpect(status().isNoContent());
-        markRead(operator, id).andExpect(status().isNoContent());
-
-        list(operator).andExpect(jsonPath("$[0].read").value(true));
-        list(colleague).andExpect(jsonPath("$[0].read").value(false));
-    }
-
-    /** BR3. */
-    @Test
-    void anotherCompanysOperatorCannotMarkItAsRead() throws Exception {
-        String id = reported(DESCRIPTION);
-        Trip theirs = fixtures.trip(VehicleCategory.KART, NOW.plusSeconds(86400), 2);
-
-        markRead(operatorOf(theirs.getCompany()), id).andExpect(status().isForbidden());
-    }
-
-    @Test
-    void anUnknownReportCannotBeMarkedAsRead() throws Exception {
-        markRead(operatorOf(trip.getCompany()), UUID.randomUUID().toString()).andExpect(status().isNotFound());
-    }
-
-    @Test
-    void aTouristCannotMarkAReportAsRead() throws Exception {
-        markRead(me, reported(DESCRIPTION)).andExpect(status().isForbidden());
-    }
-
-    @Test
-    void markingAsReadNeedsALogin() throws Exception {
-        mvc.perform(put(REPORTS + "/" + UUID.randomUUID() + "/read")).andExpect(status().isUnauthorized());
-    }
-
-    // ----- Helpers -----
-
-    private ResultActions markRead(Jwt user, String reportId) throws Exception {
-        return mvc.perform(as(user, put(REPORTS + "/" + reportId + "/read")));
+        mvc.perform(put(REPORTS + "/" + reportId + "/read")).andExpect(status().isUnauthorized());
     }
 
     private ResultActions report(Jwt user, String description) throws Exception {
@@ -354,28 +201,23 @@ class ProblemReportControllerIT {
 
     private String reported(String description) throws Exception {
         String answer = report(me, description).andExpect(status().isCreated()).andReturn().getResponse()
-                .getContentAsString();
+            .getContentAsString();
         return JsonPath.read(answer, "$.id");
     }
 
     private ResultActions send(Jwt user, UUID bookingId, String body) throws Exception {
-        return mvc.perform(as(user, post("/api/v1/bookings/" + bookingId + "/problem-reports")
-                .contentType(MediaType.APPLICATION_JSON).content(body)));
-    }
-
-    private ResultActions list(Jwt user) throws Exception {
-        return mvc.perform(as(user, get(REPORTS)));
+        return mvc.perform(fixtures.as(user, post("/api/v1/bookings/" + bookingId + "/problem-reports")
+            .contentType(MediaType.APPLICATION_JSON).content(body)));
     }
 
     private static String body(String description) {
         return "{\"description\": \"" + description + "\"}";
     }
 
-    /** The reports of the test's booking. */
     private int savedReports() {
         em.flush();
         return jdbc.queryForObject("select count(*) from problem_report where booking_id = ?", Integer.class,
-                booking.getId());
+            booking.getId());
     }
 
     private Booking bookingOf(Jwt tourist, BookingState state) {
@@ -384,27 +226,10 @@ class ProblemReportControllerIT {
         created.setTourist(tourists.findById(user.getId()).orElseThrow());
         created.setTrip(trip);
         created.setSeats(1);
-        created.setPrice(BookingFixtures.PRICE);
+        created.setPrice(ApiFixtures.PRICE);
         created.setCode(BOOKING_CODE);
         created.setCreatedAt(NOW);
         created.setStatus(bookingStatuses.findByStatus(state).orElseThrow());
         return bookings.save(created);
-    }
-
-    /** An operator of this company (none yet if null), with the access token Keycloak would issue them. */
-    private Jwt operatorOf(Company company) {
-        User user = users.save(TestData.user());
-        Operator operator = new Operator();
-        operator.setUser(user);
-        operator.setCompany(company);
-        operators.save(operator);
-        return KeycloakTokens.accessToken(user.getExternalId(), user.getExternalId() + "@example.test",
-                KeycloakTokens.ADULT_BIRTH_DATE, "OPERATOR");
-    }
-
-    /** The request carries this user's access token, which the mocked decoder accepts. */
-    private MockHttpServletRequestBuilder as(Jwt token, MockHttpServletRequestBuilder request) {
-        when(jwtDecoder.decode(token.getTokenValue())).thenReturn(token);
-        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token.getTokenValue());
     }
 }

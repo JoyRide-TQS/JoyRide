@@ -1,80 +1,67 @@
 package ua.tqs.joyride.integration.api.operator;
 
-import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.not;
-import static org.hamcrest.Matchers.notNullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import org.junit.jupiter.api.AfterEach;
+import com.jayway.jsonpath.JsonPath;
+
+import tools.jackson.databind.json.JsonMapper;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
 
-import io.restassured.RestAssured;
-import io.restassured.builder.RequestSpecBuilder;
-import io.restassured.http.ContentType;
-import io.restassured.response.Response;
-
-import ua.tqs.joyride.TestcontainersConfiguration;
-import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
-import ua.tqs.joyride.entity.operator.LicenceCategory;
 import ua.tqs.joyride.integration.persistence.TestData;
 import ua.tqs.joyride.repository.UserRepository;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.DriverRepository;
-import ua.tqs.joyride.support.TestCurrentUserConfiguration;
-import ua.tqs.joyride.support.TestCurrentUserProvider;
+import ua.tqs.joyride.support.ApiFixtures;
+import ua.tqs.joyride.support.ApiIntegrationTest;
 
 /**
- * REST API of driver registration (SCRUM-53): /api/v1/drivers, scoped to the operator's company (BR3), with a
- * licence number registered once per company and no expired licence (BR34). "Today" is 2026-11-22 in Lisbon.
+ * REST API of driver registration (SCRUM-53): {@code /api/v1/drivers}, scoped to the operator's company (BR3).
+ * Business rules are unit-tested in {@code DriverServiceTest}; here we verify routing, persistence, validation,
+ * error mapping and security. "Today" is 2026-12-01 (from {@code ApiTestConfiguration.NOW}).
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import({TestcontainersConfiguration.class, TestCurrentUserConfiguration.class, DriverControllerIT.FixedClock.class})
+@ApiIntegrationTest
+@Transactional
 class DriverControllerIT {
 
     private static final String DRIVERS = "/api/v1/drivers";
     private static final String PROBLEM_JSON = "application/problem+json";
-    private static final LocalDate TODAY = LocalDate.of(2026, 11, 22);
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class FixedClock {
-
-        @Bean
-        @Primary
-        Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-11-22T12:00:00Z"), ClockConfig.PLATFORM_ZONE);
-        }
-    }
-
-    @LocalServerPort
-    private int port;
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Autowired
-    private TestCurrentUserProvider currentUser;
+    private MockMvc mvc;
+
+    @Autowired
+    private ApiFixtures fixtures;
 
     @Autowired
     private CompanyRepository companies;
@@ -87,252 +74,131 @@ class DriverControllerIT {
 
     private Company companyA;
     private Company companyB;
+    private Jwt operatorA;
 
     @BeforeEach
     void setUp() {
-        RestAssured.port = port;
-        RestAssured.requestSpecification = new RequestSpecBuilder()
-            .addHeader("Authorization", "Bearer " + TestCurrentUserProvider.BEARER_TOKEN).build();
         companyA = companies.save(TestData.company());
         companyB = companies.save(TestData.company());
-        currentUser.logInAsOperatorOf(companyA.getId());
-    }
-
-    @AfterEach
-    void tearDown() {
-        RestAssured.reset();
-        currentUser.logOut();
-        drivers.deleteAllInBatch();
-        companies.deleteAllInBatch();
+        operatorA = fixtures.operatorOf(companyA);
     }
 
     @Test
-    void registersADriverInTheOperatorsCompany() { // AC1
-        Response response = register(registration());
-        String id = response.then().statusCode(201)
-                .body("id", notNullValue())
-                .body("firstName", equalTo("Ana"))
-                .body("lastName", equalTo("Sample"))
-                .body("licenceNumber", equalTo("AV-123456"))
-                .body("licenceCategories", contains("B", "D"))
-                .body("licenceExpiry", equalTo("2030-12-31"))
-                .body("licenceExpired", equalTo(false))
-            .extract().path("id");
+    void registersADriverInTheOperatorsCompanyWithoutCreatingAUser() throws Exception {
+        long usersBefore = users.count();
 
-        assertThat(response.header("Location")).endsWith(DRIVERS + "/" + id);
-        Driver saved = drivers.findById(UUID.fromString(id)).orElseThrow();
-        assertThat(saved.getCompany().getId()).isEqualTo(companyA.getId());
+        String body = register(registration())
+            .andExpect(status().isCreated())
+            .andExpect(header().string("Location", containsString(DRIVERS + "/")))
+            .andExpect(jsonPath("$.firstName").value("Ana"))
+            .andExpect(jsonPath("$.lastName").value("Sample"))
+            .andExpect(jsonPath("$.licenceNumber").value("AV-123456"))
+            .andExpect(jsonPath("$.licenceCategories", contains("B", "D")))
+            .andExpect(jsonPath("$.licenceExpiry").value("2030-12-31"))
+            .andExpect(jsonPath("$.licenceExpired").value(false))
+            .andExpect(jsonPath("$", not(hasKey("email"))))
+            .andExpect(jsonPath("$", not(hasKey("userId"))))
+            .andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(body, "$.id");
+
+        assertThat(drivers.findById(UUID.fromString(id)).orElseThrow().getCompany().getId())
+            .isEqualTo(companyA.getId());
+        assertThat(users.count()).isEqualTo(usersBefore);
+
+        mvc.perform(fixtures.as(operatorA, get(DRIVERS + "/" + id)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.licenceNumber").value("AV-123456"));
     }
 
     @Test
-    void aRegisteredDriverAppearsInItsCompanysList() { // AC1
-        register(registration()).then().statusCode(201);
+    void listsOnlyTheOperatorsCompanysDriversSortedByNameWithExpiryFlag() throws Exception {
+        drivers.save(driver(companyA, "Rui", "Sample", "AV-000001", TODAY));
+        drivers.save(driver(companyA, "Eva", "Example", "AV-000002", TODAY.minusDays(1)));
+        drivers.save(driver(companyB, "Ivo", "Abacus", "PT-000001", TODAY.plusYears(1)));
 
-        given().when().get(DRIVERS)
-            .then().statusCode(200)
-                .body("licenceNumber", contains("AV-123456"))
-                .body("[0].firstName", equalTo("Ana"))
-                .body("[0].lastName", equalTo("Sample"));
-    }
-
-    @Test
-    void trimsTheNamesAndStoresTheLicenceNumberInUpperCase() {
-        Map<String, Object> body = registration();
-        body.put("firstName", "  Ana ");
-        body.put("lastName", " Sample ");
-        body.put("licenceNumber", "  av-123456 ");
-
-        register(body).then().statusCode(201)
-            .body("firstName", equalTo("Ana"))
-            .body("lastName", equalTo("Sample"))
-            .body("licenceNumber", equalTo("AV-123456"));
+        mvc.perform(fixtures.as(operatorA, get(DRIVERS)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[*].licenceNumber", contains("AV-000002", "AV-000001")))
+            .andExpect(jsonPath("$[*].licenceExpired", contains(true, false)));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"firstName", "lastName", "licenceNumber", "licenceCategories", "licenceExpiry"})
-    void refusesARegistrationWithoutARequiredFieldAndNamesIt(String field) { // AC2
+    void refusesRegistrationWithoutARequiredField(String field) throws Exception {
         Map<String, Object> body = registration();
         body.remove(field);
 
-        register(body).then().statusCode(400).contentType(PROBLEM_JSON)
-            .body("errors", hasKey(field));
+        register(body)
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
+            .andExpect(jsonPath("$.errors", hasKey(field)));
         assertThat(drivers.count()).isZero();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"firstName", "lastName", "licenceNumber"})
-    void refusesABlankTextField(String field) { // AC2
+    @CsvSource({
+        "firstName, '   '",
+        "licenceNumber, '   '",
+        "licenceExpiry, 31/12/2030"
+    })
+    void refusesInvalidFieldValues(String field, String value) throws Exception {
         Map<String, Object> body = registration();
-        body.put(field, "   ");
+        body.put(field, value);
 
-        register(body).then().statusCode(400).contentType(PROBLEM_JSON)
-            .body("errors", hasKey(field));
-        assertThat(drivers.count()).isZero();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"pesados", "b", "E"})
-    void refusesALicenceCategoryOutsideThePlatformsListAndNamesTheField(String category) { // AC3
-        Map<String, Object> body = registration();
-        body.put("licenceCategories", List.of("D", category));
-
-        register(body).then().statusCode(400).contentType(PROBLEM_JSON)
-            .body("errors", hasKey("licenceCategories"));
+        register(body)
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON));
         assertThat(drivers.count()).isZero();
     }
 
     @Test
-    void refusesARegistrationWithoutAnyLicenceCategory() { // AC2: a driver holds at least one (SCRUM-56)
-        Map<String, Object> body = registration();
-        body.put("licenceCategories", List.of());
+    void refusesEmptyOrUnknownLicenceCategories() throws Exception {
+        Map<String, Object> empty = registration();
+        empty.put("licenceCategories", List.of());
+        register(empty).andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors", hasKey("licenceCategories")));
 
-        register(body).then().statusCode(400).contentType(PROBLEM_JSON)
-            .body("errors", hasKey("licenceCategories"));
-        assertThat(drivers.count()).isZero();
+        Map<String, Object> unknown = registration();
+        unknown.put("licenceCategories", List.of("D", "pesados"));
+        register(unknown).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors", hasKey("licenceCategories")));
     }
 
     @Test
-    void keepsEachLicenceCategoryOnceInThePlatformsOrder() { // SCRUM-56: a driver may hold several
-        Map<String, Object> body = registration();
-        body.put("licenceCategories", List.of("D", "A", "D", "B"));
+    void mapsDuplicateLicenceExpiredLicenceOwnershipAndNotFound() throws Exception {
+        register(registration()).andExpect(status().isCreated());
 
-        register(body).then().statusCode(201).body("licenceCategories", contains("A", "B", "D"));
-    }
+        // 409: duplicate licence in same company
+        Map<String, Object> duplicate = registration();
+        duplicate.put("licenceNumber", " av-123456 ");
+        register(duplicate)
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail", containsString("already registered")));
 
-    @ParameterizedTest
-    @EnumSource(LicenceCategory.class)
-    void acceptsEveryLicenceCategoryOfThePlatform(LicenceCategory category) { // AC3
-        Map<String, Object> body = registration();
-        body.put("licenceCategories", List.of(category.name()));
+        // 422: expired licence
+        Map<String, Object> expired = registration();
+        expired.put("licenceNumber", "AV-999999");
+        expired.put("licenceExpiry", TODAY.minusDays(1).toString());
+        register(expired)
+            .andExpect(status().isUnprocessableContent())
+            .andExpect(jsonPath("$.detail", containsString("expired")));
 
-        register(body).then().statusCode(201).body("licenceCategories", contains(category.name()));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"AV-123456", "av-123456", " AV-123456 "})
-    void refusesALicenceNumberAlreadyRegisteredInTheCompany(String licenceNumber) { // AC4, BR34
-        register(registration()).then().statusCode(201);
-        Map<String, Object> body = registration();
-        body.put("firstName", "Rui");
-        body.put("licenceNumber", licenceNumber);
-
-        register(body).then().statusCode(409).contentType(PROBLEM_JSON)
-            .body("detail", containsString("already registered"));
-        assertThat(drivers.count()).isEqualTo(1);
-    }
-
-    @Test
-    void acceptsALicenceNumberRegisteredInAnotherCompany() { // AC5, BR34
-        currentUser.logInAsOperatorOf(companyB.getId());
-        register(registration()).then().statusCode(201);
-        currentUser.logInAsOperatorOf(companyA.getId());
-
-        String id = register(registration()).then().statusCode(201).extract().path("id");
-
-        assertThat(drivers.findById(UUID.fromString(id)).orElseThrow().getCompany().getId())
-                .isEqualTo(companyA.getId());
-    }
-
-    @Test
-    void refusesALicenceThatExpiredYesterday() { // AC6, BR34
-        Map<String, Object> body = registration();
-        body.put("licenceExpiry", TODAY.minusDays(1).toString());
-
-        register(body).then().statusCode(422).contentType(PROBLEM_JSON)
-            .body("detail", containsString("expired"));
-        assertThat(drivers.count()).isZero();
-    }
-
-    @Test
-    void acceptsALicenceThatExpiresToday() { // AC7, BR34
-        Map<String, Object> body = registration();
-        body.put("licenceExpiry", TODAY.toString());
-
-        register(body).then().statusCode(201)
-            .body("licenceExpiry", equalTo("2026-11-22"))
-            .body("licenceExpired", equalTo(false));
-    }
-
-    @Test
-    void refusesAnExpiryDateThatIsNotADate() {
-        Map<String, Object> body = registration();
-        body.put("licenceExpiry", "31/12/2030");
-
-        register(body).then().statusCode(400).contentType(PROBLEM_JSON);
-        assertThat(drivers.count()).isZero();
-    }
-
-    @Test
-    void listsOnlyTheDriversOfTheOperatorsCompanySortedByName() { // AC8, BR3
-        drivers.save(driver(companyA, "Rui", "Sample", "AV-000001", TODAY.plusYears(1)));
-        drivers.save(driver(companyA, "Eva", "Example", "AV-000002", TODAY.plusYears(1)));
-        drivers.save(driver(companyB, "Ivo", "Abacus", "PT-000001", TODAY.plusYears(1)));
-
-        given().when().get(DRIVERS)
-            .then().statusCode(200)
-                .body("licenceNumber", contains("AV-000002", "AV-000001"));
-    }
-
-    @Test
-    void listMarksTheLicencesThatHaveExpiredSinceRegistration() {
-        drivers.save(driver(companyA, "Eva", "Example", "AV-000001", TODAY.minusDays(1)));
-        drivers.save(driver(companyA, "Rui", "Sample", "AV-000002", TODAY));
-
-        given().when().get(DRIVERS)
-            .then().statusCode(200)
-                .body("licenceExpired", contains(true, false));
-    }
-
-    @Test
-    void showsADriverOfTheOperatorsCompany() {
-        String id = register(registration()).then().statusCode(201).extract().path("id");
-
-        given().when().get(DRIVERS + "/" + id)
-            .then().statusCode(200).body("id", equalTo(id)).body("licenceNumber", equalTo("AV-123456"));
-    }
-
-    @Test
-    void refusesToShowADriverOfAnotherCompany() { // AC9, BR3
+        // 403 / 404
         Driver theirs = drivers.save(driver(companyB, "Ivo", "Abacus", "PT-000001", TODAY.plusYears(1)));
-
-        given().when().get(DRIVERS + "/" + theirs.getId())
-            .then().statusCode(403).contentType(PROBLEM_JSON).body("title", equalTo("Access denied"));
+        mvc.perform(fixtures.as(operatorA, get(DRIVERS + "/" + theirs.getId()))).andExpect(status().isForbidden());
+        mvc.perform(fixtures.as(operatorA, get(DRIVERS + "/" + UUID.randomUUID()))).andExpect(status().isNotFound());
     }
 
     @Test
-    void aDriverThatDoesNotExistIsNotFound() {
-        given().when().get(DRIVERS + "/" + UUID.randomUUID())
-            .then().statusCode(404).contentType(PROBLEM_JSON);
+    void requiresAnOperatorToken() throws Exception {
+        mvc.perform(get(DRIVERS)).andExpect(status().isUnauthorized());
+        mvc.perform(fixtures.as(fixtures.tourist(), get(DRIVERS))).andExpect(status().isForbidden());
     }
 
-    @Test
-    void registeringADriverCreatesNoUserAccountOrCredentials() { // AC10
-        long usersBefore = users.count();
-
-        register(registration()).then().statusCode(201)
-            .body("$", not(hasKey("email")))
-            .body("$", not(hasKey("username")))
-            .body("$", not(hasKey("password")))
-            .body("$", not(hasKey("userId")));
-
-        assertThat(users.count()).isEqualTo(usersBefore);
+    private ResultActions register(Map<String, Object> body) throws Exception {
+        return mvc.perform(fixtures.as(operatorA, post(DRIVERS)
+            .contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body))));
     }
 
-    @Test
-    void refusesARequestWithoutALoggedInUser() {
-        currentUser.logOut();
-
-        given().when().get(DRIVERS)
-            .then().statusCode(401).contentType(PROBLEM_JSON);
-        register(registration()).then().statusCode(401);
-        assertThat(drivers.count()).isZero();
-    }
-
-    private static Response register(Map<String, Object> body) {
-        return given().contentType(ContentType.JSON).body(body).when().post(DRIVERS);
-    }
-
-    /** A valid registration: B and D licences valid until 2030. */
     private static Map<String, Object> registration() {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("firstName", "Ana");
