@@ -58,6 +58,18 @@ public class ApiTestConfiguration {
     }
 
     @Bean
+    @Primary
+    InMemoryAccountDirectory apiTestAccountDirectory() {
+        return new InMemoryAccountDirectory();
+    }
+
+    @Bean
+    @Primary
+    RecordingReceiptEmail apiTestReceiptEmail() {
+        return new RecordingReceiptEmail();
+    }
+
+    @Bean
     @SuppressWarnings("java:S107") // wires the shared fixture helper from existing repositories
     ApiFixtures apiFixtures(IssuedTokens tokens, UserRepository users, TouristRepository tourists,
             OperatorRepository operators, AdminRepository admins, CompanyRepository companies, HubRepository hubs,

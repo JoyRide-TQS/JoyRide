@@ -56,9 +56,10 @@ Run Maven from `projI/backend/`. Integration tests need Docker.
 |---|---|---|
 | Token validation | `IssuedTokens` + `JwtDecoder` with Keycloak-shaped tokens | Shared via `@ApiIntegrationTest` (`support/ApiTestConfiguration` + `support/ApiFixtures`); only `KeycloakIT` and `KeycloakAccountDirectoryIT` start Keycloak, sharing `support/KeycloakTestServer` |
 | Clock | `MutableClock` | Shared via `@ApiIntegrationTest` (and Cucumber context), reset after each test |
-| Keycloak accounts | `InMemoryAccountDirectory` | Cucumber context |
+| Keycloak accounts | `InMemoryAccountDirectory` | Shared via `@ApiIntegrationTest` (and Cucumber context), reset after each test |
 | Component probes | `ScriptedProbes` | Cucumber context; the health monitor is off in tests |
 | Payment gateway | Fake gateway, or `RecordingPaymentGateway` to check refunds and scripted failures | Shared via `@ApiIntegrationTest` (and Cucumber context); no request leaves the backend |
+| Receipt email | Fake gateway, or `RecordingReceiptEmail` to check sent receipts and scripted failures | Shared via `@ApiIntegrationTest` (`EmailJsReceiptAdapterIT` uses WireMock); no request leaves the backend |
 | Company rules | `companyId -> RulesOfUse.defaults()` | Unit tests |
 
 `ProdProfileIT` checks the `prod` profile, and `DemoDataIT` and `DevDataIT` check the demonstration and development data.

@@ -16,6 +16,8 @@ public class ApiTestResetExtension implements AfterEachCallback {
         ApplicationContext app = SpringExtension.getApplicationContext(context);
         app.getBean(MutableClock.class).reset();
         app.getBean(RecordingPaymentGateway.class).clear();
+        app.getBean(InMemoryAccountDirectory.class).reset();
+        app.getBean(RecordingReceiptEmail.class).clear();
         app.getBean(IssuedTokens.class).clear();
         app.getBean(ApiFixtures.class).clearTracking();
     }
