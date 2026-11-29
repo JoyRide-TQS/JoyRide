@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.Matchers.startsWith;
@@ -132,10 +133,12 @@ class PaymentControllerIT {
         String itineraryId = bookItinerary(me, first, second);
         String expired = book(me, fixtures.trip(VehicleCategory.MOLICEIRO, NOW.plus(Duration.ofHours(3)), 10), 1);
         madeMinutesAgo(expired, 16);
+        String someoneElses = book(fixtures.tourist(), trip, 1);
 
         mvc.perform(fixtures.as(me, get(BOOKINGS).param("status", "PENDING_PAYMENT")))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(3))
+            .andExpect(jsonPath("$[*].id", not(hasItem(someoneElses))))
             .andExpect(jsonPath("$[?(@.id == '%s')].itineraryId", single).value(contains(nullValue())))
             .andExpect(jsonPath("$[?(@.itineraryId == '%s')].trip.id", itineraryId)
                 .value(containsInAnyOrder(first.getId().toString(), second.getId().toString())));

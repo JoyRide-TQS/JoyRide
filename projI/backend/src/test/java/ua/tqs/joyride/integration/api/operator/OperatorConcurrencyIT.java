@@ -232,6 +232,8 @@ class OperatorConcurrencyIT {
                 Map.of("state", "IN_PROGRESS", "at", "2026-12-02T16:05:00Z")));
 
         assertThat(statuses).containsExactlyInAnyOrder(200, 422);
+        assertThat(List.of(Map.entry(statuses.get(0), stateOf(first)), Map.entry(statuses.get(1), stateOf(second))))
+            .containsExactlyInAnyOrder(Map.entry(200, TripState.IN_PROGRESS), Map.entry(422, TripState.SCHEDULED));
         assertThat(stateOf(bus)).isEqualTo(VehicleState.IN_USE);
     }
 
@@ -251,6 +253,8 @@ class OperatorConcurrencyIT {
                 Map.of("state", "IN_PROGRESS", "at", "2026-12-02T16:05:00Z")));
 
         assertThat(statuses).containsExactlyInAnyOrder(200, 422);
+        assertThat(List.of(Map.entry(statuses.get(0), stateOf(first)), Map.entry(statuses.get(1), stateOf(second))))
+            .containsExactlyInAnyOrder(Map.entry(200, TripState.IN_PROGRESS), Map.entry(422, TripState.SCHEDULED));
     }
 
     private int openTicket(Vehicle vehicle) throws Exception {
@@ -342,6 +346,11 @@ class OperatorConcurrencyIT {
 
     private VehicleState stateOf(Vehicle vehicle) {
         return vehicleStatuses.findById(vehicles.findById(vehicle.getId()).orElseThrow().getStatus().getId())
+            .orElseThrow().getStatus();
+    }
+
+    private TripState stateOf(Trip trip) {
+        return tripStatuses.findById(trips.findById(trip.getId()).orElseThrow().getStatus().getId())
             .orElseThrow().getStatus();
     }
 

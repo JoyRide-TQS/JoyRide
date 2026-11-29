@@ -225,7 +225,10 @@ class TripChangeControllerIT {
 
     @Test
     void cancelsTripFreesResourcesRefundsOnlineBookingsAndLeavesOtherItineraryTripsConfirmed() throws Exception {
-        assign(trip, vehicle(companyA, "BUS-01"), driver(companyA, "Ana", "Sample", "AV-000001"));
+        Vehicle vehicle = vehicle(companyA, "BUS-01");
+        vehicle.setStatus(vehicleStatuses.findByStatus(VehicleState.RESERVED).orElseThrow());
+        vehicles.save(vehicle);
+        assign(trip, vehicle, driver(companyA, "Ana", "Sample", "AV-000001"));
         Tourist onlineTourist = tourist();
         Booking paidOnline = booking(trip, onlineTourist, 3, BookingState.CONFIRMED);
         payment(paidOnline, PaymentMethodType.CARD);
@@ -255,6 +258,13 @@ class TripChangeControllerIT {
             .andExpect(jsonPath("$.driverId").value(nullValue()))
             .andExpect(jsonPath("$.visibleToTourists").value(false));
 
+        Trip savedTrip = trips.findById(trip.getId()).orElseThrow();
+        assertThat(tripStatuses.findById(savedTrip.getStatus().getId()).orElseThrow().getStatus())
+            .isEqualTo(TripState.CANCELLED);
+        assertThat(savedTrip.getVehicle()).isNull();
+        assertThat(savedTrip.getDriver()).isNull();
+        assertThat(vehicleStatuses.findById(vehicles.findById(vehicle.getId()).orElseThrow().getStatus().getId())
+            .orElseThrow().getStatus()).isEqualTo(VehicleState.AVAILABLE);
         assertThat(stateOf(bookings.findById(paidOnline.getId()).orElseThrow())).isEqualTo(BookingState.CANCELLED);
         assertThat(stateOf(bookings.findById(cash.getId()).orElseThrow())).isEqualTo(BookingState.CANCELLED);
         assertThat(stateOf(bookings.findById(expired.getId()).orElseThrow())).isEqualTo(BookingState.EXPIRED);
