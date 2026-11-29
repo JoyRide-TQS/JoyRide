@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Dialog } from '../../components/operator/Dialog'
+import { Dialog } from '../../components/shared/Dialog'
 import { DriverForm } from '../../components/operator/drivers/DriverForm'
 import { DriverTable } from '../../components/operator/drivers/DriverTable'
-import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
-import { primaryButton } from '../../components/operator/ui'
+import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/shared/PageParts'
+import { primaryButton } from '../../components/shared/ui'
 import { driverKeys, listDrivers } from '../../services/drivers'
 
 /**

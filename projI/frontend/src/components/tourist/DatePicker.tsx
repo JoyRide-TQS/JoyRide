@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { formatDay } from '../../utils/tripFormat'
-import { ChevronIcon } from './icons'
+import { ChevronIcon } from '../shared/icons'
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const monthTitle = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })

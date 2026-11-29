@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ErrorPage } from '../components/errors/ErrorPage'
-import { primaryButton, secondaryButton } from '../components/operator/ui'
+import { primaryButton, secondaryButton } from '../components/shared/ui'
 import type { Role } from '../contexts/AuthContext'
 import { useAuth } from '../hooks/useAuth'
 import { ROLE_AREAS } from '../utils/roleAreas'

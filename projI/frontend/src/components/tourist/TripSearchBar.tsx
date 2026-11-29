@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { CompanyOption, DeparturePointOption, TripSearchFilters, VehicleType } from '../../types/trip'
 import { formatDay, vehicleLabel } from '../../utils/tripFormat'
 import { DatePicker } from './DatePicker'
-import { CalendarIcon, CloseIcon, CompanyIcon, PinIcon, VehicleIcon, VehicleTypeIcon } from './icons'
+import { CalendarIcon, CloseIcon, CompanyIcon, PinIcon, VehicleIcon, VehicleTypeIcon } from '../shared/icons'
 
 type Field = 'departurePoint' | 'date' | 'vehicleType' | 'companyId'
 

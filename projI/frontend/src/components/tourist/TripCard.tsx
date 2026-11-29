@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { TripSearchResult } from '../../types/trip'
 import { formatDay, formatDuration, formatPrice, formatTime, seatsLabel, vehicleLabel } from '../../utils/tripFormat'
-import { ClockIcon, SeatIcon, VehicleTypeIcon } from './icons'
+import { ClockIcon, SeatIcon, VehicleTypeIcon } from '../shared/icons'
 import { TripImage } from './TripImage'
 
 /** The title's link (or button) covers the whole card (::after), so the card is clickable but read as one control. */

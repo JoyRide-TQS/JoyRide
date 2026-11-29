@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { OperatorDashboard } from '../../../types/operator'
-import { CalendarIcon, CheckIcon, VehicleIcon } from '../../tourist/icons'
+import { CalendarIcon, CheckIcon, VehicleIcon } from '../../shared/icons'
 import { AlertIcon, WrenchIcon } from './icons'
 
 type Tone = 'calm' | 'good' | 'warning' | 'alert'

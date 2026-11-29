@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Dialog } from '../../components/operator/Dialog'
-import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
+import { Dialog } from '../../components/shared/Dialog'
+import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/shared/PageParts'
 import { TripForm } from '../../components/operator/trips/TripForm'
 import { TripCard } from '../../components/operator/trips/TripCard'
-import { primaryButton } from '../../components/operator/ui'
+import { primaryButton } from '../../components/shared/ui'
 import { companyTripKeys, listCompanyTrips } from '../../services/companyTrips'
 import { hubKeys, listHubs } from '../../services/hubs'
 

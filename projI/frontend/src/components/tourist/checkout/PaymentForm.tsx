@@ -2,7 +2,8 @@ import { PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { type FormEvent, useState } from 'react'
 import { isStripeTestMode } from '../../../services/stripe'
 import { formatPrice } from '../../../utils/tripFormat'
-import { LockIcon } from '../icons'
+import { LockIcon } from '../../shared/icons'
+import { wideButton } from '../../shared/ui'
 
 /**
  * Stripe's card form and the Pay button (inside <Elements>). The card details go straight to Stripe; JoyRide never
@@ -53,7 +54,7 @@ export function PaymentForm({ paymentId, amount, onPaid }: { paymentId: string; 
       <button
         type="submit"
         disabled={!stripe || !ready || paying}
-        className="clip-corners mt-6 flex w-full items-center justify-center gap-2 bg-brand-navy px-5 py-3.5 text-lg font-semibold text-white hover:bg-brand-navy/85 disabled:cursor-not-allowed disabled:opacity-50"
+        className={`${wideButton} mt-6 flex items-center justify-center gap-2`}
       >
         <LockIcon className="h-5 w-5" />
         {paying ? 'Paying…' : `Pay ${formatPrice(amount)}`}

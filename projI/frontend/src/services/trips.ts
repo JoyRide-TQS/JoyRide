@@ -35,7 +35,7 @@ export function getTripFilterOptions(signal?: AbortSignal): Promise<TripFilterOp
  * The search page's URL: the filters, and whether the tourist is picking a trip for their itinerary (SCRUM-60):
  * `adding` one, or one to put in place of the trip `replace` (AC10). These are not filters: never sent to the API.
  */
-export interface TripSearchPageParams extends TripSearchFilters {
+interface TripSearchPageParams extends TripSearchFilters {
   adding?: boolean
   replace?: string
 }
@@ -55,7 +55,7 @@ function text(value: unknown): string | undefined {
  * empty values are dropped. The values are not checked here: the API answers a malformed one (e.g. a company id
  * that is not a UUID, or an unknown vehicle type) with a 400 and a message, shown on the page (AC4).
  */
-export function parseTripSearch(search: Record<string, unknown>): TripSearchFilters {
+function parseTripSearch(search: Record<string, unknown>): TripSearchFilters {
   return {
     date: text(search.date),
     companyId: text(search.companyId),

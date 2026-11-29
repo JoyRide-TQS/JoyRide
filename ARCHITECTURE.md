@@ -99,6 +99,14 @@ React single-page app (`projI/frontend/src`) with file-based routes (`routes/`),
 `pages/tourist`, `pages/operator` and `pages/admin`. API calls are in `services/` (one module per resource, sharing
 `apiClient.ts`); TanStack Query caches them.
 
+Components are grouped by area (`components/tourist`, `components/operator`, `components/admin`); what more than one
+area uses is in `components/shared` (buttons, dialogs, form parts, icons). Hooks follow the same idea:
+
+- `hooks/` holds the general hooks (`useAuth`, `useNow`, `useToast`, `useGeocoding`) and those that fetch data several
+  screens share (`useCart`, `useNotifications`, `useItineraryDraft`).
+- A hook that drives the flow of one feature (a dialog, a form, a page's actions) lives next to that feature's
+  components, e.g. `components/tourist/cart/useCartRemoval.ts` or `components/operator/useHubLocation.ts`.
+
 | Area | Pages |
 | :--- | :--- |
 | Tourist | Trip search, trip booking, itinerary, cart, checkout (Stripe Payment Element), my bookings (dashboard), notifications |

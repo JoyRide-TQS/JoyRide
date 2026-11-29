@@ -1,7 +1,7 @@
 import type { CompanyTrip, RouteStop, TripState } from '../../../types/operator'
 import { visibilityReason } from '../../../utils/companyTrip'
 import { codeLabel } from '../../../utils/tripFormat'
-import { EyeIcon, EyeOffIcon } from '../../tourist/icons'
+import { EyeIcon, EyeOffIcon } from '../../shared/icons'
 
 const STATE_BADGES: Record<TripState, string> = {
   SCHEDULED: 'bg-brand-navy/10 text-brand-navy',

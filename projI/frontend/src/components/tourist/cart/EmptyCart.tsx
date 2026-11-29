@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import { EmptyCartIcon } from '../icons'
+import { EmptyCartIcon } from '../../shared/icons'
+import { largePrimaryButton, largeSecondaryButton } from '../../shared/ui'
 
 /** Nothing to pay: where to go to book something. */
 export function EmptyCart() {
@@ -15,13 +16,13 @@ export function EmptyCart() {
       <div className="mt-8 flex w-full max-w-xs flex-col gap-3">
         <Link
           to="/tourist"
-          className="clip-corners bg-brand-navy px-5 py-3 font-semibold text-white hover:bg-brand-navy/85"
+          className={largePrimaryButton}
         >
           Find trips
         </Link>
         <Link
           to="/tourist/itinerary"
-          className="clip-corners border border-gray-300 px-5 py-3 font-semibold text-brand-navy hover:bg-gray-50"
+          className={largeSecondaryButton}
         >
           Make an itinerary
         </Link>

@@ -1,11 +1,11 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useVehicleOptions } from '../../../hooks/useVehicleOptions'
-import { ApiError } from '../../../services/ApiError'
 import { driverKeys, registerDriver } from '../../../services/drivers'
 import type { Driver, DriverInput } from '../../../types/operator'
 import { todayInLisbon } from '../../../utils/licence'
-import { errorMessage, primaryButton, secondaryButton } from '../ui'
+import { errorAttributes, formErrors, labelClass } from '../../shared/form'
+import { FieldError, FormActions, FormError } from '../../shared/FormParts'
 
 type Field = keyof DriverInput
 
@@ -19,11 +19,6 @@ const EMPTY: Values = {
   licenceNumber: '',
   licenceExpiry: '',
 }
-
-const inputClass =
-  'mt-1 block w-full border bg-white px-3 py-2 focus:border-brand-navy focus:ring-2 focus:ring-brand-navy/20 ' +
-  'focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500'
-const labelClass = 'block text-sm font-medium text-gray-700'
 
 /** The checkboxes only offer the values the backend listed, so the cast holds; the backend checks them again. */
 function toInput(values: Values, categories: string[]): DriverInput {
@@ -63,8 +58,7 @@ export function DriverForm({ onCancel, onSaved }: DriverFormProps) {
     },
   })
 
-  const fieldErrors = save.error instanceof ApiError ? save.error.fieldErrors : {}
-  const formError = save.isError && Object.keys(fieldErrors).length === 0 ? save.error : null
+  const { fieldErrors, formError } = formErrors(save, 'Could not register the driver. Check your connection and try again.')
 
   function set(field: TextField, value: string) {
     setValues((current) => ({ ...current, [field]: value }))
@@ -94,9 +88,7 @@ export function DriverForm({ onCancel, onSaved }: DriverFormProps) {
       name: field,
       value: values[field],
       onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => set(field, event.target.value),
-      'aria-invalid': error ? true : undefined,
-      'aria-describedby': error ? `driver-${field}-error` : undefined,
-      className: `${inputClass} ${error ? 'border-red-400' : 'border-gray-300'}`,
+      ...errorAttributes(`driver-${field}`, error),
     }
   }
 
@@ -108,14 +100,14 @@ export function DriverForm({ onCancel, onSaved }: DriverFormProps) {
             First name
           </label>
           <input {...fieldProps('firstName')} required maxLength={255} autoComplete="off" />
-          <FieldError field="firstName" message={fieldErrors.firstName} />
+          <FieldError id="driver-firstName" message={fieldErrors.firstName} />
         </div>
         <div>
           <label htmlFor="driver-lastName" className={labelClass}>
             Last name
           </label>
           <input {...fieldProps('lastName')} required maxLength={255} autoComplete="off" />
-          <FieldError field="lastName" message={fieldErrors.lastName} />
+          <FieldError id="driver-lastName" message={fieldErrors.lastName} />
         </div>
       </div>
 
@@ -134,14 +126,14 @@ export function DriverForm({ onCancel, onSaved }: DriverFormProps) {
             placeholder="AV-123456"
             className={`${fieldProps('licenceNumber').className} uppercase placeholder:normal-case`}
           />
-          <FieldError field="licenceNumber" message={fieldErrors.licenceNumber} />
+          <FieldError id="driver-licenceNumber" message={fieldErrors.licenceNumber} />
         </div>
         <div>
           <label htmlFor="driver-licenceExpiry" className={labelClass}>
             Licence expiry date
           </label>
           <input {...fieldProps('licenceExpiry')} type="date" required min={today} />
-          <FieldError field="licenceExpiry" message={fieldErrors.licenceExpiry} />
+          <FieldError id="driver-licenceExpiry" message={fieldErrors.licenceExpiry} />
         </div>
       </div>
 
@@ -177,36 +169,21 @@ export function DriverForm({ onCancel, onSaved }: DriverFormProps) {
             ))}
           </div>
         )}
-        <FieldError field="licenceCategories" message={categoryError} />
+        <FieldError id="driver-licenceCategories" message={categoryError} />
       </fieldset>
 
       <p className="text-sm text-gray-500">
         Drivers don't get an account on JoyRide: this only records them for your company.
       </p>
 
-      {formError && (
-        <p role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {errorMessage(formError, 'Could not register the driver. Check your connection and try again.')}
-        </p>
-      )}
+      <FormError message={formError} />
 
-      <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-        <button type="button" onClick={onCancel} className={secondaryButton}>
-          Cancel
-        </button>
-        <button type="submit" disabled={save.isPending} className={primaryButton}>
-          {save.isPending ? 'Registering…' : 'Register driver'}
-        </button>
-      </div>
+      <FormActions
+        submitLabel="Register driver"
+        pendingLabel="Registering…"
+        pending={save.isPending}
+        onCancel={onCancel}
+      />
     </form>
-  )
-}
-
-function FieldError({ field, message }: { field: Field; message?: string }) {
-  if (!message) return null
-  return (
-    <p id={`driver-${field}-error`} className="mt-1 text-sm text-red-700">
-      {message}
-    </p>
   )
 }

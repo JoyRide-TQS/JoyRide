@@ -10,9 +10,9 @@ import { SpendingSummary } from '../../components/tourist/dashboard/SpendingSumm
 import { useDashboardCancel } from '../../components/tourist/dashboard/useDashboardCancel'
 import { useReportProblem } from '../../components/tourist/dashboard/useReportProblem'
 import { Toast } from '../../components/tourist/Toast'
-import { apiErrorMessage } from '../../services/ApiError'
 import { dashboardKeys, getDashboard } from '../../services/dashboard'
 import { toBookingItems } from '../../utils/dashboard'
+import { LoadError } from '../../components/shared/PageParts'
 
 /**
  * The tourist's dashboard (SCRUM-68): their paid bookings, the trips still ahead ("active") or taken ("past"), and the
@@ -40,9 +40,11 @@ export function MyBookingsPage() {
       <h1 className="text-3xl leading-tight font-bold text-brand-navy sm:text-4xl">My bookings</h1>
 
       {dashboard.isError ? (
-        <DashboardError
-          message={apiErrorMessage(dashboard.error, 'Something went wrong. Check your connection.')}
+        <LoadError
+          title="Could not load your bookings"
+          error={dashboard.error}
           onRetry={() => void dashboard.refetch()}
+          className="mt-8"
         />
       ) : (
         <div className="mt-8 grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-12">
@@ -117,18 +119,3 @@ function LoadingList() {
   )
 }
 
-function DashboardError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div role="alert" className="mt-8 border border-red-300 bg-red-50 px-6 py-5 text-red-800">
-      <p className="font-semibold">Could not load your bookings</p>
-      <p className="mt-1 text-sm">{message}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="clip-corners mt-4 bg-brand-navy px-4 py-2 text-sm font-medium text-white hover:bg-brand-navy/85"
-      >
-        Try again
-      </button>
-    </div>
-  )
-}

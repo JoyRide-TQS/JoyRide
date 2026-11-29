@@ -5,7 +5,7 @@ import { ItinerarySummary } from '../../components/tourist/itinerary/ItinerarySu
 import { ItineraryTripCard } from '../../components/tourist/itinerary/ItineraryTripCard'
 import { TripGap } from '../../components/tourist/itinerary/TripGap'
 import { useItineraryActions } from '../../components/tourist/itinerary/useItineraryActions'
-import { useItineraryDraft } from '../../components/tourist/itinerary/useItineraryDraft'
+import { useItineraryDraft } from '../../hooks/useItineraryDraft'
 import { Toast } from '../../components/tourist/Toast'
 import { apiErrorMessage } from '../../services/ApiError'
 import { minutesBetween } from '../../utils/itinerary'

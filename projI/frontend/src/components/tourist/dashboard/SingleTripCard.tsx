@@ -1,7 +1,7 @@
 import type { DashboardBooking } from '../../../types/dashboard'
 import { isReportable } from '../../../utils/dashboard'
 import { formatDay, formatPrice, formatTime, seatsLabel } from '../../../utils/tripFormat'
-import { CalendarIcon, SeatIcon } from '../icons'
+import { CalendarIcon, SeatIcon } from '../../shared/icons'
 import { TripImage } from '../TripImage'
 import { CancelButton, PaymentLine, ReportProblemButton, StatusBadge } from './BookingParts'
 

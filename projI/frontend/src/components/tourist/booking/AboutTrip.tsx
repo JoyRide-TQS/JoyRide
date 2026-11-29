@@ -1,6 +1,6 @@
 import type { TripDetails } from '../../../types/trip'
 import { formatDuration, formatLongDay, formatTime, vehicleLabel } from '../../../utils/tripFormat'
-import { ClockIcon, CompanyIcon, PinIcon, VehicleTypeIcon } from '../icons'
+import { ClockIcon, CompanyIcon, PinIcon, VehicleTypeIcon } from '../../shared/icons'
 
 /** The trip's facts, under its image. */
 export function AboutTrip({ trip }: { trip: TripDetails }) {

@@ -1,6 +1,6 @@
 import { useCart } from '../../../hooks/useCart'
 import { CountLink } from '../../layout/CountLink'
-import { CartIcon } from '../icons'
+import { CartIcon } from '../../shared/icons'
 
 /**
  * The cart in the header, for tourists (SCRUM-62): its icon with the number of items. When an item is added (a trip

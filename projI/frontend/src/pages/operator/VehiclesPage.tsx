@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { Dialog } from '../../components/operator/Dialog'
+import { Dialog } from '../../components/shared/Dialog'
 import { OpenTicketForm } from '../../components/operator/maintenance/OpenTicketForm'
-import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
-import { errorMessage, primaryButton } from '../../components/operator/ui'
+import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/shared/PageParts'
+import { primaryButton } from '../../components/shared/ui'
 import { RegisterVehicleButton } from '../../components/operator/vehicles/RegisterVehicleButton'
 import { RetireVehicleDialog } from '../../components/operator/vehicles/RetireVehicleDialog'
 import { VehicleForm } from '../../components/operator/vehicles/VehicleForm'
@@ -17,6 +17,7 @@ import { changeVehicleState, listVehicles, vehicleKeys } from '../../services/ve
 import type { Vehicle, VehicleState } from '../../types/operator'
 import { formatDeadline } from '../../utils/maintenance'
 import { STATE_LABELS, type VehicleAction } from '../../utils/vehicleStates'
+import { apiErrorMessage } from '../../services/ApiError'
 
 const route = getRouteApi('/operator/vehicles')
 
@@ -80,7 +81,7 @@ export function VehiclesPage() {
     onError: (error, { vehicle }) => {
       setMessage({
         tone: 'error',
-        text: `${vehicle.code}: ${errorMessage(error, 'Could not change the state. Check your connection.')}`,
+        text: `${vehicle.code}: ${apiErrorMessage(error, 'Could not change the state. Check your connection.')}`,
       })
     },
     // Another operator of the company may have changed it in the meantime

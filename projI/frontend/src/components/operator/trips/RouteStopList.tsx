@@ -1,5 +1,5 @@
 import type { RouteStop } from '../../../types/operator'
-import { CloseIcon } from '../../tourist/icons'
+import { CloseIcon } from '../../shared/icons'
 
 /** A stop being edited; the key keeps each row's input while stops move up and down. */
 export interface EditableStop extends RouteStop {

@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { Hub } from '../../../types/operator'
-import { primaryButton, secondaryButton } from '../ui'
+import { primaryButton, secondaryButton } from '../../shared/ui'
 
 /**
  * Opens the registration form. A vehicle is kept at a hub, so a company without hubs is sent to register one first;

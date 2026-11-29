@@ -1,15 +1,16 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ApiError } from '../../../services/ApiError'
 import { companyTripKeys, createCompanyTrip, updateCompanyTrip } from '../../../services/companyTrips'
 import type { CompanyTrip, Hub, TripInput } from '../../../types/operator'
 import { fromLisbonLocal, toLisbonLocal } from '../../../utils/lisbonTime'
 import { formatDuration } from '../../../utils/tripFormat'
-import { useGeocoding } from '../useGeocoding'
-import { errorMessage, primaryButton, secondaryButton } from '../ui'
+import { useGeocoding } from '../../../hooks/useGeocoding'
+import { secondaryButton } from '../../shared/ui'
 import { RouteMap } from './RouteMap'
 import { RouteStopList, type EditableStop } from './RouteStopList'
+import { errorAttributes, formErrors, labelClass } from '../../shared/form'
+import { FieldError, FormActions, FormError } from '../../shared/FormParts'
 
 type TextField = 'title' | 'hubId' | 'start' | 'end' | 'capacity' | 'pricePerSeat'
 
@@ -17,11 +18,6 @@ type TextField = 'title' | 'hubId' | 'start' | 'end' | 'capacity' | 'pricePerSea
 type Values = Record<TextField, string>
 
 const EMPTY: Values = { title: '', hubId: '', start: '', end: '', capacity: '', pricePerSeat: '' }
-
-const inputClass =
-  'mt-1 block w-full border bg-white px-3 py-2 focus:border-brand-navy focus:ring-2 focus:ring-brand-navy/20 ' +
-  'focus:outline-none'
-const labelClass = 'block text-sm font-medium text-gray-700'
 
 /** The API's name of each field, for its error messages. */
 const API_FIELDS: Record<TextField, keyof TripInput> = {
@@ -104,8 +100,7 @@ export function TripForm({ hubs, trip, onCancel, onSaved }: TripFormProps) {
     },
   })
 
-  const fieldErrors = save.error instanceof ApiError ? save.error.fieldErrors : {}
-  const formError = save.isError && Object.keys(fieldErrors).length === 0 ? save.error : null
+  const { fieldErrors, formError } = formErrors(save, 'Could not save the trip. Check your connection and try again.')
   const hub = hubs.find((candidate) => candidate.id === values.hubId)
   const start = fromLisbonLocal(values.start)
   const end = fromLisbonLocal(values.end)
@@ -155,9 +150,7 @@ export function TripForm({ hubs, trip, onCancel, onSaved }: TripFormProps) {
       name: field,
       value: values[field],
       onChange: (event: ChangeEvent<HTMLInputElement>) => set(field, event.target.value),
-      'aria-invalid': error ? true : undefined,
-      'aria-describedby': error ? `trip-${field}-error` : undefined,
-      className: `${inputClass} ${error ? 'border-red-400' : 'border-gray-300'}`,
+      ...errorAttributes(`trip-${field}`, error),
     }
   }
 
@@ -188,7 +181,7 @@ export function TripForm({ hubs, trip, onCancel, onSaved }: TripFormProps) {
             Title
           </label>
           <input {...fieldProps('title')} required maxLength={255} placeholder="Ria at sunset" />
-          <FieldError id="trip-title-error" message={fieldErrors.title} />
+          <FieldError id="trip-title" message={fieldErrors.title} />
         </div>
         <div>
           <label htmlFor="trip-hubId" className={labelClass}>
@@ -208,7 +201,7 @@ export function TripForm({ hubs, trip, onCancel, onSaved }: TripFormProps) {
               </option>
             ))}
           </select>
-          <FieldError id="trip-hubId-error" message={fieldErrors.hubId} />
+          <FieldError id="trip-hubId" message={fieldErrors.hubId} />
         </div>
       </div>
 
@@ -222,7 +215,7 @@ export function TripForm({ hubs, trip, onCancel, onSaved }: TripFormProps) {
           <RouteMap stops={stops} hub={hub} onAdd={addStop} onMove={moveStop} />
         </div>
         <RouteStopList stops={stops} errors={fieldErrors} onChange={setStops} />
-        <FieldError id="trip-route-error" message={fieldErrors.route} />
+        <FieldError id="trip-route" message={fieldErrors.route} />
       </fieldset>
 
       <div className="grid gap-5 sm:grid-cols-2">
@@ -231,14 +224,14 @@ export function TripForm({ hubs, trip, onCancel, onSaved }: TripFormProps) {
             Starts
           </label>
           <input {...fieldProps('start')} type="datetime-local" required min={minStart} />
-          <FieldError id="trip-start-error" message={fieldErrors.scheduledStart} />
+          <FieldError id="trip-start" message={fieldErrors.scheduledStart} />
         </div>
         <div>
           <label htmlFor="trip-end" className={labelClass}>
             Ends
           </label>
           <input {...fieldProps('end')} type="datetime-local" required min={values.start || minStart} />
-          <FieldError id="trip-end-error" message={fieldErrors.scheduledEnd} />
+          <FieldError id="trip-end" message={fieldErrors.scheduledEnd} />
         </div>
       </div>
       <p className="text-sm text-gray-500" aria-live="polite">
@@ -260,14 +253,14 @@ export function TripForm({ hubs, trip, onCancel, onSaved }: TripFormProps) {
             Seats
           </label>
           <input {...fieldProps('capacity')} type="number" required min={1} step={1} placeholder="20" />
-          <FieldError id="trip-capacity-error" message={fieldErrors.capacity} />
+          <FieldError id="trip-capacity" message={fieldErrors.capacity} />
         </div>
         <div>
           <label htmlFor="trip-pricePerSeat" className={labelClass}>
             Price per seat (€)
           </label>
           <input {...fieldProps('pricePerSeat')} type="number" required min={0.01} step={0.01} placeholder="15.00" />
-          <FieldError id="trip-pricePerSeat-error" message={fieldErrors.pricePerSeat} />
+          <FieldError id="trip-pricePerSeat" message={fieldErrors.pricePerSeat} />
         </div>
       </div>
 
@@ -287,29 +280,9 @@ export function TripForm({ hubs, trip, onCancel, onSaved }: TripFormProps) {
         </p>
       )}
 
-      {formError && (
-        <p role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {errorMessage(formError, 'Could not save the trip. Check your connection and try again.')}
-        </p>
-      )}
+      <FormError message={formError} />
 
-      <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-        <button type="button" onClick={onCancel} className={secondaryButton}>
-          Cancel
-        </button>
-        <button type="submit" disabled={save.isPending} className={primaryButton}>
-          {save.isPending ? 'Saving…' : trip ? 'Save changes' : 'Create trip'}
-        </button>
-      </div>
+      <FormActions submitLabel={trip ? 'Save changes' : 'Create trip'} pending={save.isPending} onCancel={onCancel} />
     </form>
-  )
-}
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null
-  return (
-    <p id={id} className="mt-1 text-sm text-red-700">
-      {message}
-    </p>
   )
 }

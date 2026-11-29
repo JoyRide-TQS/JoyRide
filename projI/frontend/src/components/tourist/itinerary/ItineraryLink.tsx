@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useItineraryDraft } from './useItineraryDraft'
+import { useItineraryDraft } from '../../../hooks/useItineraryDraft'
 
 /** "Make your itinerary", on the right of the search's title, with the number of trips already in it. */
 export function ItineraryLink() {
