@@ -62,6 +62,7 @@ A new public endpoint must be added to this table, with its protection.
 From the TQS observability lecture (TP10). How to write logs is in [OBSERVABILITY.md](OBSERVABILITY.md#logs).
 
 - Never log personal data, tokens or passwords. This includes log fields, metric tags and trace attributes.
+- Loki has no authentication: it is never published or forwarded, and its logs are read through Grafana's login. Alloy reads the backend's log volume read-only and has no access to the Docker socket.
 - Expose only the Actuator endpoints that are needed (today `health` and `prometheus`). Never expose `env`, `heapdump` or `threaddump`.
 
 ## Keycloak administration
@@ -69,7 +70,7 @@ From the TQS observability lecture (TP10). How to write logs is in [OBSERVABILIT
 - The backend manages accounts only through the `AccountDirectory` port, as the service account of `joyride-backend` (client credentials).
 - Its realm-management roles are `manage-users`, `view-users`, `query-users` and `view-realm`. Do not add more without need.
 - Its secret comes only from `JOYRIDE_BACKEND_CLIENT_SECRET`. The realm file has no users or passwords.
-- On the deployed platform, the proxy never forwards Keycloak's admin console and API (`/auth/admin`), its `master` realm, the backend's `/actuator` or Prometheus (whose UI has no login).
+- On the deployed platform, the proxy never forwards Keycloak's admin console and API (`/auth/admin`), its `master` realm, the backend's `/actuator`, Prometheus or Loki (neither has a login).
 - Grafana (`/grafana`) has only its admin account (`GRAFANA_ADMIN_PASSWORD`, from `.env`), with no sign-up and no anonymous access.
 - An admin cannot remove their own `ADMIN` role or deactivate themselves.
 

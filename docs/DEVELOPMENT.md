@@ -24,6 +24,8 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | `db` (PostgreSQL) | `localhost:5432` | Also holds the `keycloak` database |
 | `grafana` | `http://localhost/grafana` | Through the proxy; `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (default `admin`/`admin`, set on the first start) |
 | `prometheus` | `http://localhost:9090` | Port set by `PROMETHEUS_PORT`; scrapes the backend inside Docker |
+| `loki` | Inside Docker only | Stores the logs; query them in Grafana |
+| `alloy` | Inside Docker only | Sends the backend's log file to Loki |
 | `sonarqube` | `http://localhost:9000` | Local SonarQube, with its own database |
 | `frontend` | Through the proxy | Not published on its own |
 | `keycloak-init` | | Runs once on each `up` to create the first users |
@@ -126,8 +128,8 @@ The `demo` profile runs `db/demo/R__demo_data.sql`: synthetic companies, hubs, v
 - `docker-compose.yml` is configured only by its `.env` (see `.env.example`; never commit `.env`), so another environment is another `.env` and Compose project. There is one environment today, project `joyride`.
 - It runs the `prod` profile and starts with no data: only the platform admin. `application-prod.properties` reads every address from `JOYRIDE_PUBLIC_URL` and `JOYRIDE_KEYCLOAK_INTERNAL_URL`, and the backend does not start without them. `ProdProfileIT` checks it.
 - Only the proxy publishes ports. HTTP redirects to HTTPS, which is required for the login. The certificate comes from `scripts/create-certificate.sh`.
-- The `internal` network (database, Prometheus and `keycloak-init`) has no Internet access.
-- Grafana is at `<public URL>/grafana`, with `GRAFANA_ADMIN_PASSWORD` from `.env`; Prometheus is not published nor forwarded. See [OBSERVABILITY.md](OBSERVABILITY.md#prometheus-and-grafana).
+- The `internal` network (database, Prometheus, Loki, Alloy and `keycloak-init`) has no Internet access.
+- Grafana is at `<public URL>/grafana`, with `GRAFANA_ADMIN_PASSWORD` from `.env`; Prometheus and Loki are not published nor forwarded. See [OBSERVABILITY.md](OBSERVABILITY.md#prometheus-and-grafana).
 - Images are tagged `ghcr.io/joyride-tqs/joyride-<service>:${IMAGE_TAG}`, ready for continuous delivery *(planned)*.
 
 ## Formatting

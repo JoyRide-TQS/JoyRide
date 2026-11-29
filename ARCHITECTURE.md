@@ -27,6 +27,7 @@ Every component runs in its own container, started together by Docker Compose: `
 | Fleet simulator | `projI/simulator` | Publishes battery/energy levels, positions, lock state and fault events | *(planned)* |
 | Metrics | Prometheus (`projI/monitoring/prometheus`) | Scrapes the backend's `/actuator/prometheus`, stores the time series and evaluates the SLO alert rules | In place |
 | Dashboards | Grafana (`projI/monitoring/grafana`, behind the proxy at `/grafana`) | Dashboards and SLO alerts on Prometheus data | In place |
+| Logs | Grafana Alloy and Loki (`projI/monitoring/alloy`, `projI/monitoring/loki`) | Alloy reads the backend's JSON log file from a shared volume; Loki stores it for Grafana | In place |
 | Code quality | SonarQube (local container, SonarCloud in CI) | Static analysis and quality gate | In place (development tooling) |
 
 ## Request flow
@@ -142,7 +143,8 @@ simulator must stay replaceable: business logic reads telemetry only through the
 
 Prometheus scrapes the backend's `/actuator/prometheus` inside the Docker network every 15 s and evaluates the SLO
 alert rules. Grafana, behind the proxy at `/grafana`, shows the dashboards provisioned from `projI/monitoring/grafana`.
-Admins also follow component health in the app (`/admin/health`, `GET /api/v1/system-health`). Details are in
+The backend writes JSON logs to a volume that Grafana Alloy reads (not through the Docker socket) and sends to Loki,
+which Grafana queries. Admins also follow component health in the app (`/admin/health`, `GET /api/v1/system-health`). Details are in
 [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md).
 
 ## Data
@@ -176,9 +178,9 @@ The platform is deployed on the DETI VM `deti-tqs-11.ua.pt` (University network 
 - **Entry point:** only nginx publishes ports. HTTP (80) redirects to HTTPS (443), whose certificate is created on the
   VM by `scripts/create-certificate.sh`.
 - **Routes:** `/` to the frontend, `/api/` to the backend, `/auth/` to Keycloak and `/grafana/` to Grafana. The
-  backend's `/actuator` and Prometheus are never forwarded.
-- **Networks:** `edge` holds nginx and the services it routes to. `internal` holds the database, Prometheus and
-  keycloak-init and has no Internet access.
+  backend's `/actuator`, Prometheus and Loki are never forwarded.
+- **Networks:** `edge` holds nginx and the services it routes to. `internal` holds the database, Prometheus, Loki,
+  Alloy and keycloak-init and has no Internet access.
 - **Backend profile:** `prod`, which reads every address from the environment (`JOYRIDE_PUBLIC_URL`,
   `JOYRIDE_KEYCLOAK_INTERNAL_URL`), never localhost. No demonstration or development data is loaded.
 - **Images:** tagged `ghcr.io/joyride-tqs/joyride-<service>:<tag>`, ready for continuous delivery *(planned)*. Today

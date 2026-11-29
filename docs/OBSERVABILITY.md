@@ -55,7 +55,9 @@ What must never be logged or exposed is a security rule: see [SECURITY.md](SECUR
 - Give each level a meaning: `ERROR` means someone must act.
 - Write one event per line, with the ids that link it to what happened (for example booking or vehicle).
 - Count things with metrics, not with logs.
-- Structured logs (JSON) are *(planned)*.
+- Under Docker Compose, locally and deployed, the backend also writes its logs as JSON (Elastic Common Schema, `LOGGING_STRUCTURED_FORMAT_FILE=ecs`) to `/app/logs/joyride.log`, on the volume `backend-logs`. The console stays plain text, and `./mvnw spring-boot:run` writes no file. The file is rotated, and the old files are limited to 100 MB.
+- Grafana Alloy reads that file and sends each event to Loki, with the labels `service` (`backend`) and `level`. Keep ids out of the labels: filter them in the query, for example `{service="backend"} |= "<booking id>"`.
+- Only the backend's logs are collected. Loki keeps them for 15 days.
 
 ## Metrics
 
@@ -76,11 +78,14 @@ The configuration is in `projI/monitoring/` and is the same locally and deployed
 | `prometheus/prometheus.yml` | Scrape job `joyride-backend`: `backend:8080/actuator/prometheus` every 15 s |
 | `prometheus/rules/slo.yml` | Alert rules (see [Monitoring and alerts](#monitoring-and-alerts)) |
 | `grafana/provisioning/datasources/prometheus.yml` | The Prometheus data source, uid `prometheus` (the dashboards refer to it) |
+| `grafana/provisioning/datasources/loki.yml` | The Loki data source, uid `loki` |
+| `loki/loki.yml` | Loki: one instance on its own volume, 15 days of retention |
+| `alloy/config.alloy` | Reads the backend's log file and sends it to Loki (see [Logs](#logs)) |
 | `grafana/provisioning/dashboards/dashboards.yml` | Loads every `*.json` in `grafana/dashboards/` into the folder *JoyRide* |
 | `grafana/dashboards/joyride-overview.json` | The *JoyRide overview* dashboard |
 
 - Dashboards are kept in Git. The UI cannot save them (`allowUiUpdates: false`): change the JSON (for example, export it from Grafana after editing a copy) in a pull request.
-- Locally, Grafana is at `http://localhost/grafana` (through the proxy) and Prometheus at `http://localhost:9090`. Deployed, Grafana is at `<public URL>/grafana`, and Prometheus is only on the internal network: query it in Grafana (Explore). See [DEVELOPMENT.md](DEVELOPMENT.md#running-the-whole-application) and [the deploy guide](../projI/deploy/README.md).
+- Locally, Grafana is at `http://localhost/grafana` (through the proxy) and Prometheus at `http://localhost:9090`. Deployed, Grafana is at `<public URL>/grafana`, and Prometheus and Loki are only on the internal network: query them in Grafana (Explore). Loki is not published locally either. See [DEVELOPMENT.md](DEVELOPMENT.md#running-the-whole-application) and [the deploy guide](../projI/deploy/README.md).
 - Prometheus keeps 15 days of data (`PROMETHEUS_RETENTION` when deployed), more than the 7 days of SLO7.
 
 The *JoyRide overview* dashboard, from the TP10 lecture's first dashboard:
@@ -91,6 +96,7 @@ The *JoyRide overview* dashboard, from the TP10 lecture's first dashboard:
 | API | Requests per second by status; 5xx ratio; bookings created; 4xx per second by endpoint; 401 and 403 per second (a runtime view of SLO9); p95 of the 10 slowest endpoints; the p95 of SLO1, SLO3 and SLO8 over time, with their threshold |
 | CPU and memory | CPU of the backend process and of the system; system load against the CPU cores; JVM heap; JVM non-heap memory. Not the RAM of the whole container or machine |
 | Database pool | Database connections (active, waiting, max); wait for a connection (average, max, timeouts) |
+| Backend logs | Log events by level; warnings and errors; all backend logs (from Loki) |
 
 - Requests to `/actuator` are left out of the API panels.
 - Requests refused by the security filters before reaching a controller are counted with their status (401) and the matched route.

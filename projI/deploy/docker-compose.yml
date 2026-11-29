@@ -7,13 +7,13 @@
 # The proxy (nginx) is the only service with published ports. Everything else is reached through it (/, /api, /auth)
 # or only inside the Docker networks:
 #   edge     proxy and the services it routes to (frontend, backend, Keycloak, Grafana)
-#   internal database, Prometheus and the services only other services talk to; no Internet access (internal: true)
+#   internal database, Prometheus, Loki, Alloy and the services only other services talk to; no Internet access (internal: true)
 #
 # Images: each service built here is also tagged ghcr.io/<owner>/joyride-<service>:<IMAGE_TAG>, so continuous delivery
 # (planned) can pull the images CI built instead (docker compose pull && docker compose up -d --no-build).
 #
-# Monitoring: Prometheus (internal only, never published or forwarded) scrapes the backend; Grafana is served by the
-# proxy at /grafana. The fleet simulator and the message broker (RabbitMQ with MQTT) join this file when they exist
+# Monitoring: Prometheus scrapes the backend, and Grafana Alloy sends its logs to Loki (both internal only, never
+# published or forwarded); Grafana is served by the proxy at /grafana. The fleet simulator and the message broker (RabbitMQ with MQTT) join this file when they exist
 # (planned).
 
 name: ${COMPOSE_PROJECT_NAME:-joyride}
@@ -70,6 +70,13 @@ services:
       JOYRIDE_PAYMENTS_GATEWAY: ${JOYRIDE_PAYMENTS_GATEWAY:-fake}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # JSON logs (docs/OBSERVABILITY.md), also written to a file on a volume that Grafana Alloy reads; the console
+      # stays plain text. The file is rotated, and the old ones are limited to 100 MB
+      LOGGING_FILE_NAME: /app/logs/joyride.log
+      LOGGING_STRUCTURED_FORMAT_FILE: ecs
+      LOGGING_LOGBACK_ROLLINGPOLICY_TOTAL_SIZE_CAP: 100MB
+    volumes:
+      - backend-logs:/app/logs
     # edge: reached by the proxy, and reaches Stripe's API on the Internet; internal: database and Keycloak
     networks: [edge, internal]
     depends_on:
@@ -201,10 +208,42 @@ services:
       - ../monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       # Users, sessions and preferences; kept across deploys
       - grafana-data:/var/lib/grafana
-    # edge: reached by the proxy; internal: Prometheus
+    # edge: reached by the proxy; internal: Prometheus and Loki
     networks: [edge, internal]
     depends_on:
       - prometheus
+      - loki
+      # Nothing else needs it: listed so that starting Grafana (or the proxy) also starts the log collection
+      - alloy
+
+  # Logs (docs/OBSERVABILITY.md): Loki stores them; it has no authentication, so it is never published
+  loki:
+    image: grafana/loki:3.7.11
+    restart: unless-stopped
+    networks: [internal]
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ../monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+  # Sends the backend's log file to Loki. It reads the shared volume only, not the Docker socket
+  alloy:
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    networks: [internal]
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    volumes:
+      - ../monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - backend-logs:/var/log/joyride:ro
+      # How far it has read, kept across restarts so no line is sent twice
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - backend
+      - loki
 
   # Forwards Stripe's test-mode webhooks to the backend, as Stripe cannot reach the VM (only the University's network
   # can). Only with the "stripe" profile (JOYRIDE_PAYMENTS_GATEWAY=stripe): COMPOSE_PROFILES=stripe in .env.
@@ -235,3 +274,6 @@ volumes:
   db-data:
   prometheus-data:
   grafana-data:
+  loki-data:
+  alloy-data:
+  backend-logs:

@@ -54,7 +54,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
     ├── frontend/         # web UI (React, TypeScript, Vite, Tailwind)
     ├── keycloak/         # realm file and create-users.sh
     ├── keycloak-theme/   # look of Keycloak's login and sign-up pages
-    ├── monitoring/       # Prometheus (scrape job, alert rules) and Grafana (data source, dashboards) configuration
+    ├── monitoring/       # Prometheus (scrape job, alert rules), Grafana (data sources, dashboards), Loki and Alloy (logs)
     ├── proxy/            # nginx.conf of the local stack: the browser's entry point (/, /api, /auth, /grafana)
     ├── deploy/           # the deployed platform: Compose file, HTTPS nginx and manual deploy (README.md)
     ├── import-to-xray.ps1  # imports Cucumber tests and results into Xray
@@ -67,7 +67,7 @@ The fleet telemetry simulator will live in `projI/simulator/`, in its own contai
 
 - Backend: Spring Boot 4.1.x, Java 21, Maven (wrapper), Spring Data JPA, PostgreSQL, Flyway, Bean Validation, springdoc-openapi (Swagger UI at `/swagger-ui.html`).
 - Authentication: Keycloak (OIDC), realm `joyride`.
-- Monitoring: Micrometer, Prometheus and Grafana (`projI/monitoring/`).
+- Monitoring: Micrometer, Prometheus, Grafana, Loki and Grafana Alloy (`projI/monitoring/`).
 - Web UI: React, TypeScript, Vite, Tailwind.
 - Tests and quality: JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, Cucumber 8, Vitest, JaCoCo, SonarQube, OWASP Dependency-Check, Trivy, editorconfig-checker. Playwright and k6 tests are *(planned)*.
 

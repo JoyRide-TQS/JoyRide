@@ -12,9 +12,9 @@ Today there is one environment, project `joyride`, at `https://deti-tqs-11.ua.pt
 | `https://deti-tqs-11.ua.pt/grafana/` | Grafana: dashboards and alerts (`GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD`) |
 
 HTTP (port 80) only redirects to HTTPS. HTTPS is required: the login (keycloak-js) only works in a secure context.
-Only the proxy publishes ports; the database, the backend's `/actuator`, Prometheus, Keycloak's admin console and API
+Only the proxy publishes ports; the database, the backend's `/actuator`, Prometheus, Loki, Keycloak's admin console and API
 (`/auth/admin`) and its `master` realm are reachable only inside the Docker networks (the proxy answers 404). Query
-Prometheus from Grafana (Explore).
+Prometheus and Loki from Grafana (Explore).
 
 The deploy is manual for now; continuous delivery (GitHub Actions pushing images to GHCR) is planned. Only one account
 on the VM owns the deploy: the others never run `docker compose` on it, so there is one copy of the repository, of

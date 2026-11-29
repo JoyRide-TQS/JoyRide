@@ -43,6 +43,13 @@ services:
       # the joyride-backend client (its secret is set in Keycloak by keycloak-init)
       JOYRIDE_KEYCLOAK_ADMIN_BASEURL: http://keycloak:8080/auth
       JOYRIDE_BACKEND_CLIENT_SECRET: ${JOYRIDE_BACKEND_CLIENT_SECRET:-}
+      # JSON logs (docs/OBSERVABILITY.md), also written to a file on a volume that Grafana Alloy reads; the console
+      # stays plain text. The file is rotated, and the old ones are limited to 100 MB
+      LOGGING_FILE_NAME: /app/logs/joyride.log
+      LOGGING_STRUCTURED_FORMAT_FILE: ecs
+      LOGGING_LOGBACK_ROLLINGPOLICY_TOTAL_SIZE_CAP: 100MB
+    volumes:
+      - backend-logs:/app/logs
     # The browser reaches the API through the proxy (/api). This port is only for development tools: `npm run dev`,
     # Swagger UI and curl.
     ports:
@@ -194,6 +201,34 @@ services:
       - grafana-data:/var/lib/grafana
     depends_on:
       - prometheus
+      - loki
+      # Nothing else needs it: listed so that starting Grafana (or the proxy) also starts the log collection
+      - alloy
+
+  # Logs (docs/OBSERVABILITY.md): Loki stores them; it has no authentication, so it is never published
+  loki:
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+  # Sends the backend's log file to Loki. It reads the shared volume only, not the Docker socket
+  alloy:
+    image: grafana/alloy:v1.22.0
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - backend-logs:/var/log/joyride:ro
+      # How far it has read, kept across restarts so no line is sent twice
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - backend
+      - loki
 
   sonarqube:
     image: sonarqube:community
@@ -230,6 +265,9 @@ volumes:
   db-data:
   prometheus-data:
   grafana-data:
+  loki-data:
+  alloy-data:
+  backend-logs:
   sonar-data:
   sonar-extensions:
   sonar-logs:
