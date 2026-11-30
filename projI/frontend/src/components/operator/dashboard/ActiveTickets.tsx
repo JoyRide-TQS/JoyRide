@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { DashboardTicket } from '../../../types/operator'
 import { formatDeadline, PRIORITY_BADGES, PRIORITY_LABELS, TICKET_STATE_LABELS } from '../../../utils/maintenance'
 import { formatSpan } from '../../../utils/relativeTime'
-import { ClockIcon, VehicleIcon } from '../../tourist/icons'
+import { ClockIcon, VehicleIcon } from '../../shared/icons'
 import { DashboardSection, DashboardTable, NothingToShow } from './DashboardSection'
 import { AlertIcon, PersonIcon } from './icons'
 

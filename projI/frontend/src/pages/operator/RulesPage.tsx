@@ -1,14 +1,16 @@
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
-import { primaryButton } from '../../components/operator/ui'
-import { ApiError } from '../../services/ApiError'
+import { LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/shared/PageParts'
+import { primaryButton } from '../../components/shared/ui'
 import { companyRulesKeys, getCompanyRules, saveCompanyRules } from '../../services/companyRules'
 import type { CompanyRules } from '../../types/operator'
+import { formErrors } from '../../components/shared/form'
+import { FieldError } from '../../components/shared/FormParts'
 
 type Field = keyof CompanyRules
 type Values = Record<Field, string>
 
+/** Narrower than the forms' inputs: the unit sits inside, on the right. */
 const inputClass =
   'block w-full border bg-white px-3 py-2 pr-14 text-sm text-gray-900 focus:border-brand-navy focus:outline-none ' +
   'focus:ring-1 focus:ring-brand-navy'
@@ -53,8 +55,7 @@ function RulesForm({ rules }: { rules: CompanyRules }) {
       setSaved(true)
     },
   })
-  const fieldErrors = save.error instanceof ApiError ? save.error.fieldErrors : {}
-  const formError = save.isError && Object.keys(fieldErrors).length === 0 ? save.error : null
+  const { fieldErrors, formError } = formErrors(save, 'Could not save the rules.')
 
   function set(field: Field, value: string) {
     setSaved(false)
@@ -93,9 +94,7 @@ function RulesForm({ rules }: { rules: CompanyRules }) {
           </span>
         </div>
         {error ? (
-          <p id={`${id}-error`} className="mt-1 text-sm text-red-700">
-            {error}
-          </p>
+          <FieldError id={id} message={error} />
         ) : (
           hint && (
             <p id={`${id}-hint`} className="mt-1 text-xs text-gray-500">
@@ -116,7 +115,7 @@ function RulesForm({ rules }: { rules: CompanyRules }) {
       )}
       {formError && (
         <Notice tone="error" onDismiss={() => save.reset()}>
-          {formError instanceof ApiError ? (formError.detail ?? formError.title) : 'Could not save the rules.'}
+          {formError}
         </Notice>
       )}
 

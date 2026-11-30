@@ -1,10 +1,10 @@
 import { ReportCard } from '../../components/operator/notifications/ReportCard'
-import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
-import { errorMessage } from '../../components/operator/ui'
+import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/shared/PageParts'
 import { useMarkRead } from '../../hooks/useMarkRead'
 import { useProblemReports } from '../../hooks/useProblemReports'
 import { markProblemReportRead, problemReportKeys } from '../../services/problemReports'
 import type { CompanyProblemReport } from '../../types/problemReport'
+import { apiErrorMessage } from '../../services/ApiError'
 
 /**
  * The operator's notifications (SCRUM-65): the problems tourists reported with the company's vehicles, newest first.
@@ -21,7 +21,7 @@ export function NotificationsPage() {
 
       {read.isError && (
         <Notice tone="error" onDismiss={() => read.reset()}>
-          {errorMessage(read.error, 'Could not mark the report as read. Check your connection.')}
+          {apiErrorMessage(read.error, 'Could not mark the report as read. Check your connection.')}
         </Notice>
       )}
       {query.isPending && <LoadingBlocks label="Loading notifications" />}

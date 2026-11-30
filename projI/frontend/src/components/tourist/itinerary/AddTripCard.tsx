@@ -1,4 +1,4 @@
-import { PlusIcon } from '../icons'
+import { PlusIcon } from '../../shared/icons'
 
 /** The empty card after the trips: opens the search to choose another trip. */
 export function AddTripCard({ onClick, pending, first }: { onClick: () => void; pending: boolean; first: boolean }) {

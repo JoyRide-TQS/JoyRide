@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { formatDay, formatTime } from '../../utils/tripFormat'
-import { secondaryButton } from '../operator/ui'
-import { MessageIcon } from '../tourist/icons'
+import { secondaryButton } from '../shared/ui'
+import { MessageIcon } from '../shared/icons'
 
 interface MessageCardProps {
   title: string

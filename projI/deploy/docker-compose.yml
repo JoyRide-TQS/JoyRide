@@ -9,8 +9,10 @@
 #   edge     proxy and the services it routes to (frontend, backend, Keycloak, Grafana)
 #   internal database, Prometheus, Loki, Alloy and the services only other services talk to; no Internet access (internal: true)
 #
-# Images: each service built here is also tagged ghcr.io/<owner>/joyride-<service>:<IMAGE_TAG>, so continuous delivery
-# (planned) can pull the images CI built instead (docker compose pull && docker compose up -d --no-build).
+# Images: each service built here is tagged ghcr.io/<owner>/joyride-<service>:<IMAGE_TAG>. Continuous deployment saves
+# IMAGE_TAG=sha-<commit> in .env, pulls the images CI built and runs `docker compose up -d --no-build`, while manual
+# deploys save IMAGE_TAG=local-<short-sha> in .env and build locally with `docker compose up -d --build`. Keeping the
+# active tag in .env ensures later `up -d` commands never swap back to an older :local image.
 #
 # Monitoring: Prometheus scrapes the backend, and Grafana Alloy sends its logs to Loki (both internal only, never
 # published or forwarded); Grafana is served by the proxy at /grafana. The fleet simulator and the message broker (RabbitMQ with MQTT) join this file when they exist
@@ -70,6 +72,12 @@ services:
       JOYRIDE_PAYMENTS_GATEWAY: ${JOYRIDE_PAYMENTS_GATEWAY:-fake}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Payment receipt emails (SCRUM-279): "fake" (the default, nothing is sent) or "emailjs", with the values from .env
+      JOYRIDE_EMAIL_GATEWAY: ${JOYRIDE_EMAIL_GATEWAY:-fake}
+      EMAILJS_SERVICE_ID: ${EMAILJS_SERVICE_ID:-}
+      EMAILJS_TEMPLATE_ID: ${EMAILJS_TEMPLATE_ID:-}
+      EMAILJS_PUBLIC_KEY: ${EMAILJS_PUBLIC_KEY:-}
+      EMAILJS_PRIVATE_KEY: ${EMAILJS_PRIVATE_KEY:-}
       # JSON logs (docs/OBSERVABILITY.md), also written to a file on a volume that Grafana Alloy reads; the console
       # stays plain text. The file is rotated, and the old ones are limited to 100 MB
       LOGGING_FILE_NAME: /app/logs/joyride.log

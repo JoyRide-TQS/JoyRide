@@ -154,6 +154,7 @@ public class SystemHealthSteps {
         iOpenTheSystemHealthPage();
     }
 
+    @Given("the database went DOWN")
     @When("the database goes DOWN")
     public void theDatabaseGoesDown() {
         clock.setInstant(NOW.plusSeconds(30));

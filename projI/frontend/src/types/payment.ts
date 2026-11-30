@@ -11,7 +11,7 @@ export interface Payment {
 }
 
 /** A booking a payment pays (backend: PaymentDetailsResponse.PaidBooking). */
-export interface PaidBooking {
+interface PaidBooking {
   id: string
   status: string
   /** The booking code, given when the payment confirms the booking; null before */

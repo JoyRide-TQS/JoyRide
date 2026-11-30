@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
-import { CalendarIcon } from '../icons'
+import { CalendarIcon } from '../../shared/icons'
 import type { BookingTab } from './BookingTabs'
+import { largePrimaryButton, largeSecondaryButton } from '../../shared/ui'
 
 /** AC3: no bookings in this tab, which is not an error: where to go to book something. */
 export function EmptyBookings({ tab }: { tab: BookingTab }) {
@@ -14,12 +15,12 @@ export function EmptyBookings({ tab }: { tab: BookingTab }) {
       <p className="mt-4 text-lg font-semibold text-brand-navy">{title}</p>
       <p className="mt-1 max-w-sm text-gray-600">{text}</p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        <Link to="/tourist" className="clip-corners bg-brand-navy px-5 py-3 font-semibold text-white hover:bg-brand-navy/85">
+        <Link to="/tourist" className={largePrimaryButton}>
           Find trips
         </Link>
         <Link
           to="/tourist/itinerary"
-          className="clip-corners border border-gray-300 px-5 py-3 font-semibold text-brand-navy hover:bg-gray-50"
+          className={largeSecondaryButton}
         >
           Make an itinerary
         </Link>

@@ -1,8 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import type { CompanyTrip } from '../../../types/operator'
 import { scheduleText } from '../../../utils/companyTrip'
-import { CalendarIcon } from '../../tourist/icons'
-import { wholeCardLink } from '../ui'
+import { CalendarIcon } from '../../shared/icons'
+import { wholeCardLink } from '../../shared/ui'
 import { RoutePreview } from './RoutePreview'
 import { StateTag, VisibilityTag } from './TripParts'
 

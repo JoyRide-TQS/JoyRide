@@ -39,6 +39,12 @@ services:
       JOYRIDE_PAYMENTS_GATEWAY: ${JOYRIDE_PAYMENTS_GATEWAY:-fake}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Payment receipt emails (SCRUM-279): "fake" (the default, nothing is sent) or "emailjs", with the values from .env
+      JOYRIDE_EMAIL_GATEWAY: ${JOYRIDE_EMAIL_GATEWAY:-fake}
+      EMAILJS_SERVICE_ID: ${EMAILJS_SERVICE_ID:-}
+      EMAILJS_TEMPLATE_ID: ${EMAILJS_TEMPLATE_ID:-}
+      EMAILJS_PUBLIC_KEY: ${EMAILJS_PUBLIC_KEY:-}
+      EMAILJS_PRIVATE_KEY: ${EMAILJS_PRIVATE_KEY:-}
       # Admin features (SCRUM-48): Keycloak's admin API, called inside the Docker network as the service account of
       # the joyride-backend client (its secret is set in Keycloak by keycloak-init)
       JOYRIDE_KEYCLOAK_ADMIN_BASEURL: http://keycloak:8080/auth

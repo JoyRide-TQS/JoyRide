@@ -2,6 +2,7 @@ import { optionLabel, useVehicleOptions } from '../../../hooks/useVehicleOptions
 import type { Vehicle } from '../../../types/operator'
 import type { VehicleAction } from '../../../utils/vehicleStates'
 import { VehicleRow } from './VehicleRow'
+import { tableHead } from '../ui'
 
 interface VehicleTableProps {
   vehicles: Vehicle[]
@@ -34,7 +35,7 @@ export function VehicleTable({
   return (
     <div className="mt-6 overflow-x-auto border border-gray-200 bg-white">
       <table className="w-full min-w-[60rem] text-left text-sm" aria-busy={busy}>
-        <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold tracking-wide text-brand-navy uppercase">
+        <thead className={tableHead}>
           <tr>
             <th scope="col" className="px-5 py-3">Vehicle</th>
             <th scope="col" className="px-5 py-3">Details</th>

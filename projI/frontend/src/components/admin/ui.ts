@@ -18,10 +18,5 @@ const rowButtonBase =
 /** A small action in a table row (Edit, Roles, Activate). */
 export const rowButton = `${rowButtonBase} text-brand-navy hover:bg-gray-50`
 
-/** The confirm button of a destructive action (Deactivate), in its confirmation dialog. */
-export const dangerButton =
-  'clip-corners bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-800 ' +
-  'disabled:cursor-not-allowed disabled:opacity-60'
-
 /** A destructive action in a table row (Deactivate). */
 export const dangerRowButton = `${rowButtonBase} text-red-700 hover:bg-red-50`

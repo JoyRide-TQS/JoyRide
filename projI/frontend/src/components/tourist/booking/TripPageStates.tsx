@@ -1,4 +1,5 @@
-import { ApiError, apiErrorMessage } from '../../../services/ApiError'
+import { ApiError } from '../../../services/ApiError'
+import { LoadError } from '../../shared/PageParts'
 
 /** Grey stand-in for the trip page while it loads. */
 export function LoadingTrip() {
@@ -18,18 +19,11 @@ export function LoadingTrip() {
 export function TripError({ error, onRetry }: { error: Error; onRetry: () => void }) {
   const notFound = error instanceof ApiError && error.status === 404
   return (
-    <div role="alert" className="mt-6 border border-red-300 bg-red-50 px-6 py-5 text-red-800">
-      <p className="font-semibold">{notFound ? 'Trip not found' : 'Could not load the trip'}</p>
-      <p className="mt-1 text-sm">{notFound ? 'This trip does not exist.' : apiErrorMessage(error, error.message)}</p>
-      {!notFound && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="clip-corners mt-4 bg-brand-navy px-4 py-2 text-sm font-medium text-white hover:bg-brand-navy/85"
-        >
-          Try again
-        </button>
-      )}
-    </div>
+    <LoadError
+      title={notFound ? 'Trip not found' : 'Could not load the trip'}
+      error={error}
+      message={notFound ? 'This trip does not exist.' : undefined}
+      onRetry={notFound ? undefined : onRetry}
+    />
   )
 }

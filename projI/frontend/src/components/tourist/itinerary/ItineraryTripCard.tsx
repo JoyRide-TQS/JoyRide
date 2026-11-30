@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { ItineraryTrip } from '../../../types/itinerary'
 import { codeLabel, formatDay, formatPrice, formatTime, isoDay, vehicleLabel } from '../../../utils/tripFormat'
-import { CloseIcon, CompanyIcon, VehicleTypeIcon } from '../icons'
+import { CloseIcon, CompanyIcon, VehicleTypeIcon } from '../../shared/icons'
 import { TripImage } from '../TripImage'
 
 interface ItineraryTripCardProps {

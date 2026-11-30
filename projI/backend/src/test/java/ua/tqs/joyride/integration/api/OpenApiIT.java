@@ -8,19 +8,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
-import ua.tqs.joyride.TestcontainersConfiguration;
+import ua.tqs.joyride.support.ApiIntegrationTest;
 
 /**
  * The OpenAPI document and Swagger UI are published, so the web UI team can see the API.
  */
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@ApiIntegrationTest
 class OpenApiIT {
 
     @Autowired

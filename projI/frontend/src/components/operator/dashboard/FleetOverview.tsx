@@ -3,7 +3,7 @@ import { formatDeadline } from '../../../utils/maintenance'
 import { formatRelative } from '../../../utils/relativeTime'
 import { vehicleLabel } from '../../../utils/tripFormat'
 import { STATE_BADGES, STATE_LABELS, VEHICLE_STATES } from '../../../utils/vehicleStates'
-import { PinIcon } from '../../tourist/icons'
+import { PinIcon } from '../../shared/icons'
 import { DashboardSection, DashboardTable, Meter, NothingToShow } from './DashboardSection'
 import { BatteryIcon, SignalIcon } from './icons'
 
@@ -13,7 +13,7 @@ const energyFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }
 const LOW_ENERGY = 30
 
 /** AC3: the number of vehicles in each state, retired ones included; states with none are greyed out. */
-export function VehicleCounts({ counts }: { counts: Record<VehicleState, number> }) {
+function VehicleCounts({ counts }: { counts: Record<VehicleState, number> }) {
   return (
     <ul aria-label="Vehicles per state" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
       {VEHICLE_STATES.map((state) => {

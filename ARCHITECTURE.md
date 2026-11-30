@@ -49,7 +49,7 @@ Package `ua.tqs.joyride`, layered `controller` → `service` → `repository`, w
 | `service` | Business rules, grouped like the controllers (see below). Pure rules sit in `*Rules` classes with unit tests. |
 | `repository` | Spring Data JPA repositories and read-model queries (`tripsearch`, dashboard rows). |
 | `entity` | JPA entities. |
-| `adapter` | Implementations of the ports that talk to the outside: `payment` (Stripe, fake) and `health` (probes). |
+| `adapter` | Implementations of the ports that talk to the outside: `payment` (Stripe, fake), `email` (EmailJS, fake) and `health` (probes). |
 | `identity` | `AccountDirectory` port and its Keycloak admin API adapter (`identity.keycloak`). |
 | `security` | Token to user: `CurrentUserProvider` port, `KeycloakCurrentUserProvider`, role converter. |
 | `config` | Spring configuration: security, CORS, clock (Lisbon time), scheduling, payments, OpenAPI. |
@@ -80,6 +80,7 @@ The domain never depends on an external system directly:
 | Port | Adapters | External system |
 | :--- | :--- | :--- |
 | `PaymentGatewayPort` (`service.payment`) | `StripePaymentAdapter`, `FakePaymentGatewayAdapter` (`adapter.payment`), chosen by `joyride.payments.gateway` | Stripe HTTP API |
+| `ReceiptEmailPort` (`service.payment`) | `EmailJsReceiptAdapter`, `FakeReceiptEmailAdapter` (`adapter.email`), chosen by `joyride.email.gateway` | EmailJS REST API |
 | `AccountDirectory` (`identity`) | `KeycloakAccountDirectory` | Keycloak admin REST API, as the `joyride-backend` service account |
 | `CurrentUserProvider` (`security`) | `KeycloakCurrentUserProvider` | The validated access token |
 | `ComponentProbe` (`service.health`) | `DatabaseProbe`, `KeycloakProbe`, `PaymentGatewayProbe` (`adapter.health`), `BackendProbe` | Each monitored component |
@@ -98,6 +99,14 @@ The domain never depends on an external system directly:
 React single-page app (`projI/frontend/src`) with file-based routes (`routes/`), one layout per role and pages in
 `pages/tourist`, `pages/operator` and `pages/admin`. API calls are in `services/` (one module per resource, sharing
 `apiClient.ts`); TanStack Query caches them.
+
+Components are grouped by area (`components/tourist`, `components/operator`, `components/admin`); what more than one
+area uses is in `components/shared` (buttons, dialogs, form parts, icons). Hooks follow the same idea:
+
+- `hooks/` holds the general hooks (`useAuth`, `useNow`, `useToast`, `useGeocoding`) and those that fetch data several
+  screens share (`useCart`, `useNotifications`, `useItineraryDraft`).
+- A hook that drives the flow of one feature (a dialog, a form, a page's actions) lives next to that feature's
+  components, e.g. `components/tourist/cart/useCartRemoval.ts` or `components/operator/useHubLocation.ts`.
 
 | Area | Pages |
 | :--- | :--- |
@@ -132,6 +141,11 @@ OpenStreetMap tiles, Nominatim, the API and Keycloak origins.
 - Refunds go back through the same port, after the cancellation commits, with idempotency keys.
 - Stripe cannot reach a local machine nor the VM (University network only), so the `stripe-cli` service (Compose
   profile `stripe`) forwards test-mode webhooks to the backend, locally and deployed.
+
+### EmailJS
+
+After a payment is committed, the backend sends its receipt through `ReceiptEmailPort` to EmailJS's REST API, which emails
+the tourist from the mailbox connected in EmailJS (SCRUM-279). Off by default (`joyride.email.gateway=fake`).
 
 ### Telemetry *(planned)*
 
@@ -183,8 +197,10 @@ The platform is deployed on the DETI VM `deti-tqs-11.ua.pt` (University network 
   Alloy and keycloak-init and has no Internet access.
 - **Backend profile:** `prod`, which reads every address from the environment (`JOYRIDE_PUBLIC_URL`,
   `JOYRIDE_KEYCLOAK_INTERNAL_URL`), never localhost. No demonstration or development data is loaded.
-- **Images:** tagged `ghcr.io/joyride-tqs/joyride-<service>:<tag>`, ready for continuous delivery *(planned)*. Today
-  they are built on the VM.
+- **Images and continuous deployment:** `backend`, `frontend` and `keycloak` are built by CI on pushes to `main` and
+  pushed to GHCR as `ghcr.io/joyride-tqs/joyride-<service>:sha-<commit>` (and `:latest`). `.github/workflows/cd.yml`
+  then pulls and deploys them on the VM via a self-hosted runner (`joyride-vm`) and runs a health check; manual builds
+  (`up -d --build`) remain supported. See [`projI/deploy/README.md`](projI/deploy/README.md#continuous-deployment).
 
 The diagram also shows the parts that will join the deployment later *(planned)*: the fleet simulator and RabbitMQ.
 
@@ -192,5 +208,8 @@ The diagram also shows the parts that will join the deployment later *(planned)*
 
 The CI pipeline (`.github/workflows/ci.yml`) lints, builds and tests the backend (unit, integration with
 Testcontainers, Cucumber), checks JaCoCo coverage, runs the SonarQube quality gate, OWASP Dependency-Check and a Trivy
-scan of the backend image, and imports the Cucumber results into Xray. See [`docs/TESTING.md`](docs/TESTING.md) for
-the details and [`docs/TEST-GUIDELINES.md`](docs/TEST-GUIDELINES.md) for the test conventions.
+scan of the backend image, imports Cucumber results into Xray, and — on pushes to `main` after all quality and security
+checks pass — publishes the container images to GHCR (`publish-images`). When CI succeeds on `main`,
+`.github/workflows/cd.yml` deploys those images to the DETI VM through the `joyride-vm` self-hosted runner. See
+[`docs/TESTING.md`](docs/TESTING.md) for the details and [`docs/TEST-GUIDELINES.md`](docs/TEST-GUIDELINES.md) for the
+test conventions.

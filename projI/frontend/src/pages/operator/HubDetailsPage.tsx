@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { BackLink, DetailRow, DetailsError, LoadingDetails } from '../../components/operator/DetailParts'
-import { Dialog } from '../../components/operator/Dialog'
+import { BackLink, DetailCard, DetailRow, DetailsError, LoadingDetails } from '../../components/operator/DetailParts'
+import { Dialog } from '../../components/shared/Dialog'
 import { HubForm } from '../../components/operator/HubForm'
 import { TripsOutsideHoursNotice } from '../../components/operator/TripsOutsideHoursNotice'
-import { Notice } from '../../components/operator/PageParts'
+import { Notice } from '../../components/shared/PageParts'
 import { RoutePreview } from '../../components/operator/trips/RoutePreview'
 import { StateTag } from '../../components/operator/trips/TripParts'
-import { secondaryButton } from '../../components/operator/ui'
+import { secondaryButton } from '../../components/shared/ui'
 import { companyTripKeys, listCompanyTrips } from '../../services/companyTrips'
 import { getHub, hubKeys } from '../../services/hubs'
 import { listVehicles, vehicleKeys } from '../../services/vehicles'
@@ -106,10 +106,7 @@ function HubView({ hub }: { hub: Hub }) {
         </section>
 
         <aside className="space-y-6 md:col-span-5">
-          <section aria-labelledby="hub-details" className="border border-gray-200 bg-white p-6">
-            <h2 id="hub-details" className="text-lg font-semibold text-brand-navy">
-              Details
-            </h2>
+          <DetailCard id="hub-details" title="Details">
             <dl className="mt-2 divide-y divide-gray-100">
               <DetailRow label="Opening hours">{openingHoursText(hub)}</DetailRow>
               <DetailRow label="Coordinates">
@@ -118,12 +115,9 @@ function HubView({ hub }: { hub: Hub }) {
               <DetailRow label="Maximum vehicles">{hub.maxVehicles}</DetailRow>
             </dl>
             <p className="mt-2 text-xs text-gray-500">Times are in Portuguese time.</p>
-          </section>
+          </DetailCard>
 
-          <section aria-labelledby="hub-vehicles" className="border border-gray-200 bg-white p-6">
-            <h2 id="hub-vehicles" className="text-lg font-semibold text-brand-navy">
-              Vehicles
-            </h2>
+          <DetailCard id="hub-vehicles" title="Vehicles">
             {vehicles.isError && <p className="mt-2 text-sm text-red-700">Could not load the vehicles.</p>}
             {stored && (
               <>
@@ -164,7 +158,7 @@ function HubView({ hub }: { hub: Hub }) {
                 )}
               </>
             )}
-          </section>
+          </DetailCard>
         </aside>
       </div>
 

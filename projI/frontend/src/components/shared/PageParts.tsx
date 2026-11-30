@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
-import { errorMessage, primaryButton } from './ui'
+import { primaryButton } from './ui'
+import { apiErrorMessage } from '../../services/ApiError'
 
-/** Title of an operator page, with its main action on the right. */
+/** Title of a page, with its main action on the right. */
 export function PageHeader({ eyebrow, title, children }: { eyebrow: string; title: string; children?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-4">
@@ -29,15 +30,30 @@ export function LoadingBlocks({ label, count = 3 }: { label: string; count?: num
   )
 }
 
-/** A request failed: the API's reason and a way to try again. */
-export function LoadError({ title, error, onRetry }: { title: string; error: unknown; onRetry: () => void }) {
+interface LoadErrorProps {
+  title: string
+  /** The failed request's error: the API's reason is shown */
+  error: unknown
+  /** Shown instead of the API's reason (e.g. "This trip does not exist.") */
+  message?: string
+  /** Without it there is no button: trying again would not help */
+  onRetry?: () => void
+  retryLabel?: string
+  /** The space above it; mt-6 by default */
+  className?: string
+}
+
+/** A request failed: what could not be loaded, the reason, and a way to try again. */
+export function LoadError({ title, error, message, onRetry, retryLabel = 'Try again', className = 'mt-6' }: LoadErrorProps) {
   return (
-    <div role="alert" className="mt-6 border border-red-300 bg-red-50 px-6 py-5 text-red-800">
+    <div role="alert" className={`${className} border border-red-300 bg-red-50 px-6 py-5 text-red-800`}>
       <p className="font-semibold">{title}</p>
-      <p className="mt-1 text-sm">{errorMessage(error, 'Something went wrong. Check your connection.')}</p>
-      <button type="button" onClick={onRetry} className={`${primaryButton} mt-4`}>
-        Try again
-      </button>
+      <p className="mt-1 text-sm">{message ?? apiErrorMessage(error, 'Something went wrong. Check your connection.')}</p>
+      {onRetry && (
+        <button type="button" onClick={onRetry} className={`${primaryButton} mt-4`}>
+          {retryLabel}
+        </button>
+      )}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import type { VehicleType } from '../../types/trip'
 import { vehicleLabel } from '../../utils/tripFormat'
-import { VehicleTypeIcon } from './icons'
+import { VehicleTypeIcon } from '../shared/icons'
 
 /** Placeholder colours per vehicle type, all from the logo, until trips have their own photos. */
 const PLACEHOLDER_COLOURS: Record<string, string> = {

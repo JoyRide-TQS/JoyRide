@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { CloseIcon } from './icons'
+import { CloseIcon } from '../shared/icons'
 
 /** How long a toast stays on screen. */
 const TOAST_MS = 5000

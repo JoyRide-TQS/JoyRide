@@ -6,3 +6,6 @@
 # TLS certificate and keys of the deployed platform, created on the VM (projI/deploy/scripts/create-certificate.sh)
 projI/deploy/certs/
 .vscode
+
+# Local data of an agent coordination run (docs/AGENT-COORDINATION.md)
+.claude/agent-handoff/

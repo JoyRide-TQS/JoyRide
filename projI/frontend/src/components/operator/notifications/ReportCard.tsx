@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { CompanyProblemReport } from '../../../types/problemReport'
 import { MessageCard } from '../../notifications/MessageCard'
-import { primaryButton } from '../ui'
+import { primaryButton } from '../../shared/ui'
 
 interface ReportCardProps {
   report: CompanyProblemReport
