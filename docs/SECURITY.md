@@ -36,6 +36,7 @@ For the planned deployment (only nginx exposed, separate networks, secrets per e
 |---|---|
 | `/v3/api-docs/**`, `/swagger-ui.html`, `/swagger-ui/**` | None: API documentation |
 | `/actuator/health` | Only says up or down, with no component details |
+| `/actuator/prometheus` | Metrics only, with no personal data in tags; scraped by Prometheus inside the Docker network and never forwarded by the deployed proxy |
 | `/error` | None: error responses |
 | `POST /api/v1/payments/webhook` | Stripe signature (`Stripe-Signature`) |
 
@@ -62,21 +63,23 @@ A new public endpoint must be added to this table, with its protection.
 From the TQS observability lecture (TP10). How to write logs is in [OBSERVABILITY.md](OBSERVABILITY.md#logs).
 
 - Never log personal data, tokens or passwords. This includes log fields, metric tags and trace attributes.
-- Expose only the Actuator endpoints that are needed. Never expose `env`, `heapdump` or `threaddump` publicly.
+- Loki has no authentication: it is never published or forwarded, and its logs are read through Grafana's login. Alloy reads the backend's log volume read-only and has no access to the Docker socket.
+- Expose only the Actuator endpoints that are needed (today `health` and `prometheus`). Never expose `env`, `heapdump` or `threaddump`.
 
 ## Keycloak administration
 
 - The backend manages accounts only through the `AccountDirectory` port, as the service account of `joyride-backend` (client credentials).
 - Its realm-management roles are `manage-users`, `view-users`, `query-users` and `view-realm`. Do not add more without need.
 - Its secret comes only from `JOYRIDE_BACKEND_CLIENT_SECRET`. The realm file has no users or passwords.
-- On the deployed platform, the proxy never forwards Keycloak's admin console and API (`/auth/admin`), its `master` realm or the backend's `/actuator`.
+- On the deployed platform, the proxy never forwards Keycloak's admin console and API (`/auth/admin`), its `master` realm, the backend's `/actuator`, Prometheus or Loki (neither has a login).
+- Grafana (`/grafana`) has only its admin account (`GRAFANA_ADMIN_PASSWORD`, from `.env`), with no sign-up and no anonymous access.
 - An admin cannot remove their own `ADMIN` role or deactivate themselves.
 
 ## Secrets
 
 | Where | Secrets |
 |---|---|
-| `projI/.env` (never in Git) | Database and Keycloak passwords, `JOYRIDE_BACKEND_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `EMAILJS_PRIVATE_KEY` (with the other `EMAILJS_*` values), `SONAR_TOKEN`, `NVD_API_KEY` |
+| `projI/.env` (never in Git) | Database and Keycloak passwords, `JOYRIDE_BACKEND_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `EMAILJS_PRIVATE_KEY` (with the other `EMAILJS_*` values), `SONAR_TOKEN`, `NVD_API_KEY`, `GRAFANA_ADMIN_PASSWORD` |
 | GitHub Actions secrets | `SONAR_TOKEN`, `SONAR_HOST_URL`, `NVD_API_KEY`, `XRAY_CLIENT_ID`, `XRAY_CLIENT_SECRET`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` |
 
 - Secrets are created and entered by people. AI agents do not ask for, read or write them.
