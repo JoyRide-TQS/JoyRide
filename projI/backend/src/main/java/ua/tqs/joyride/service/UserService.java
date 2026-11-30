@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.dto.CurrentUserResponse;
-import ua.tqs.joyride.entity.admin.Admin;
+import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.UserProfile;
 import ua.tqs.joyride.entity.operator.Company;

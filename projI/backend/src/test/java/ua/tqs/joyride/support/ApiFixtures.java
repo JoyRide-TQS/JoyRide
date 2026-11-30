@@ -12,10 +12,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.User;
-import ua.tqs.joyride.entity.admin.Admin;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;

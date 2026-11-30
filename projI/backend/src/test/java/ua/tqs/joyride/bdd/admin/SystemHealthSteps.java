@@ -21,7 +21,7 @@ import io.restassured.response.Response;
 
 import ua.tqs.joyride.bdd.CommonSteps;
 import ua.tqs.joyride.bdd.CucumberSpringConfiguration;
-import ua.tqs.joyride.entity.admin.Admin;
+import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.Notification;
 import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.User;

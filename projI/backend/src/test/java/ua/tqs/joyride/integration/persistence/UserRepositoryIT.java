@@ -11,8 +11,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import ua.tqs.joyride.TestcontainersConfiguration;
+import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.User;
-import ua.tqs.joyride.entity.admin.Admin;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.repository.UserRepository;

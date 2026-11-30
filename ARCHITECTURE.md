@@ -47,7 +47,7 @@ Package `ua.tqs.joyride`, layered `controller` → `service` → `repository`, w
 | `dto` | Request and response bodies; JPA entities never leave the backend. |
 | `service` | Business rules, grouped like the controllers (see below). Pure rules sit in `*Rules` classes with unit tests. |
 | `repository` | Spring Data JPA repositories and read-model queries (`tripsearch`, dashboard rows), grouped by domain area. |
-| `entity` | JPA entities, grouped by domain area (`admin`, `health`, `operator`, `payment`, `tourist`). |
+| `entity` | JPA entities, grouped by domain area (`health`, `operator`, `payment`, `tourist`). |
 | `adapter` | Implementations of the ports that talk to the outside: `payment` (Stripe, fake), `email` (EmailJS, fake) and `health` (probes). |
 | `identity` | `AccountDirectory` port and its Keycloak admin API adapter (`identity.keycloak`). |
 | `security` | Token to user: `CurrentUserProvider` port, `KeycloakCurrentUserProvider`, role converter. |

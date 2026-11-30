@@ -23,7 +23,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.NotificationResponse;
-import ua.tqs.joyride.entity.admin.Admin;
+import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.Notification;
 import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.Trip;

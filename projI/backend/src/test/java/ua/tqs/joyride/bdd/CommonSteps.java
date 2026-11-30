@@ -24,7 +24,7 @@ import io.restassured.config.HeaderConfig;
 import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 
-import ua.tqs.joyride.entity.admin.Admin;
+import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Operator;

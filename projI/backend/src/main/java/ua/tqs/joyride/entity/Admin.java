@@ -1,9 +1,7 @@
-package ua.tqs.joyride.entity.admin;
+package ua.tqs.joyride.entity;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
-
-import ua.tqs.joyride.entity.UserProfile;
 
 @Entity
 @Table(name = "admin")
