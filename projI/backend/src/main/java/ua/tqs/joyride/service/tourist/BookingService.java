@@ -68,7 +68,7 @@ public class BookingService {
             throw tripNotFound(request.tripId());
         }
         ensureCanBook(trip, touristId, request.seats(), now);
-        return toResponse(bookings.save(newBooking(trip, touristId, request.seats(), now)));
+        return BookingResponse.from(bookings.save(newBooking(trip, touristId, request.seats(), now)));
     }
 
     /** Adds seats to the tourist's unpaid booking: {@code seats} is the new total. The time to pay does not restart. */
@@ -95,7 +95,7 @@ public class BookingService {
 
         booking.setSeats(seats);
         booking.setPrice(priceOf(trip, seats));
-        return toResponse(booking);
+        return BookingResponse.from(booking);
     }
 
     /** The tourist's own booking; an unpaid booking whose time to pay is over is expired first (BR15). */
@@ -104,7 +104,7 @@ public class BookingService {
         if (booking.getStatus().getStatus() == BookingState.PENDING_PAYMENT && isOverdue(booking, clock.instant())) {
             booking.setStatus(status(BookingState.EXPIRED));
         }
-        return toResponse(booking);
+        return BookingResponse.from(booking);
     }
 
     /**
@@ -115,7 +115,7 @@ public class BookingService {
     public List<BookingDetailsResponse> listMine(BookingState status) {
         Instant now = clock.instant();
         return bookings.findAllOfTourist(touristId()).stream()
-                .map(booking -> toDetails(booking, now))
+                .map(booking -> BookingDetailsResponse.from(booking, stateAt(booking, now)))
                 .filter(booking -> status == null || booking.status() == status)
                 .toList();
     }
@@ -261,25 +261,5 @@ public class BookingService {
     private static BookingState stateAt(Booking booking, Instant now) {
         BookingState state = booking.getStatus().getStatus();
         return state == BookingState.PENDING_PAYMENT && isOverdue(booking, now) ? BookingState.EXPIRED : state;
-    }
-
-    private static BookingDetailsResponse toDetails(Booking booking, Instant now) {
-        return new BookingDetailsResponse(booking.getId(), booking.getSeats(), booking.getPrice(),
-                stateAt(booking, now), booking.getExpiresAt(),
-                booking.getItinerary() == null ? null : booking.getItinerary().getId(), tripDetails(booking.getTrip()));
-    }
-
-    /** What the web UI shows of a booked trip (the cart, the dashboard). */
-    static BookingDetailsResponse.Trip tripDetails(Trip trip) {
-        return new BookingDetailsResponse.Trip(trip.getId(), trip.getTitle(),
-                trip.getCompany() == null ? null : trip.getCompany().getName(),
-                trip.getVehicle() == null ? null : trip.getVehicle().getType().getType(),
-                trip.getHub() == null ? null : trip.getHub().getName(),
-                trip.getScheduledStart(), trip.getScheduledEnd(), trip.getPrice());
-    }
-
-    private static BookingResponse toResponse(Booking booking) {
-        return new BookingResponse(booking.getId(), booking.getTrip().getId(), booking.getSeats(), booking.getPrice(),
-                booking.getStatus().getStatus(), booking.getExpiresAt());
     }
 }

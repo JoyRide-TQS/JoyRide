@@ -1,6 +1,7 @@
 package ua.tqs.joyride.entity;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 
 import org.hibernate.annotations.JdbcTypeCode;
@@ -17,6 +18,7 @@ import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.Vehicle;
+import ua.tqs.joyride.entity.tourist.Itinerary;
 
 @Entity
 @Table(name = "trip")
@@ -99,6 +101,10 @@ public class Trip extends BaseEntity {
 
     public void setScheduledEnd(Instant scheduledEnd) {
         this.scheduledEnd = scheduledEnd;
+    }
+
+    public long scheduledDurationMinutes() {
+        return Duration.between(scheduledStart, scheduledEnd).toMinutes();
     }
 
     public Integer getCapacity() {

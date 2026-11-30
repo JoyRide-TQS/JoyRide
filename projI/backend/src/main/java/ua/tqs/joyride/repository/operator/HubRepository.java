@@ -8,7 +8,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import ua.tqs.joyride.entity.operator.Hub;
-import ua.tqs.joyride.repository.DeparturePointRow;
 
 @Repository
 public interface HubRepository extends JpaRepository<Hub, UUID> {
@@ -24,7 +23,7 @@ public interface HubRepository extends JpaRepository<Hub, UUID> {
      * search's departure point filter (SCRUM-58), with or without trips at the moment.
      */
     @Query("""
-            select distinct new ua.tqs.joyride.repository.DeparturePointRow(h.name, h.address)
+            select distinct new ua.tqs.joyride.repository.operator.DeparturePointRow(h.name, h.address)
             from Hub h
             where h.company.active = true
             order by h.name, h.address

@@ -4,8 +4,8 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.Optional;
 
-import ua.tqs.joyride.entity.Itinerary;
-import ua.tqs.joyride.entity.ItineraryState;
+import ua.tqs.joyride.entity.tourist.Itinerary;
+import ua.tqs.joyride.entity.tourist.ItineraryState;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
 

@@ -16,18 +16,21 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import ua.tqs.joyride.config.OpenApiConfig;
 import ua.tqs.joyride.dto.operator.RevenueResponse;
 import ua.tqs.joyride.service.operator.RevenueService;
 
 @RestController
+@SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/companies/{companyId}/revenue")
 @Tag(name = "Revenue dashboard", description = "A company's revenue by day, trip and vehicle")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not an operator of this company",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 public class RevenueController {
 
     private final RevenueService revenueService;
@@ -44,10 +47,10 @@ public class RevenueController {
                     + "Without dates, the last 30 days up to today.")
     @ApiResponse(responseCode = "200", description = "The revenue (total 0.00 and empty lists when there is none)")
     @ApiResponse(responseCode = "400", description = "A date that is not YYYY-MM-DD",
-            content = @Content(mediaType = "application/problem+json",
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON,
                     schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "422", description = "The start date is after the end date",
-            content = @Content(mediaType = "application/problem+json",
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON,
                     schema = @Schema(implementation = ProblemDetail.class)))
     public RevenueResponse revenue(
             @PathVariable UUID companyId,

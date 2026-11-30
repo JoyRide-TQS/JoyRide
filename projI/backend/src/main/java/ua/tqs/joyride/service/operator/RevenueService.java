@@ -74,10 +74,7 @@ public class RevenueService {
     }
 
     private void ensureOwnCompany(UUID companyId) {
-        UUID ownCompany = currentUser.currentUser().companyId();
-        if (ownCompany == null) {
-            throw new ForbiddenException("Only operators can see a company's revenue.");
-        }
+        UUID ownCompany = OperatorAccess.companyId(currentUser, "Only operators can see a company's revenue.");
         if (!ownCompany.equals(companyId)) {
             throw new ForbiddenException("You can only see the revenue of your own company.");
         }
@@ -90,8 +87,8 @@ public class RevenueService {
 
     private static RevenueTrip toTrip(RevenueRow row, Total total) {
         List<RouteStopDto> stops = TripRoute.fromJson(row.route());
-        String departure = stops.isEmpty() ? null : stops.get(0).name();
-        String arrival = stops.isEmpty() ? null : stops.get(stops.size() - 1).name();
+        String departure = stops.isEmpty() ? null : stops.getFirst().name();
+        String arrival = stops.isEmpty() ? null : stops.getLast().name();
         return new RevenueTrip(row.tripId(), row.tripTitle(), departure, arrival, row.scheduledStart(),
                 row.vehicleCode(), total.revenue());
     }

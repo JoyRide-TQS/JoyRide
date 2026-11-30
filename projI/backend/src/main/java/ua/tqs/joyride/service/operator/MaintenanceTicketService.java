@@ -26,7 +26,6 @@ import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketStatusRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 
 /**
@@ -77,7 +76,7 @@ public class MaintenanceTicketService {
     public MaintenanceTicketResponse open(MaintenanceTicketRequest request) {
         UUID companyId = operatorCompanyId();
         outOfServiceTrips.lock(request.vehicleId());
-        Vehicle vehicle = findOwnVehicleForUpdate(request.vehicleId(), companyId);
+        Vehicle vehicle = OperatorAccess.ownVehicleForUpdate(vehicles, request.vehicleId(), companyId);
         VehicleState state = vehicle.getStatus().getStatus();
         if (!TICKET_STATES.contains(state)) {
             throw new BusinessRuleException("Only an available, reserved or under-maintenance vehicle can get a "
@@ -192,23 +191,6 @@ public class MaintenanceTicketService {
     }
 
     private UUID operatorCompanyId() {
-        CurrentUser user = currentUser.currentUser();
-        if (user.companyId() == null) {
-            throw new ForbiddenException("Only operators can manage maintenance tickets.");
-        }
-        return user.companyId();
-    }
-
-    /**
-     * BR3: the vehicle must exist and belong to the operator's company. It stays locked until the end of the
-     * transaction, so a trip assignment can't take it while it goes into maintenance.
-     */
-    private Vehicle findOwnVehicleForUpdate(UUID id, UUID companyId) {
-        Vehicle vehicle = vehicles.findByIdForUpdate(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Vehicle " + id + " not found."));
-        if (!vehicle.getCompany().getId().equals(companyId)) {
-            throw new ForbiddenException("The vehicle belongs to another company.");
-        }
-        return vehicle;
+        return OperatorAccess.companyId(currentUser, "Only operators can manage maintenance tickets.");
     }
 }

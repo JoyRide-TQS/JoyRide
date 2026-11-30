@@ -1,4 +1,4 @@
-package ua.tqs.joyride.entity;
+package ua.tqs.joyride.entity.tourist;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -16,6 +16,9 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
+import ua.tqs.joyride.entity.BaseEntity;
+import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
 
 /**

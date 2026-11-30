@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-import ua.tqs.joyride.entity.ComponentOutage;
+import ua.tqs.joyride.entity.health.ComponentOutage;
 import ua.tqs.joyride.service.health.SystemComponent;
 
 /** A time a component was down (SCRUM-46 AC5). */

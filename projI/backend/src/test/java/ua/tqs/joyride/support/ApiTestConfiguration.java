@@ -9,10 +9,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 import ua.tqs.joyride.config.ClockConfig;
-import ua.tqs.joyride.repository.AdminRepository;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripStatusRepository;
 import ua.tqs.joyride.repository.UserRepository;
+import ua.tqs.joyride.repository.admin.AdminRepository;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.DriverRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;

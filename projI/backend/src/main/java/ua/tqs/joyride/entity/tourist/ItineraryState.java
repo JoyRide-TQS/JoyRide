@@ -1,4 +1,4 @@
-package ua.tqs.joyride.entity;
+package ua.tqs.joyride.entity.tourist;
 
 /**
  * Where a tourist's itinerary is (SCRUM-60): being built ({@code DRAFT}, at most one per tourist), booked

@@ -1,4 +1,4 @@
-package ua.tqs.joyride.entity;
+package ua.tqs.joyride.entity.health;
 
 import java.time.Instant;
 
@@ -8,6 +8,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 
+import ua.tqs.joyride.entity.BaseEntity;
 import ua.tqs.joyride.service.health.SystemComponent;
 
 /**

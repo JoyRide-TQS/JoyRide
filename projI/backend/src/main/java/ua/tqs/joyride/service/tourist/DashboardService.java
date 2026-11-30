@@ -14,12 +14,13 @@ import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import ua.tqs.joyride.dto.tourist.BookingDetailsResponse;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.BookingPayment;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.Bookings;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.DashboardBooking;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.DashboardItinerary;
-import ua.tqs.joyride.entity.Itinerary;
+import ua.tqs.joyride.entity.tourist.Itinerary;
 import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentAlloc;
 import ua.tqs.joyride.entity.tourist.Booking;
@@ -87,7 +88,7 @@ public class DashboardService {
         return new DashboardBooking(booking.getId(), booking.getSeats(), booking.getPrice(),
                 booking.getStatus().getStatus(), booking.getCode(),
                 ChargeHistory.itineraryIdOf(booking),
-                BookingService.tripDetails(booking.getTrip()), paidWith,
+                BookingDetailsResponse.Trip.from(booking.getTrip()), paidWith,
                 DashboardRules.isCancellable(booking, now), DashboardRules.refundPercentNow(booking, now));
     }
 

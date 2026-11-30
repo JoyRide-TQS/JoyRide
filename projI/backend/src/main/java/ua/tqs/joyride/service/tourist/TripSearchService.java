@@ -26,7 +26,7 @@ import ua.tqs.joyride.dto.tourist.TripSearchResponse;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
-import ua.tqs.joyride.repository.DeparturePointRow;
+import ua.tqs.joyride.repository.operator.DeparturePointRow;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
@@ -72,22 +72,8 @@ public class TripSearchService {
         Instant now = clock.instant();
         long seatsHeld = bookings.seatsHeldOnTrip(trip.getId(), now);
         int seatsLeft = seatsLeft(trip, seatsHeld);
-        VehicleCategory vehicleType = trip.getVehicle().getType().getType();
-        return new TripDetailsResponse(
-                trip.getId(),
-                trip.getTitle(),
-                trip.getCompany().getName(),
-                vehicleType,
-                trip.getHub().getName(),
-                trip.getHub().getAddress(),
-                trip.getScheduledStart(),
-                trip.getScheduledEnd(),
-                Duration.between(trip.getScheduledStart(), trip.getScheduledEnd()).toMinutes(),
-                trip.getPrice(),
-                seatsLeft,
-                seatsLeft == 0,
-                vehicleType.maxSeatsPerPerson(),
-                BookingService.isBookable(trip, now, cutoffOf(trip, new HashMap<>())));
+        boolean bookable = BookingService.isBookable(trip, now, cutoffOf(trip, new HashMap<>()));
+        return TripDetailsResponse.from(trip, seatsLeft, bookable);
     }
 
     /**
@@ -174,17 +160,6 @@ public class TripSearchService {
 
     private static TripSearchResponse toResponse(TripSearchRow row) {
         Trip trip = row.trip();
-        int seatsLeft = seatsLeft(trip, row.bookedSeats());
-        return new TripSearchResponse(
-                trip.getId(),
-                trip.getTitle(),
-                trip.getCompany().getName(),
-                trip.getVehicle().getType().getType(),
-                trip.getHub().getName(),
-                trip.getScheduledStart(),
-                Duration.between(trip.getScheduledStart(), trip.getScheduledEnd()).toMinutes(),
-                trip.getPrice(),
-                seatsLeft,
-                seatsLeft == 0);
+        return TripSearchResponse.from(trip, seatsLeft(trip, row.bookedSeats()));
     }
 }

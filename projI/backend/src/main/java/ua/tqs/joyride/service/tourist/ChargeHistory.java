@@ -16,7 +16,7 @@ import java.util.stream.Stream;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.ChargeEntry;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.ChargeType;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.Charges;
-import ua.tqs.joyride.entity.Itinerary;
+import ua.tqs.joyride.entity.tourist.Itinerary;
 import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentMethod;
 import ua.tqs.joyride.entity.payment.PaymentMethodType;

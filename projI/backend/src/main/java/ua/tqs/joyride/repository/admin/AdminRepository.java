@@ -1,4 +1,4 @@
-package ua.tqs.joyride.repository;
+package ua.tqs.joyride.repository.admin;
 
 import java.util.UUID;
 

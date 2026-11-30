@@ -1,7 +1,5 @@
 package ua.tqs.joyride.controller.admin;
 
-import java.net.URI;
-
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -13,7 +11,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -28,6 +25,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 
 import ua.tqs.joyride.config.OpenApiConfig;
+import ua.tqs.joyride.controller.ApiResponses;
 import ua.tqs.joyride.dto.admin.AccountPageResponse;
 import ua.tqs.joyride.dto.admin.AccountProfileRequest;
 import ua.tqs.joyride.dto.admin.AccountRequest;
@@ -46,11 +44,11 @@ import ua.tqs.joyride.service.admin.AccountAdminService;
 @SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @Tag(name = "Accounts (admin)", description = "List, create and edit accounts, their roles and status")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not an admin",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "502", description = "Keycloak could not be reached",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 public class AccountController {
 
     private final AccountAdminService accountService;
@@ -92,9 +90,7 @@ public class AccountController {
     @ApiResponse(responseCode = "422", description = "TOURIST asked, or an operator without an active company")
     public ResponseEntity<AccountResponse> createAccount(@Valid @RequestBody AccountRequest request) {
         AccountResponse created = accountService.createAccount(request);
-        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{id}").buildAndExpand(created.id()).toUri();
-        return ResponseEntity.created(location).body(created);
+        return ApiResponses.created(created.id(), created);
     }
 
     @PutMapping("/{id}")

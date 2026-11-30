@@ -1,4 +1,4 @@
-package ua.tqs.joyride.repository;
+package ua.tqs.joyride.repository.health;
 
 import java.time.Instant;
 import java.util.List;
@@ -8,7 +8,7 @@ import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
-import ua.tqs.joyride.entity.ComponentOutage;
+import ua.tqs.joyride.entity.health.ComponentOutage;
 import ua.tqs.joyride.service.health.SystemComponent;
 
 @Repository

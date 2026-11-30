@@ -51,18 +51,18 @@ public class CompanyTripService {
 
     @Transactional(readOnly = true)
     public List<CompanyTripResponse> listTrips() {
-        return trips.findByCompanyIdOrderByScheduledStartAsc(operatorCompanyId()).stream()
-                .map(CompanyTripService::toResponse)
+        return trips.findByCompanyIdOrderByScheduledStartAsc(TripAccess.operatorCompanyId(currentUser)).stream()
+                .map(TripAccess::toResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public CompanyTripResponse getTrip(UUID id) {
-        return toResponse(TripAccess.findOwnTrip(trips, id, operatorCompanyId()));
+        return TripAccess.toResponse(TripAccess.findOwnTrip(trips, id, TripAccess.operatorCompanyId(currentUser)));
     }
 
     public CompanyTripResponse createTrip(TripRequest request) {
-        UUID companyId = operatorCompanyId();
+        UUID companyId = TripAccess.operatorCompanyId(currentUser);
         TripAccess.ensureEndAfterStart(request.scheduledStart(), request.scheduledEnd());
         TripAccess.ensureNotInThePast(request.scheduledStart(), clock.instant());
         Hub hub = TripAccess.findOwnHub(hubs, request.hubId(), companyId);
@@ -79,19 +79,11 @@ public class CompanyTripService {
         trip.setCapacity(request.capacity());
         trip.setPrice(request.pricePerSeat());
         trip.setStatus(scheduledStatus());
-        return toResponse(trips.save(trip));
-    }
-
-    private UUID operatorCompanyId() {
-        return TripAccess.operatorCompanyId(currentUser);
+        return TripAccess.toResponse(trips.save(trip));
     }
 
     private TripStatus scheduledStatus() {
         return statuses.findByStatus(TripState.SCHEDULED)
                 .orElseThrow(() -> new IllegalStateException("The trip status SCHEDULED is missing."));
-    }
-
-    private static CompanyTripResponse toResponse(Trip trip) {
-        return TripAccess.toResponse(trip);
     }
 }

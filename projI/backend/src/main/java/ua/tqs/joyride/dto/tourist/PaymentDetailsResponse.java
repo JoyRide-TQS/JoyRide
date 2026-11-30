@@ -2,10 +2,13 @@ package ua.tqs.joyride.dto.tourist;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
+import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentStatus;
+import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
 
 /**
@@ -17,6 +20,14 @@ import ua.tqs.joyride.entity.tourist.BookingState;
  */
 public record PaymentDetailsResponse(UUID id, BigDecimal amount, PaymentStatus status, List<PaidBooking> bookings) {
 
+    public static PaymentDetailsResponse from(Payment payment) {
+        List<PaidBooking> paid = payment.getBookings().stream()
+                .sorted(Comparator.comparing(booking -> booking.getTrip().getScheduledStart()))
+                .map(PaidBooking::from)
+                .toList();
+        return new PaymentDetailsResponse(payment.getId(), payment.getAmount(), payment.getStatus(), paid);
+    }
+
     /**
      * A booking the payment pays.
      *
@@ -24,5 +35,10 @@ public record PaymentDetailsResponse(UUID id, BigDecimal amount, PaymentStatus s
      */
     public record PaidBooking(UUID id, BookingState status, String code, String tripTitle, Instant startTime,
             BigDecimal price) {
+
+        public static PaidBooking from(Booking booking) {
+            return new PaidBooking(booking.getId(), booking.getStatus().getStatus(), booking.getCode(),
+                    booking.getTrip().getTitle(), booking.getTrip().getScheduledStart(), booking.getPrice());
+        }
     }
 }

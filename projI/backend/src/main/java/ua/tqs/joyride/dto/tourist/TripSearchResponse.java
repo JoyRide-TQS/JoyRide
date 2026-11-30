@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 
 /**
@@ -25,4 +26,10 @@ public record TripSearchResponse(
         BigDecimal price,
         int seatsLeft,
         boolean full) {
+
+    public static TripSearchResponse from(Trip trip, int seatsLeft) {
+        return new TripSearchResponse(trip.getId(), trip.getTitle(), trip.getCompany().getName(),
+                trip.getVehicle().getType().getType(), trip.getHub().getName(), trip.getScheduledStart(),
+                trip.scheduledDurationMinutes(), trip.getPrice(), seatsLeft, seatsLeft == 0);
+    }
 }

@@ -1,6 +1,5 @@
 package ua.tqs.joyride.controller.tourist;
 
-import java.net.URI;
 import java.util.UUID;
 
 import org.springframework.http.ProblemDetail;
@@ -20,9 +19,12 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import ua.tqs.joyride.config.OpenApiConfig;
+import ua.tqs.joyride.controller.ApiResponses;
 import ua.tqs.joyride.dto.tourist.ItineraryRequest;
 import ua.tqs.joyride.dto.tourist.ItineraryResponse;
 import ua.tqs.joyride.dto.tourist.ItineraryTripRequest;
@@ -33,17 +35,17 @@ import ua.tqs.joyride.service.tourist.ItineraryService;
  * has one group size for all its trips, which can come from several companies.
  */
 @RestController
+@SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping(ItineraryController.ITINERARIES)
 @PreAuthorize("hasRole('TOURIST')")
 @Tag(name = "Itineraries", description = "Trips, from one or several companies, that tourists build and book together")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not a tourist",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 public class ItineraryController {
 
     static final String ITINERARIES = "/api/v1/itineraries";
-    private static final String PROBLEM_JSON = "application/problem+json";
 
     private final ItineraryService itineraryService;
 
@@ -57,9 +59,9 @@ public class ItineraryController {
                     + "one itinerary at a time; they can start a new one while a booked one waits for payment.")
     @ApiResponse(responseCode = "201", description = "The draft; its address is in the Location header")
     @ApiResponse(responseCode = "400", description = "Fewer than 1 seat",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "422", description = "The tourist is already building an itinerary",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<ItineraryResponse> start(@Valid @RequestBody ItineraryRequest request) {
         return created(itineraryService.start(request.seats()));
     }
@@ -71,7 +73,7 @@ public class ItineraryController {
                     + "added blocks the booking until it is substituted or removed, or the itinerary discarded.")
     @ApiResponse(responseCode = "200", description = "The draft")
     @ApiResponse(responseCode = "404", description = "The tourist is not building an itinerary",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ItineraryResponse getDraft() {
         return itineraryService.getDraft();
     }
@@ -82,11 +84,11 @@ public class ItineraryController {
                     + "limit per person of its vehicle type (BR33).")
     @ApiResponse(responseCode = "200", description = "The changed draft")
     @ApiResponse(responseCode = "400", description = "Fewer than 1 seat",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "The tourist is not building an itinerary",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "422", description = "The group does not fit a trip; the detail says which",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ItineraryResponse changeSeats(@Valid @RequestBody ItineraryRequest request) {
         return itineraryService.changeSeats(request.seats());
     }
@@ -95,7 +97,7 @@ public class ItineraryController {
     @Operation(summary = "Discard the itinerary I am building")
     @ApiResponse(responseCode = "204", description = "Discarded")
     @ApiResponse(responseCode = "404", description = "The tourist is not building an itinerary",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<Void> discard() {
         itineraryService.discard();
         return ResponseEntity.noContent().build();
@@ -108,11 +110,11 @@ public class ItineraryController {
                     + "(BR13).")
     @ApiResponse(responseCode = "200", description = "The changed draft")
     @ApiResponse(responseCode = "400", description = "Missing trip",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "No such trip, or the tourist is not building an itinerary",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "422", description = "A rule refuses the trip; the detail says which",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ItineraryResponse addTrip(@Valid @RequestBody ItineraryTripRequest request) {
         return itineraryService.addTrip(request.tripId());
     }
@@ -123,11 +125,11 @@ public class ItineraryController {
                     + "as when adding it, against the other trips. When it is refused, the itinerary does not change.")
     @ApiResponse(responseCode = "200", description = "The changed draft")
     @ApiResponse(responseCode = "400", description = "Missing trip",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "404", description = "No such trip in the draft, or no such substitute",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "422", description = "A rule refuses the substitute; the detail says which",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ItineraryResponse substituteTrip(@PathVariable UUID tripId,
             @Valid @RequestBody ItineraryTripRequest request) {
         return itineraryService.substituteTrip(tripId, request.tripId());
@@ -137,7 +139,7 @@ public class ItineraryController {
     @Operation(summary = "Remove a trip from my itinerary")
     @ApiResponse(responseCode = "200", description = "The changed draft")
     @ApiResponse(responseCode = "404", description = "No such trip in the draft",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ItineraryResponse removeTrip(@PathVariable UUID tripId) {
         return itineraryService.removeTrip(tripId);
     }
@@ -149,9 +151,9 @@ public class ItineraryController {
                     + "booked (BR11, BR12, BR33, an unpaid booking already on it), no booking at all.")
     @ApiResponse(responseCode = "201", description = "The booked itinerary; its address is in the Location header")
     @ApiResponse(responseCode = "404", description = "The tourist is not building an itinerary",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "422", description = "A trip cannot be booked; the detail names it and says why",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<ItineraryResponse> book() {
         return created(itineraryService.book());
     }
@@ -160,12 +162,12 @@ public class ItineraryController {
     @Operation(summary = "One of my itineraries")
     @ApiResponse(responseCode = "200", description = "The itinerary")
     @ApiResponse(responseCode = "404", description = "No such itinerary among the tourist's own",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public ItineraryResponse getItinerary(@PathVariable UUID id) {
         return itineraryService.getItinerary(id);
     }
 
     private static ResponseEntity<ItineraryResponse> created(ItineraryResponse itinerary) {
-        return ResponseEntity.created(URI.create(ITINERARIES + "/" + itinerary.id())).body(itinerary);
+        return ApiResponses.createdAt(ITINERARIES, itinerary.id(), itinerary);
     }
 }

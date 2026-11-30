@@ -26,7 +26,7 @@ import ua.tqs.joyride.entity.Notification;
 import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.integration.persistence.TestData;
-import ua.tqs.joyride.repository.AdminRepository;
+import ua.tqs.joyride.repository.admin.AdminRepository;
 import ua.tqs.joyride.repository.NotificationRepository;
 import ua.tqs.joyride.repository.UserRepository;
 import ua.tqs.joyride.service.health.SystemComponent;

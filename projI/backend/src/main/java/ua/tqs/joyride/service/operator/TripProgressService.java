@@ -93,8 +93,8 @@ public class TripProgressService {
         TripTimeRules.ensureNotBeforeScheduledStart(trip.getScheduledStart(), at);
         ensureVehicleFree(vehicle);
         if (trips.existsByDriverIdAndStatusStatusAndIdNot(driver.getId(), TripState.IN_PROGRESS, trip.getId())) {
-            throw new BusinessRuleException("The driver %s %s is on another trip in progress."
-                    .formatted(driver.getFname(), driver.getLname()));
+            throw new BusinessRuleException("The driver %s is on another trip in progress."
+                    .formatted(driver.fullName()));
         }
 
         trip.setStatus(tripStatus(TripState.IN_PROGRESS));

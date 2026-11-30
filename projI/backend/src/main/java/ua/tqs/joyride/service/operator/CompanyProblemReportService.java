@@ -53,10 +53,6 @@ public class CompanyProblemReportService {
     }
 
     private CurrentUser operator() {
-        CurrentUser user = currentUser.currentUser();
-        if (user.companyId() == null) {
-            throw new ForbiddenException("Only operators of a company can see its problem reports.");
-        }
-        return user;
+        return OperatorAccess.requireOperator(currentUser, "Only operators of a company can see its problem reports.");
     }
 }

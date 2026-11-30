@@ -14,11 +14,8 @@ import ua.tqs.joyride.dto.operator.DriverResponse;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.DuplicateResourceException;
-import ua.tqs.joyride.exception.ForbiddenException;
-import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.DriverRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
 
 /**
@@ -54,7 +51,7 @@ public class DriverService {
 
     @Transactional(readOnly = true)
     public DriverResponse getDriver(UUID id) {
-        return DriverResponse.from(findOwnDriver(id, operatorCompanyId()), today());
+        return DriverResponse.from(OperatorAccess.ownDriver(drivers, id, operatorCompanyId()), today());
     }
 
     public DriverResponse registerDriver(DriverRequest request) {
@@ -81,21 +78,7 @@ public class DriverService {
     }
 
     private UUID operatorCompanyId() {
-        CurrentUser user = currentUser.currentUser();
-        if (user.companyId() == null) {
-            throw new ForbiddenException("Only operators can manage drivers.");
-        }
-        return user.companyId();
-    }
-
-    /** BR3: the driver must exist and belong to the operator's company. */
-    private Driver findOwnDriver(UUID id, UUID companyId) {
-        Driver driver = drivers.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Driver " + id + " not found."));
-        if (!driver.getCompany().getId().equals(companyId)) {
-            throw new ForbiddenException("The driver belongs to another company.");
-        }
-        return driver;
+        return OperatorAccess.companyId(currentUser, "Only operators can manage drivers.");
     }
 
     /** BR34: a licence that expires today is still valid; one that expired before is refused. */

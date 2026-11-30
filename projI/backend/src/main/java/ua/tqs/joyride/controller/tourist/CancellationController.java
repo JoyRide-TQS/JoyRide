@@ -13,8 +13,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import ua.tqs.joyride.config.OpenApiConfig;
 import ua.tqs.joyride.dto.tourist.CancellationResponse;
 import ua.tqs.joyride.service.tourist.CancellationService;
 
@@ -23,23 +25,22 @@ import ua.tqs.joyride.service.tourist.CancellationService;
  * booking (or itinerary) it cancels; the booking itself is kept, as {@code CANCELLED}.
  */
 @RestController
+@SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1")
 @PreAuthorize("hasRole('TOURIST')")
 @Tag(name = "Cancellations", description = "Cancelling bookings and itineraries, with their refund")
 @ApiResponse(responseCode = "200", description = "Cancelled: each booking and what it gives back")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = CancellationController.PROBLEM_JSON,
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON,
                 schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not a tourist",
-        content = @Content(mediaType = CancellationController.PROBLEM_JSON,
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON,
                 schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "422", description = "Cannot be cancelled (e.g. already CANCELLED, COMPLETED, or the "
         + "trip already started); the detail says why",
-        content = @Content(mediaType = CancellationController.PROBLEM_JSON,
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON,
                 schema = @Schema(implementation = ProblemDetail.class)))
 public class CancellationController {
-
-    static final String PROBLEM_JSON = "application/problem+json";
 
     private final CancellationService cancellationService;
 
@@ -56,7 +57,7 @@ public class CancellationController {
                     + "never more than was paid (BR27). The refund is sent to the card once the cancellation is "
                     + "saved, and sent again later if the payment provider is unreachable.")
     @ApiResponse(responseCode = "404", description = "No such booking among the tourist's own",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public CancellationResponse cancelBooking(@PathVariable UUID id) {
         return cancellationService.cancelBooking(id);
     }
@@ -68,7 +69,7 @@ public class CancellationController {
                     + "itinerary is under way (a trip started or is over): its trips still ahead are cancelled one "
                     + "by one.")
     @ApiResponse(responseCode = "404", description = "No such itinerary among the tourist's own",
-            content = @Content(mediaType = PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
     public CancellationResponse cancelItinerary(@PathVariable UUID id) {
         return cancellationService.cancelItinerary(id);
     }

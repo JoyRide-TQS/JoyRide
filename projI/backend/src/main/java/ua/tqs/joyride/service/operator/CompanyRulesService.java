@@ -8,7 +8,6 @@ import org.springframework.transaction.annotation.Transactional;
 import ua.tqs.joyride.dto.operator.CompanyRulesRequest;
 import ua.tqs.joyride.dto.operator.CompanyRulesResponse;
 import ua.tqs.joyride.entity.operator.CompanyRules;
-import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.repository.operator.CompanyRulesRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
 
@@ -53,10 +52,6 @@ public class CompanyRulesService implements RulesOfUseLookup {
     }
 
     private UUID operatorCompanyId() {
-        UUID companyId = currentUser.currentUser().companyId();
-        if (companyId == null) {
-            throw new ForbiddenException("Only operators can manage their company's rules of use.");
-        }
-        return companyId;
+        return OperatorAccess.companyId(currentUser, "Only operators can manage their company's rules of use.");
     }
 }

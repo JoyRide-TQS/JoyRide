@@ -21,9 +21,11 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import ua.tqs.joyride.config.OpenApiConfig;
 import ua.tqs.joyride.dto.operator.MaintenanceTicketRequest;
 import ua.tqs.joyride.dto.operator.MaintenanceTicketResponse;
 import ua.tqs.joyride.dto.operator.MaintenanceTicketStateRequest;
@@ -31,13 +33,14 @@ import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.service.operator.MaintenanceTicketService;
 
 @RestController
+@SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/maintenance-tickets")
 @Tag(name = "Maintenance tickets", description = "Open, assign, start, close and cancel maintenance tickets with an "
         + "SLA deadline for the vehicles of the operator's company")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not an operator, or the vehicle belongs to another company (BR3)",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 public class MaintenanceTicketController {
 
     private final MaintenanceTicketService ticketService;
