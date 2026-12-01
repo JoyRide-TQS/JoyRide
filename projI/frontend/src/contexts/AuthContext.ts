@@ -9,6 +9,8 @@ export interface CurrentUser {
   name: string
   email: string
   roles: Role[]
+  /** The operator's company (e.g. for its revenue page, SCRUM-72); null for other users and for an operator without one */
+  companyId: string | null
 }
 
 /**

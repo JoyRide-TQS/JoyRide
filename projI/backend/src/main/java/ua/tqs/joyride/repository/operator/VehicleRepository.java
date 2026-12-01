@@ -38,4 +38,15 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select v from Vehicle v where v.id = :id")
     Optional<Vehicle> findByIdForUpdate(@Param("id") UUID id);
+
+    /**
+     * The company's vehicles by code, only the hub's when hubId is not null, with their status, type and hub loaded in
+     * the same query (the operator's dashboard, SCRUM-69).
+     */
+    @EntityGraph(attributePaths = {"status", "type", "hub"})
+    @Query("""
+            select v from Vehicle v where v.company.id = :companyId and (:hubId is null or v.hub.id = :hubId)
+            order by v.code, v.id
+            """)
+    List<Vehicle> findOfCompanyAtHub(@Param("companyId") UUID companyId, @Param("hubId") UUID hubId);
 }

@@ -1,8 +1,6 @@
 package ua.tqs.joyride.integration.api.operator;
 
 import static org.hamcrest.Matchers.contains;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -14,25 +12,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpHeaders;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-import ua.tqs.joyride.TestcontainersConfiguration;
-import ua.tqs.joyride.support.KeycloakTokens;
+import ua.tqs.joyride.support.ApiFixtures;
+import ua.tqs.joyride.support.ApiIntegrationTest;
 
 /**
  * REST API of the vehicle form's choices (SCRUM-52): vehicle types (from the {@code type} table seeded by Flyway),
- * energy types and licence categories, for operators. The whole chain runs; only the token signature check is mocked.
+ * energy types and licence categories, for operators.
  */
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@ApiIntegrationTest
 class VehicleOptionControllerIT {
 
     private static final String VEHICLE_TYPES = "/api/v1/vehicle-types";
@@ -42,8 +32,8 @@ class VehicleOptionControllerIT {
     @Autowired
     private MockMvc mvc;
 
-    @MockitoBean
-    private JwtDecoder jwtDecoder;
+    @Autowired
+    private ApiFixtures fixtures;
 
     @Test
     void listsTheVehicleTypesStoredOnThePlatform() throws Exception {
@@ -62,7 +52,7 @@ class VehicleOptionControllerIT {
     }
 
     @Test
-    void listsTheLicenceCategoriesInTheirOrder() throws Exception { // AC4: the platform's list
+    void listsTheLicenceCategoriesInTheirOrder() throws Exception {
         mvc.perform(as("OPERATOR", get(LICENCE_CATEGORIES)))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[*].value").value(contains("AM", "A1", "A2", "A", "B", "C", "D", "BOAT")))
@@ -84,11 +74,7 @@ class VehicleOptionControllerIT {
         mvc.perform(as("ADMIN", get(path))).andExpect(status().isForbidden());
     }
 
-    /** The request carries a Keycloak-shaped access token of a user with this realm role. */
     private MockHttpServletRequestBuilder as(String role, MockHttpServletRequestBuilder request) {
-        String sub = UUID.randomUUID().toString();
-        when(jwtDecoder.decode(anyString())).thenReturn(
-                KeycloakTokens.accessToken(sub, sub + "@example.test", KeycloakTokens.ADULT_BIRTH_DATE, role));
-        return request.header(HttpHeaders.AUTHORIZATION, "Bearer token-" + sub);
+        return fixtures.as(fixtures.tokenFor(UUID.randomUUID().toString(), role), request);
     }
 }

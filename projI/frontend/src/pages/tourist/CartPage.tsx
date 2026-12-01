@@ -6,12 +6,13 @@ import { EmptyCart } from '../../components/tourist/cart/EmptyCart'
 import { OrderSummary } from '../../components/tourist/cart/OrderSummary'
 import { RemoveFromCartDialog } from '../../components/tourist/cart/RemoveFromCartDialog'
 import { useCartRemoval } from '../../components/tourist/cart/useCartRemoval'
-import { ClockIcon, CloseIcon } from '../../components/tourist/icons'
+import { ClockIcon, CloseIcon } from '../../components/shared/icons'
 import { Toast } from '../../components/tourist/Toast'
 import { useCart } from '../../hooks/useCart'
 import { apiErrorMessage } from '../../services/ApiError'
 import { cartKeys, payCart, paymentKeys } from '../../services/cart'
 import { bookingIdsOf } from '../../utils/cart'
+import { LoadError } from '../../components/shared/PageParts'
 
 /**
  * The tourist's cart (SCRUM-62): their unpaid bookings, each single trip as an item and each itinerary as one item
@@ -53,7 +54,9 @@ export function CartPage() {
       <div className="mt-8 grid gap-8 lg:grid-cols-12 lg:items-start lg:gap-10">
         <section aria-label="Items in your cart" className="lg:col-span-8">
           {cart.isPending && <LoadingCart />}
-          {cart.error && <CartError message={apiErrorMessage(cart.error, cart.error.message)} onRetry={cart.refetch} />}
+          {cart.error && (
+            <LoadError title="Could not load your cart" error={cart.error} onRetry={() => void cart.refetch()} className="" />
+          )}
           {empty && <EmptyCart />}
           {cart.items.length > 0 && (
             <>
@@ -147,18 +150,3 @@ function LoadingCart() {
   )
 }
 
-function CartError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div role="alert" className="border border-red-300 bg-red-50 px-6 py-5 text-red-800">
-      <p className="font-semibold">Could not load your cart</p>
-      <p className="mt-1 text-sm">{message}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="clip-corners mt-4 bg-brand-navy px-4 py-2 text-sm font-medium text-white hover:bg-brand-navy/85"
-      >
-        Try again
-      </button>
-    </div>
-  )
-}

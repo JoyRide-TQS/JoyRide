@@ -1,0 +1,180 @@
+# Development
+
+How to run and configure JoyRide locally. Tests and CI are in [TESTING.md](TESTING.md); secrets and security rules in [SECURITY.md](SECURITY.md).
+
+How the deployed platform runs is in [Deployed platform](#deployed-platform). Everything here works today, except the last section, [Target deployment *(planned)*](#target-deployment-planned).
+
+## Requirements
+
+- JDK 21. CI pins it (`setup-java`); do not rely on whichever JDK is first on the `PATH` (check `JAVA_HOME`).
+- Docker, for Docker Compose and the integration tests.
+- Node.js and npm, for the web UI.
+- Maven only through the wrapper (`./mvnw`), never a global installation. Run it from `projI/backend/`; there is no Maven project at the repository root.
+
+## Running the whole application
+
+1. Copy `projI/.env.example` to `projI/.env` and fill it in. Never commit `.env`.
+2. In `projI/`, run `docker compose up -d`.
+
+| Service | Address | Notes |
+|---|---|---|
+| `proxy` (nginx) | `http://localhost` | The browser's entry point; port set by `JOYRIDE_PROXY_PORT` (default 80) |
+| `backend` | `http://localhost:8080` | Published only for development tools (`npm run dev`, Swagger UI, curl) |
+| `keycloak` | `http://localhost/auth` | Through the proxy; admin console at `/auth/admin` |
+| `db` (PostgreSQL) | `localhost:5432` | Also holds the `keycloak` database |
+| `grafana` | `http://localhost/grafana` | Through the proxy; `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (default `admin`/`admin`, set on the first start) |
+| `prometheus` | `http://localhost:9090` | Port set by `PROMETHEUS_PORT`; scrapes the backend inside Docker |
+| `loki` | Inside Docker only | Stores the logs; query them in Grafana |
+| `alloy` | Inside Docker only | Sends the backend's log file to Loki |
+| `sonarqube` | `http://localhost:9000` | Local SonarQube, with its own database |
+| `frontend` | Through the proxy | Not published on its own |
+| `keycloak-init` | | Runs once on each `up` to create the first users |
+| `stripe-cli` | | Only with `--profile stripe` |
+
+### Reverse proxy
+
+- `projI/proxy/nginx.conf` sends `/api/` to the backend, `/auth/` to Keycloak, `/grafana/` to Grafana and everything else to the frontend.
+- The backend trusts the proxy's `X-Forwarded-*` headers (`SERVER_FORWARD_HEADERS_STRATEGY=native`), and so does Keycloak (`KC_PROXY_HEADERS=xforwarded`).
+- Keycloak is served under `/auth` behind the proxy (`KC_HTTP_RELATIVE_PATH=/auth`, `KC_HOSTNAME=<public URL>/auth`), locally and deployed alike. The tokens' issuer is `<public URL>/auth/realms/joyride`; the backend fetches the keys and calls the admin API at `keycloak:8080/auth` inside Docker.
+- The web UI finds Keycloak on its own origin (`services/keycloak.ts`: `/auth`, or `http://localhost/auth` under `npm run dev`).
+- The `joyride-frontend` client accepts `http://localhost` and `http://localhost:3000`. If you change the proxy's host or port, set `JOYRIDE_PUBLIC_URL` in `projI/.env` (for example `http://localhost:8081`): `keycloak-init` then makes it the client's only address.
+
+## Running parts on their own
+
+| Part | Command | Where |
+|---|---|---|
+| Backend | `./mvnw spring-boot:run` | `projI/backend/` |
+| Backend with development data | `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` | `projI/backend/` |
+| Web UI | `npm run dev` (port 3000) | `projI/frontend/` |
+
+The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at `/v3/api-docs`).
+
+## Configuration
+
+- Backend settings go in `application.properties`, with one file per Spring profile (today `application-dev.properties`).
+- Never hardcode URLs, ports or credentials. Pass environment-specific values as properties or environment variables.
+- Pin container image versions, never `latest`, so that builds are reproducible.
+
+### Variables of `projI/.env`
+
+`projI/.env.example` explains each one.
+
+| Group | Variables |
+|---|---|
+| Proxy and profile | `JOYRIDE_PROXY_PORT`, `JOYRIDE_PUBLIC_URL`, `SPRING_PROFILES_ACTIVE` |
+| Database | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` |
+| Keycloak | `KEYCLOAK_DB_USER`, `KEYCLOAK_DB_PASSWORD`, `KEYCLOAK_ADMIN_USER`, `KEYCLOAK_ADMIN_PASSWORD` |
+| JoyRide accounts | `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD`, `JOYRIDE_OPERATOR_EMAIL`, `JOYRIDE_OPERATOR_PASSWORD`, `JOYRIDE_TOURIST_EMAIL`, `JOYRIDE_TOURIST_PASSWORD`, `JOYRIDE_BACKEND_CLIENT_SECRET` |
+| Monitoring | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `PROMETHEUS_PORT` |
+| Payments | `JOYRIDE_PAYMENTS_GATEWAY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLIC_KEY` |
+| SonarQube and scans | `SONAR_JDBC_URL`, `SONAR_JDBC_USERNAME`, `SONAR_JDBC_PASSWORD`, `SONAR_HOST_URL`, `SONAR_TOKEN`, `NVD_API_KEY` |
+| Receipt emails | `JOYRIDE_EMAIL_GATEWAY`, `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` |
+| Web UI | `VITE_API_URL`, `VITE_KEYCLOAK_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID`, `VITE_GEOCODING_URL`, `VITE_CONTACT_EMAIL` |
+
+## Keycloak
+
+- Realm `joyride`, defined in `projI/keycloak/joyride-realm.json`. It is imported only when the realm does not exist. Never put users or passwords in it.
+- Keycloak keeps its data in its own `keycloak` database, created on the first start of `db` by `projI/db/init`.
+- To import a changed realm file, drop that database (`DROP DATABASE keycloak`, then run `projI/db/init/01-keycloak-database.sh` again), or run `docker compose down -v`, **which also deletes the application data**.
+- `keycloak-init` (`projI/keycloak/create-users.sh`) sets the backend client's secret and roles, and creates the first platform admin. It skips users that already exist.
+- It can also create a development operator from `JOYRIDE_OPERATOR_EMAIL` and `JOYRIDE_OPERATOR_PASSWORD` (leave them empty for none). It has no company until an admin sets one.
+- It can also create a development tourist (an adult) from `JOYRIDE_TOURIST_EMAIL` and `JOYRIDE_TOURIST_PASSWORD` (leave them empty for none).
+- The backend reaches the admin API at `joyride.keycloak.admin.base-url` (`http://keycloak:8080/auth` in Docker Compose, `JOYRIDE_KEYCLOAK_ADMIN_BASEURL`; `JOYRIDE_KEYCLOAK_INTERNAL_URL` in the `prod` profile).
+- The admin registers companies and manages accounts at `/admin/companies` and `/admin/accounts`.
+- Without `JOYRIDE_BACKEND_CLIENT_SECRET`, the admin endpoints answer 502.
+- The tourist sign-up page requires a birth date. The realm's "verify profile" action is disabled, so operators and admins are never asked for one.
+
+### Login theme
+
+`projI/keycloak-theme` (Keycloakify, React, Tailwind) restyles Keycloak's default pages; only the look changes. After a change, run `docker compose build keycloak`. To preview a page without Keycloak, uncomment the mock in `src/main.tsx` and run `npm run dev` there.
+
+## Payments
+
+- `JOYRIDE_PAYMENTS_GATEWAY` is `fake` (default: no request leaves the backend) or `stripe`. Any other value is refused.
+- With `stripe` (test mode only), set the test keys, get the webhook secret with `docker compose run --rm stripe-cli listen --print-secret`, and start the forwarder with `docker compose --profile stripe up -d`.
+
+## Receipt emails
+
+`JOYRIDE_EMAIL_GATEWAY` is `fake` (default: nothing is sent) or `emailjs`; any other value is refused. The backend also needs `JOYRIDE_BACKEND_CLIENT_SECRET`, to read the tourist's address from Keycloak.
+
+To set up EmailJS (a person does this; the keys go only in `projI/.env`, or `projI/deploy/.env` on the VM):
+
+1. In the EmailJS dashboard, add an email service connected to the JoyRide sender mailbox, and note its service id.
+2. Create a template, and note its template id:
+    - **To Email:** `{{to_email}}`
+    - **Subject:** for example `JoyRide: your payment receipt`
+    - **Content:** the variables `{{to_name}}`, `{{payment_id}}`, `{{payment_date}}`, `{{payment_method}}`, `{{total_paid}}` and `{{reservations}}`. `reservations` is plain text over several lines: put it in `<div style="white-space: pre-line">{{reservations}}</div>`.
+    - Always use two braces. Three (`{{{...}}}`) do not escape HTML, and names and trip titles are typed by people.
+3. In the account's security settings, allow API requests from non-browser applications, and use the private key.
+4. Set `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` and `JOYRIDE_EMAIL_GATEWAY=emailjs`, then recreate the backend (`docker compose up -d --build backend`).
+
+With `emailjs`, real emails are sent to the account's address: use only addresses of your own with development data. A failure is logged as "The receipt of payment ... was not sent".
+
+## Development data
+
+The `dev` profile also runs `db/dev/R__dev_data.sql`: synthetic companies, hubs, vehicles, drivers, trips and bookings with fixed ids.
+
+- Enable it with `SPRING_PROFILES_ACTIVE=dev` in `projI/.env`, or with the Maven option above. Never in CI or production.
+- It is applied again on every start (its `${flyway:timestamp}` placeholder changes its checksum) and keeps trip times relative to today. Keep it idempotent (`ON CONFLICT (id) DO UPDATE`).
+- Never put development data in `db/migration`, which runs everywhere. `DevDataIT` checks that the data loads.
+- Only paid bookings have a code. The unpaid booking is kept old, so it is expired.
+- Every trip that tourists should see has a driver whose licence matches its vehicle.
+- The tourist dashboard's data goes to the tourist with the oldest `users.created_at`; with no tourist, that part inserts nothing. Its refunds are all `SUCCEEDED`, so `RefundRetryJob` never sends them.
+- `DevDataIT` also checks that the itinerary day's trips fit `ItineraryRules`.
+
+| To try | What the data has |
+|---|---|
+| Itineraries | A day, 4 days from now, with 4 trips of 3 companies that fit the itinerary rules |
+| Tourist dashboard | Bookings, an itinerary, payments and refunds for the tourist who signed up first. Log in once as a tourist, then restart the backend |
+| Problem reports | Two reports on that tourist's completed trip, for the operators of Ria Tours |
+| Operator dashboard | Ria Tours has two hubs, a vehicle in maintenance with an overdue and an assigned ticket, and a retired vehicle. Give the development operator this company |
+| Revenue | Card payments confirmed on earlier days, and one full refund |
+
+## Demonstration data
+
+The `demo` profile runs `db/demo/R__demo_data.sql`: synthetic companies, hubs, vehicles, drivers and trips for the 4 weeks after the first load, with no users or bookings.
+
+- It loads only on an empty database (it skips itself when any company exists). Keep it valid against new migrations.
+- `DemoDataIT` checks that it loads, fits the assignment and itinerary rules, and never loads again.
+- Never use `dev` and `demo` together. The deployed platform does not use `demo`.
+- Development and test data never run in CI or production.
+
+## Deployed platform
+
+`projI/deploy` holds the platform on the DETI VM `deti-tqs-11.ua.pt` (University network or VPN only), at `https://deti-tqs-11.ua.pt`. Pushes to `main` deploy automatically via GHCR and a self-hosted runner (`.github/workflows/cd.yml`); manual deploys (`up -d --build`) remain supported. Follow [the deploy guide](../projI/deploy/README.md).
+
+- `docker-compose.yml` is configured only by its `.env` (see `.env.example`; never commit `.env`), so another environment is another `.env` and Compose project. There is one environment today, project `joyride`.
+- It runs the `prod` profile and starts with no data: only the platform admin. `application-prod.properties` reads every address from `JOYRIDE_PUBLIC_URL` and `JOYRIDE_KEYCLOAK_INTERNAL_URL`, and the backend does not start without them. `ProdProfileIT` checks it.
+- Only the proxy publishes ports. HTTP redirects to HTTPS, which is required for the login. The certificate comes from `scripts/create-certificate.sh`.
+- The `internal` network (database, Prometheus, Loki, Alloy and `keycloak-init`) has no Internet access.
+- Grafana is at `<public URL>/grafana`, with `GRAFANA_ADMIN_PASSWORD` from `.env`; Prometheus and Loki are not published nor forwarded. See [OBSERVABILITY.md](OBSERVABILITY.md#prometheus-and-grafana).
+- Images are published to GHCR as `ghcr.io/joyride-tqs/joyride-<service>:${IMAGE_TAG}` (`sha-<commit>` and `latest`) by `ci.yml` on pushes to `main` and deployed by `cd.yml`.
+
+## Formatting
+
+- `.editorconfig`: UTF-8, LF line endings, 4 spaces for Java, and 2 for XML, YAML, JSON, Markdown and web UI code.
+- `.gitattributes` (`* text=auto eol=lf`) keeps LF in Git.
+- CI checks the format (`lint` job, which skips the generated `mvnw` scripts).
+
+To run the same check locally, from the repository root:
+
+```sh
+docker run --rm -v "$PWD:/check" -w /check mstruebing/editorconfig-checker:4.0.2 editorconfig-checker -exclude '(^|/)mvnw(\.cmd)?$'
+```
+
+## Branches, commits and pull requests
+
+See [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Target deployment *(planned)*
+
+The Product Specification report (version 2026-11-03, section 4) describes more than exists today. For what is already deployed, see [Deployed platform](#deployed-platform).
+
+| Topic | Still planned |
+|---|---|
+| Telemetry | A fleet simulator in its own container publishes over MQTT to RabbitMQ; the backend reads it only through a replaceable adapter |
+| Monitoring | Alert notifications (Alertmanager or Grafana contact points) and a probe of `/actuator/health` |
+| Delivery | CI pushes images to GHCR and a self-hosted runner deploys them automatically |
+| Environments | A staging environment, with the verified image promoted to production |
+
+The specification's deployment table also lists older versions than the repository uses. The repository's files are the reference for versions.

@@ -15,16 +15,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import org.springframework.http.HttpHeaders;
-
 import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
-import io.restassured.RestAssured;
-import io.restassured.config.HeaderConfig;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
-import io.restassured.specification.RequestSpecification;
 
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.Driver;
@@ -195,6 +190,7 @@ public class TripAssignmentSteps {
     }
 
     @Then("the trip {string} is still without a vehicle and a driver")
+    @Then("the vehicle and driver of the trip {string} are no longer assigned for that time slot")
     public void theTripHasNoVehicleAndNoDriver(String title) {
         Trip trip = trip(title);
         assertThat(trip.getVehicle()).isNull();
@@ -227,13 +223,13 @@ public class TripAssignmentSteps {
 
     @Then("tourists can find the trip {string}")
     public void touristsCanFindTheTrip(String title) {
-        assertThat(asAnotherTourist().when().get("/api/v1/trips/" + trip(title).getId()).statusCode())
+        assertThat(common.asAnotherTourist().when().get("/api/v1/trips/" + trip(title).getId()).statusCode())
                 .isEqualTo(200);
     }
 
     @Then("tourists cannot find the trip {string}")
     public void touristsCannotFindTheTrip(String title) {
-        assertThat(asAnotherTourist().when().get("/api/v1/trips/" + trip(title).getId()).statusCode())
+        assertThat(common.asAnotherTourist().when().get("/api/v1/trips/" + trip(title).getId()).statusCode())
                 .isEqualTo(404);
     }
 
@@ -246,11 +242,6 @@ public class TripAssignmentSteps {
     public void theAssignmentIsRejected(String message) {
         assertThat(common.response().statusCode()).as(common.response().asString()).isEqualTo(422);
         assertThat(common.response().<String>path("detail")).containsIgnoringCase(message);
-    }
-
-    @Then("the assignment is denied")
-    public void theAssignmentIsDenied() {
-        assertThat(common.response().statusCode()).as(common.response().asString()).isEqualTo(403);
     }
 
     @Then("the vehicles offered are {string}")
@@ -313,13 +304,5 @@ public class TripAssignmentSteps {
     /** "BUS-01, BUS-02" as a list, in that order. */
     private static List<String> names(String list) {
         return Arrays.stream(list.split(",")).map(String::strip).toList();
-    }
-
-    /** A request as a tourist: their token replaces the logged-in operator's for this request only. */
-    private RequestSpecification asAnotherTourist() {
-        return given()
-                .config(RestAssured.config().headerConfig(
-                        HeaderConfig.headerConfig().overwriteHeadersWithName(HttpHeaders.AUTHORIZATION)))
-                .header(HttpHeaders.AUTHORIZATION, common.anotherTouristAuthorization());
     }
 }

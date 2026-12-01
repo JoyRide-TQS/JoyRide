@@ -1,12 +1,13 @@
 import type { Driver } from '../../../types/operator'
 import { formatDate, licencesText } from '../../../utils/licence'
+import { tableHead } from '../ui'
 
 /** The company's drivers as a table, one row per driver, in the backend's order (last name, then first name). */
 export function DriverTable({ drivers, busy }: { drivers: Driver[]; busy: boolean }) {
   return (
     <div className="mt-6 overflow-x-auto border border-gray-200 bg-white">
       <table className="w-full min-w-[40rem] text-left text-sm" aria-busy={busy}>
-        <thead className="border-b border-gray-200 bg-gray-50 text-xs font-semibold tracking-wide text-brand-navy uppercase">
+        <thead className={tableHead}>
           <tr>
             <th scope="col" className="px-5 py-3">Driver</th>
             <th scope="col" className="px-5 py-3">Licence number</th>

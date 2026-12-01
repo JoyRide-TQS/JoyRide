@@ -29,18 +29,33 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-joyride}
       # "dev" also loads synthetic development data (application-dev.properties); empty (the default) loads none
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
-      # Tokens keep the issuer the browser sees (localhost:8180); the keys are fetched inside the Docker network
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/joyride/protocol/openid-connect/certs
+      # Tokens keep the issuer the browser sees (Keycloak under /auth on the proxy); the keys are fetched inside the
+      # Docker network
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${JOYRIDE_PUBLIC_URL:-http://localhost}/auth/realms/joyride
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/auth/realms/joyride/protocol/openid-connect/certs
       # Behind the proxy: trust its X-Forwarded-* headers (only from private addresses, such as the Docker network)
       SERVER_FORWARD_HEADERS_STRATEGY: native
       # Online payments: "fake" (the default, no Stripe) or "stripe" (test mode, with the keys from .env)
       JOYRIDE_PAYMENTS_GATEWAY: ${JOYRIDE_PAYMENTS_GATEWAY:-fake}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Payment receipt emails (SCRUM-279): "fake" (the default, nothing is sent) or "emailjs", with the values from .env
+      JOYRIDE_EMAIL_GATEWAY: ${JOYRIDE_EMAIL_GATEWAY:-fake}
+      EMAILJS_SERVICE_ID: ${EMAILJS_SERVICE_ID:-}
+      EMAILJS_TEMPLATE_ID: ${EMAILJS_TEMPLATE_ID:-}
+      EMAILJS_PUBLIC_KEY: ${EMAILJS_PUBLIC_KEY:-}
+      EMAILJS_PRIVATE_KEY: ${EMAILJS_PRIVATE_KEY:-}
       # Admin features (SCRUM-48): Keycloak's admin API, called inside the Docker network as the service account of
       # the joyride-backend client (its secret is set in Keycloak by keycloak-init)
-      JOYRIDE_KEYCLOAK_ADMIN_BASEURL: http://keycloak:8080
+      JOYRIDE_KEYCLOAK_ADMIN_BASEURL: http://keycloak:8080/auth
       JOYRIDE_BACKEND_CLIENT_SECRET: ${JOYRIDE_BACKEND_CLIENT_SECRET:-}
+      # JSON logs (docs/OBSERVABILITY.md), also written to a file on a volume that Grafana Alloy reads; the console
+      # stays plain text. The file is rotated, and the old ones are limited to 100 MB
+      LOGGING_FILE_NAME: /app/logs/joyride.log
+      LOGGING_STRUCTURED_FORMAT_FILE: ecs
+      LOGGING_LOGBACK_ROLLINGPOLICY_TOTAL_SIZE_CAP: 100MB
+    volumes:
+      - backend-logs:/app/logs
     # The browser reaches the API through the proxy (/api). This port is only for development tools: `npm run dev`,
     # Swagger UI and curl.
     ports:
@@ -73,7 +88,8 @@ services:
       backend:
         condition: service_healthy
 
-  # Identity provider: login and sign-up pages, users and roles. Admin console: http://localhost:8180/admin
+  # Identity provider: login and sign-up pages, users and roles. Served under /auth behind the proxy, like the deployed
+  # platform (projI/deploy). Admin console: http://localhost/auth/admin
   keycloak:
     # Keycloak 26.4.0 with the JoyRide login theme (projI/keycloak-theme)
     build: ./keycloak-theme
@@ -81,17 +97,20 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
-      # Public URL, used in the "iss" claim of the tokens; the backend reaches Keycloak at keycloak:8080
-      KC_HOSTNAME: http://localhost:8180
+      # Public URL, used in the "iss" claim of the tokens; the backend reaches Keycloak at keycloak:8080/auth
+      KC_HOSTNAME: ${JOYRIDE_PUBLIC_URL:-http://localhost}/auth
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      # The health checks (management port 9000) stay at /health
+      KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
+      # Behind the proxy: the client's address and scheme come from its X-Forwarded-* headers
+      KC_PROXY_HEADERS: xforwarded
       KC_HEALTH_ENABLED: "true"
       # Users, roles and sessions live in Keycloak's own database on the PostgreSQL server
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://db:5432/keycloak
       KC_DB_USERNAME: ${KEYCLOAK_DB_USER:-keycloak}
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-keycloak}
-    ports:
-      - "8180:8080"
     volumes:
       # Imported only when the realm does not exist yet in Keycloak's database
       - ./keycloak/joyride-realm.json:/opt/keycloak/data/import/joyride-realm.json:ro
@@ -112,13 +131,16 @@ services:
     image: quay.io/keycloak/keycloak:26.4.0
     entrypoint: ["/bin/bash", "/opt/keycloak/init/create-users.sh"]
     environment:
-      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_URL: http://keycloak:8080/auth
+      JOYRIDE_PUBLIC_URL: ${JOYRIDE_PUBLIC_URL:-}
       KEYCLOAK_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:-admin}
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       JOYRIDE_ADMIN_EMAIL: ${JOYRIDE_ADMIN_EMAIL:-}
       JOYRIDE_ADMIN_PASSWORD: ${JOYRIDE_ADMIN_PASSWORD:-}
       JOYRIDE_OPERATOR_EMAIL: ${JOYRIDE_OPERATOR_EMAIL:-}
       JOYRIDE_OPERATOR_PASSWORD: ${JOYRIDE_OPERATOR_PASSWORD:-}
+      JOYRIDE_TOURIST_EMAIL: ${JOYRIDE_TOURIST_EMAIL:-}
+      JOYRIDE_TOURIST_PASSWORD: ${JOYRIDE_TOURIST_PASSWORD:-}
       JOYRIDE_BACKEND_CLIENT_SECRET: ${JOYRIDE_BACKEND_CLIENT_SECRET:-}
     volumes:
       - ./keycloak/create-users.sh:/opt/keycloak/init/create-users.sh:ro
@@ -137,8 +159,8 @@ services:
     depends_on:
       - backend
 
-  # Reverse proxy, the browser's single entry point (http://localhost): / to the frontend, /api to the backend.
-  # Keycloak keeps its own address (localhost:8180) for the login pages.
+  # Reverse proxy, the browser's single entry point (http://localhost): / to the frontend, /api to the backend, /auth to
+  # Keycloak, /grafana to Grafana.
   proxy:
     image: nginxinc/nginx-unprivileged:1.30-alpine
     ports:
@@ -148,6 +170,71 @@ services:
     depends_on:
       - frontend
       - backend
+      - keycloak
+      - grafana
+
+  # Metrics (docs/OBSERVABILITY.md): scrapes the backend's /actuator/prometheus inside the Docker network and evaluates
+  # the SLO alert rules (monitoring/prometheus). Its UI, for PromQL and alerts: http://localhost:9090
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "${PROMETHEUS_PORT}:9090"
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      - backend
+
+  # Dashboards on Prometheus' data, through the proxy at http://localhost/grafana, like the deployed platform. The
+  # data source and dashboards come from monitoring/grafana (kept in Git). Log in with GRAFANA_ADMIN_USER and
+  # GRAFANA_ADMIN_PASSWORD (default admin/admin, local only).
+  grafana:
+    image: grafana/grafana:13.3.2
+    environment:
+      GF_SERVER_ROOT_URL: ${JOYRIDE_PUBLIC_URL:-http://localhost}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+      # Nothing else needs it: listed so that starting Grafana (or the proxy) also starts the log collection
+      - alloy
+
+  # Logs (docs/OBSERVABILITY.md): Loki stores them; it has no authentication, so it is never published
+  loki:
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+  # Sends the backend's log file to Loki. It reads the shared volume only, not the Docker socket
+  alloy:
+    image: grafana/alloy:v1.22.0
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - backend-logs:/var/log/joyride:ro
+      # How far it has read, kept across restarts so no line is sent twice
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - backend
+      - loki
 
   sonarqube:
     image: sonarqube:community
@@ -182,6 +269,11 @@ services:
 
 volumes:
   db-data:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+  alloy-data:
+  backend-logs:
   sonar-data:
   sonar-extensions:
   sonar-logs:

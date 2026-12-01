@@ -48,12 +48,9 @@ public class VehicleSteps {
         this.ticketStatuses = ticketStatuses;
     }
 
-    /**
-     * The story says MAINTENANCE; the API and the database call it UNDER_MAINTENANCE, as SCRUM-66's scenarios do.
-     */
-    @ParameterType("INACTIVE|AVAILABLE|RESERVED|IN_USE|UNDER_MAINTENANCE|MAINTENANCE|RETIRED")
+    @ParameterType("INACTIVE|AVAILABLE|RESERVED|IN_USE|UNDER_MAINTENANCE|RETIRED")
     public VehicleState state(String name) {
-        return "MAINTENANCE".equals(name) ? VehicleState.UNDER_MAINTENANCE : VehicleState.valueOf(name);
+        return VehicleState.valueOf(name);
     }
 
     /**
@@ -62,7 +59,7 @@ public class VehicleSteps {
      */
     public void track(Vehicle created) {
         vehicle = created;
-        initialState = currentState();
+        initialState = savedStateOf(vehicle, vehicles, vehicleStatuses);
     }
 
     @Given("my company has a vehicle in {state} state")
@@ -118,7 +115,7 @@ public class VehicleSteps {
     public void itsStateChangesTo(VehicleState state) {
         assertThat(common.response().statusCode()).isEqualTo(200);
         assertThat(common.response().<String>path("state")).isEqualTo(state.name());
-        assertThat(currentState()).isEqualTo(state);
+        assertThat(savedStateOf(vehicle, vehicles, vehicleStatuses)).isEqualTo(state);
     }
 
     @Then("the new state appears on my fleet dashboard")
@@ -130,26 +127,14 @@ public class VehicleSteps {
         assertThat(states).containsExactly(expected);
     }
 
-    @Then("the change is refused with a message explaining why")
-    public void theChangeIsRefusedWithAMessageExplainingWhy() {
-        assertThat(common.response().statusCode()).isEqualTo(422);
-        assertThat(common.response().<String>path("detail")).isNotBlank();
-    }
-
-    @Then("the change is refused with a message saying {string}")
-    public void theChangeIsRefusedWithAMessageSaying(String message) {
-        assertThat(common.response().statusCode()).isEqualTo(422);
-        assertThat(common.response().<String>path("detail")).isEqualTo(message);
-    }
-
     @Then("the vehicle keeps its current state")
     public void theVehicleKeepsItsCurrentState() {
-        assertThat(currentState()).isEqualTo(initialState);
+        assertThat(savedStateOf(vehicle, vehicles, vehicleStatuses)).isEqualTo(initialState);
     }
 
     @Then("the vehicle stays {state}")
     public void theVehicleStays(VehicleState state) {
-        assertThat(currentState()).isEqualTo(state);
+        assertThat(savedStateOf(vehicle, vehicles, vehicleStatuses)).isEqualTo(state);
     }
 
     private void changeStateTo(VehicleState state) {
@@ -177,7 +162,9 @@ public class VehicleSteps {
         tickets.save(ticket);
     }
 
-    private VehicleState currentState() {
+    /** The vehicle's state as saved now, not as the scenario's copy of the entity has it. */
+    static VehicleState savedStateOf(Vehicle vehicle, VehicleRepository vehicles,
+            VehicleStatusRepository vehicleStatuses) {
         Vehicle reloaded = vehicles.findById(vehicle.getId()).orElseThrow();
         return vehicleStatuses.findById(reloaded.getStatus().getId()).orElseThrow().getStatus();
     }

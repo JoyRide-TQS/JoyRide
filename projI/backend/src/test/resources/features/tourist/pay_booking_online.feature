@@ -55,8 +55,8 @@ Feature: Pay for a booking online
             | Old town tuktuk | Tuk Aveiro    | 3.33  |
             | Late canal      | Ria Tours     | 1.33  |
             | Beach train     | Costa Nova Go | 3.34  |
-        When I pay the itinerary
-        And Stripe (test mode) reports a successful payment
+        And I asked to pay the itinerary
+        When Stripe (test mode) reports a successful payment
         Then the payment is split by company:
             | company       | amount |
             | Ria Tours     | 3.33   |

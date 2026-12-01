@@ -1,11 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Role } from '../../contexts/AuthContext'
-import { ApiError } from '../../services/ApiError'
 import { adminKeys, createAccount, listCompanies, setAccountRoles, updateAccount } from '../../services/admin'
 import type { Account } from '../../types/admin'
-import { errorMessage, primaryButton, secondaryButton } from '../operator/ui'
-import { FormError, FormField, inputClass, labelClass } from './FormField'
+import { errorAttributes, formErrors, labelClass } from '../shared/form'
+import { FieldError, FormActions, FormError, FormField } from '../shared/FormParts'
 
 /** What each role may do, as shown next to its checkbox. */
 const ROLE_OPTIONS: { role: Role; label: string; description: string }[] = [
@@ -30,28 +29,7 @@ function useSaveAccount<T>(save: (input: T) => Promise<Account>, onSaved: (accou
   })
 }
 
-/** The API's messages: per field (400), or for the whole form (409, 422, 502). */
-function errorsOf(error: unknown, isError: boolean) {
-  const fieldErrors = error instanceof ApiError ? error.fieldErrors : {}
-  const formError =
-    isError && Object.keys(fieldErrors).length === 0
-      ? errorMessage(error, 'Could not save the account. Check your connection and try again.')
-      : null
-  return { fieldErrors, formError }
-}
-
-function Buttons({ pending, label, onCancel }: { pending: boolean; label: string; onCancel: () => void }) {
-  return (
-    <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-      <button type="button" onClick={onCancel} className={secondaryButton}>
-        Cancel
-      </button>
-      <button type="submit" disabled={pending} className={primaryButton}>
-        {pending ? 'Saving…' : label}
-      </button>
-    </div>
-  )
-}
+const SAVE_FAILED = 'Could not save the account. Check your connection and try again.'
 
 /** Choose the account's roles and, for an operator, their company. */
 function RolePicker({
@@ -103,8 +81,7 @@ function RolePicker({
             required
             value={companyId}
             onChange={(event) => onCompanyChange(event.target.value)}
-            aria-invalid={companyError ? true : undefined}
-            className={`${inputClass} ${companyError ? 'border-red-400' : 'border-gray-300'}`}
+            {...errorAttributes('account-company', companyError)}
           >
             <option value="">{companies.isPending ? 'Loading companies…' : 'Choose a company'}</option>
             {activeCompanies.map((company) => (
@@ -113,7 +90,7 @@ function RolePicker({
               </option>
             ))}
           </select>
-          {companyError && <p className="mt-1 text-sm text-red-700">{companyError}</p>}
+          <FieldError id="account-company" message={companyError} />
         </div>
       )}
     </fieldset>
@@ -126,7 +103,7 @@ export function CreateAccountForm({ onCancel, onSaved }: FormProps) {
   const [roles, setRoles] = useState<Role[]>(['OPERATOR'])
   const [companyId, setCompanyId] = useState('')
   const save = useSaveAccount(createAccount, onSaved)
-  const { fieldErrors, formError } = errorsOf(save.error, save.isError)
+  const { fieldErrors, formError } = formErrors(save, SAVE_FAILED)
 
   function set(field: keyof typeof values) {
     return (value: string) => setValues((current) => ({ ...current, [field]: value }))
@@ -162,7 +139,7 @@ export function CreateAccountForm({ onCancel, onSaved }: FormProps) {
         onCompanyChange={setCompanyId} companyError={fieldErrors.companyId} />
       {fieldErrors.roles && <p className="text-sm text-red-700">{fieldErrors.roles}</p>}
       <FormError message={formError} />
-      <Buttons pending={save.isPending} label="Create account" onCancel={onCancel} />
+      <FormActions submitLabel="Create account" pending={save.isPending} onCancel={onCancel} />
     </form>
   )
 }
@@ -175,7 +152,7 @@ export function AccountProfileForm({ account, onCancel, onSaved }: FormProps & {
     lastName: account.lastName ?? '',
   })
   const save = useSaveAccount((input: typeof values) => updateAccount(account.id, input), onSaved)
-  const { fieldErrors, formError } = errorsOf(save.error, save.isError)
+  const { fieldErrors, formError } = formErrors(save, SAVE_FAILED)
 
   function set(field: keyof typeof values) {
     return (value: string) => setValues((current) => ({ ...current, [field]: value }))
@@ -197,7 +174,7 @@ export function AccountProfileForm({ account, onCancel, onSaved }: FormProps & {
           error={fieldErrors.lastName} required maxLength={255} />
       </div>
       <FormError message={formError} />
-      <Buttons pending={save.isPending} label="Save changes" onCancel={onCancel} />
+      <FormActions submitLabel="Save changes" pending={save.isPending} onCancel={onCancel} />
     </form>
   )
 }
@@ -210,7 +187,7 @@ export function AccountRolesForm({ account, onCancel, onSaved }: FormProps & { a
     (input: { roles: Role[]; companyId: string | null }) => setAccountRoles(account.id, input),
     onSaved,
   )
-  const { fieldErrors, formError } = errorsOf(save.error, save.isError)
+  const { fieldErrors, formError } = formErrors(save, SAVE_FAILED)
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -224,14 +201,7 @@ export function AccountRolesForm({ account, onCancel, onSaved }: FormProps & { a
       {roles.length === 0 && <p className="text-sm text-gray-600">Choose at least one role.</p>}
       {fieldErrors.roles && <p className="text-sm text-red-700">{fieldErrors.roles}</p>}
       <FormError message={formError} />
-      <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-5">
-        <button type="button" onClick={onCancel} className={secondaryButton}>
-          Cancel
-        </button>
-        <button type="submit" disabled={save.isPending || roles.length === 0} className={primaryButton}>
-          {save.isPending ? 'Saving…' : 'Save roles'}
-        </button>
-      </div>
+      <FormActions submitLabel="Save roles" pending={save.isPending} disabled={roles.length === 0} onCancel={onCancel} />
     </form>
   )
 }

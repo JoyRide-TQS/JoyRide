@@ -1,16 +1,18 @@
 package ua.tqs.joyride.integration.api.operator;
 
-import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,25 +21,15 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
-import io.restassured.RestAssured;
-import io.restassured.builder.RequestSpecBuilder;
-import io.restassured.http.ContentType;
-import io.restassured.response.Response;
+import tools.jackson.databind.json.JsonMapper;
 
-import ua.tqs.joyride.TestcontainersConfiguration;
-import ua.tqs.joyride.config.ClockConfig;
-import ua.tqs.joyride.entity.Itinerary;
 import ua.tqs.joyride.entity.Notification;
 import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.Trip;
@@ -47,16 +39,16 @@ import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.Vehicle;
-import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
+import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentAlloc;
 import ua.tqs.joyride.entity.payment.PaymentMethodType;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
+import ua.tqs.joyride.entity.tourist.Itinerary;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.integration.persistence.TestData;
-import ua.tqs.joyride.repository.ItineraryRepository;
 import ua.tqs.joyride.repository.NotificationRepository;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripStatusRepository;
@@ -72,44 +64,33 @@ import ua.tqs.joyride.repository.payment.PaymentMethodRepository;
 import ua.tqs.joyride.repository.payment.PaymentRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
+import ua.tqs.joyride.repository.tourist.ItineraryRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;
+import ua.tqs.joyride.support.ApiFixtures;
+import ua.tqs.joyride.support.ApiIntegrationTest;
+import ua.tqs.joyride.support.ApiTestConfiguration;
 import ua.tqs.joyride.support.RecordingPaymentGateway;
-import ua.tqs.joyride.support.RecordingPaymentGatewayConfiguration;
-import ua.tqs.joyride.support.TestCurrentUserConfiguration;
-import ua.tqs.joyride.support.TestCurrentUserProvider;
 
 /**
  * REST API of changing and cancelling trips (SCRUM-55): {@code PUT /api/v1/company/trips/{id}} and
- * {@code PUT /api/v1/company/trips/{id}/state}, with real bookings, payments and itineraries in PostgreSQL, and a
- * recording payment gateway in place of Stripe. "Now" is 2026-12-01 09:00 UTC; the trip runs on 2026-12-02 from 16:00
- * to 17:30 UTC.
+ * {@code PUT /api/v1/company/trips/{id}/state}. Runs without outer test rollback so {@code RefundSender}'s
+ * {@code afterCommit} hook really fires and is verified through {@link RecordingPaymentGateway}. Rules are unit-tested
+ * in {@code TripChangeServiceTest} and {@code TripCancellationServiceTest}.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import({TestcontainersConfiguration.class, TestCurrentUserConfiguration.class,
-    RecordingPaymentGatewayConfiguration.class, TripChangeControllerIT.FixedClock.class})
-@SuppressWarnings("java:S1192") // the same instants and texts in several requests read better inline
+@ApiIntegrationTest
 class TripChangeControllerIT {
 
     private static final String TRIPS = "/api/v1/company/trips";
     private static final String PROBLEM_JSON = "application/problem+json";
     private static final Instant START = Instant.parse("2026-12-02T16:00:00Z");
     private static final Instant END = Instant.parse("2026-12-02T17:30:00Z");
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class FixedClock {
-
-        @Bean
-        @Primary
-        Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-12-01T09:00:00Z"), ClockConfig.PLATFORM_ZONE);
-        }
-    }
-
-    @LocalServerPort
-    private int port;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @Autowired
-    private TestCurrentUserProvider currentUser;
+    private MockMvc mvc;
+
+    @Autowired
+    private ApiFixtures fixtures;
 
     @Autowired
     private RecordingPaymentGateway gateway;
@@ -134,6 +115,9 @@ class TripChangeControllerIT {
 
     @Autowired
     private VehicleTypeRepository vehicleTypes;
+
+    @Autowired
+    private VehicleStatusRepository vehicleStatuses;
 
     @Autowired
     private DriverRepository drivers;
@@ -165,378 +149,199 @@ class TripChangeControllerIT {
     @Autowired
     private NotificationRepository notifications;
 
-    @Autowired
-    private VehicleStatusRepository vehicleStatuses;
-
     private Company companyA;
     private Company companyB;
     private Hub hubA;
     private Trip trip;
+    private Jwt operatorA;
+    private Jwt operatorB;
 
     @BeforeEach
     void setUp() {
-        RestAssured.port = port;
-        RestAssured.requestSpecification = new RequestSpecBuilder()
-            .addHeader("Authorization", "Bearer " + TestCurrentUserProvider.BEARER_TOKEN).build();
         companyA = companies.save(TestData.company());
         companyB = companies.save(TestData.company());
         hubA = hubs.save(TestData.hub(companyA, null));
+        hubA.setOpeningHours(LocalTime.of(8, 0));
+        hubA.setClosingHours(LocalTime.of(2, 0));
+        hubA = hubs.save(hubA);
         trip = trip(companyA, hubA, "Ria at sunset", START, END);
-        currentUser.logInAsOperatorOf(companyA.getId());
-        gateway.clear();
+        operatorA = fixtures.operatorOf(companyA);
+        operatorB = fixtures.operatorOf(companyB);
     }
 
     @AfterEach
     void tearDown() {
-        RestAssured.reset();
-        currentUser.logOut();
-        gateway.clear();
-        // Children before parents, for the foreign keys
-        for (String table : List.of("notification", "refund", "payment_alloc", "payment", "booking", "itinerary_trip",
-                "itinerary", "trip", "maintenance_ticket", "vehicle", "driver", "hub", "tourist", "users",
-                "company")) {
+        for (String table : List.of("notification", "refund", "payment_alloc", "payment_booking", "payment",
+                "booking", "itinerary_trip", "itinerary", "trip", "maintenance_ticket", "vehicle", "driver", "hub",
+                "tourist", "operator", "users", "company")) {
             jdbc.update("delete from " + table);
         }
     }
 
-    // ----- AC1: change the details -----
-
     @Test
-    void changesTheDetailsAndTheTripStaysScheduled() { // AC1
-        Map<String, Object> body = changes("2026-12-02T18:00:00Z", "2026-12-02T20:30:00Z", 25, "18.50");
-        body.put("title", "Ria at night");
-
-        change(body).then().statusCode(200)
-            .body("id", equalTo(trip.getId().toString()))
-            .body("title", equalTo("Ria at night"))
-            .body("scheduledStart", equalTo("2026-12-02T18:00:00Z"))
-            .body("scheduledEnd", equalTo("2026-12-02T20:30:00Z"))
-            .body("durationMinutes", equalTo(150))
-            .body("capacity", equalTo(25))
-            .body("pricePerSeat", equalTo(18.5f))
-            .body("state", equalTo("SCHEDULED"));
-
-        Trip saved = trips.findById(trip.getId()).orElseThrow();
-        assertThat(saved.getCapacity()).isEqualTo(25);
-        assertThat(saved.getPrice()).isEqualByComparingTo("18.50");
-    }
-
-    @Test
-    void refusesAnInvalidChangeAndNamesTheField() { // AC1, as when creating a trip
-        Map<String, Object> body = changes("2026-12-02T16:00:00Z", "2026-12-02T17:30:00Z", 0, "15.00");
-
-        change(body).then().statusCode(400).contentType(PROBLEM_JSON).body("errors", hasKey("capacity"));
-        assertThat(trips.findById(trip.getId()).orElseThrow().getCapacity()).isEqualTo(20);
-    }
-
-    // ----- AC2: capacity -----
-
-    @Test
-    void refusesACapacityBelowTheSeatsBooked() { // AC2
-        booking(trip, tourist(), 6, BookingState.CONFIRMED);
-        booking(trip, tourist(), 4, BookingState.CONFIRMED);
-
-        change(changes("2026-12-02T16:00:00Z", "2026-12-02T17:30:00Z", 8, "15.00"))
-            .then().statusCode(422).contentType(PROBLEM_JSON)
-            .body("detail", equalTo("The capacity cannot be lower than the 10 seats already booked."));
-        assertThat(trips.findById(trip.getId()).orElseThrow().getCapacity()).isEqualTo(20);
-    }
-
-    // ----- AC3: price -----
-
-    @Test
-    void aPriceChangeLeavesTheBookingsPricesAlone() { // AC3
-        Booking booked = booking(trip, tourist(), 2, BookingState.CONFIRMED);
-
-        change(changes("2026-12-02T16:00:00Z", "2026-12-02T17:30:00Z", 20, "25.00"))
-            .then().statusCode(200).body("pricePerSeat", equalTo(25.0f));
-
-        assertThat(bookings.findById(booked.getId()).orElseThrow().getPrice()).isEqualByComparingTo("30.00");
-    }
-
-    // ----- AC4: reschedule -----
-
-    @Test
-    void aRescheduleKeepsTheBookingsNotifiesTheTouristsAndAllowsAFullRefund() { // AC4
+    void reschedulesTripKeepsBookingPricesSetsRescheduledAtAndNotifiesTourist() throws Exception {
         Tourist tourist = tourist();
         Booking booked = booking(trip, tourist, 2, BookingState.CONFIRMED);
+        Map<String, Object> body = changes("2026-12-02T18:00:00Z", "2026-12-02T20:00:00Z", 25, "25.00");
+        body.put("title", "Ria at night");
 
-        change(changes("2026-12-02T18:00:00Z", "2026-12-02T19:30:00Z", 20, "15.00")).then().statusCode(200);
+        change(operatorA, body)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.title").value("Ria at night"))
+            .andExpect(jsonPath("$.capacity").value(25))
+            .andExpect(jsonPath("$.pricePerSeat").value(25.0));
 
         Booking after = bookings.findById(booked.getId()).orElseThrow();
         assertThat(stateOf(after)).isEqualTo(BookingState.CONFIRMED);
-        assertThat(after.getRescheduledAt()).isEqualTo(Instant.parse("2026-12-01T09:00:00Z"));
+        assertThat(after.getPrice()).isEqualByComparingTo("30.00");
+        assertThat(after.getRescheduledAt()).isEqualTo(ApiTestConfiguration.NOW);
         List<Notification> received = notifications.findByUserIdOrderByCreatedAtDesc(tourist.getUserId());
-        assertThat(received).singleElement().satisfies(notification -> {
-            assertThat(notification.getType()).isEqualTo(NotificationType.TRIP_RESCHEDULED);
-            assertThat(notification.getMessage()).contains("Ria at sunset", "rescheduled", "full refund");
+        assertThat(received).singleElement().satisfies(n -> {
+            assertThat(n.getType()).isEqualTo(NotificationType.TRIP_RESCHEDULED);
+            assertThat(n.getMessage()).contains("rescheduled", "full refund");
         });
     }
 
-    // ----- AC5: the assigned vehicle and driver must be free -----
-
     @Test
-    void refusesARescheduleThatClashesWithAnotherTripOfTheVehicle() { // AC5
-        Vehicle vehicle = vehicle(companyA, "BUS-01");
-        assign(trip, vehicle, driver(companyA, "Ana", "Sample", "AV-000001"));
-        Trip other = trip(companyA, hubA, "Evening canal", Instant.parse("2026-12-02T18:00:00Z"),
-                Instant.parse("2026-12-02T19:00:00Z"));
-        assign(other, vehicle, driver(companyA, "Rui", "Sample", "AV-000002"));
-
-        change(changes("2026-12-02T17:30:00Z", "2026-12-02T18:30:00Z", 20, "15.00"))
-            .then().statusCode(422).contentType(PROBLEM_JSON)
-            .body("detail", containsString("BUS-01"))
-            .body("detail", containsString("not available"));
-        assertThat(trips.findById(trip.getId()).orElseThrow().getScheduledStart()).isEqualTo(START);
-    }
-
-    @Test
-    void refusesARescheduleThatClashesWithAnotherTripOfTheDriver() { // AC5
-        Driver driver = driver(companyA, "Ana", "Sample", "AV-000001");
-        assign(trip, vehicle(companyA, "BUS-01"), driver);
-        Trip other = trip(companyA, hubA, "Evening canal", Instant.parse("2026-12-02T18:00:00Z"),
-                Instant.parse("2026-12-02T19:00:00Z"));
-        assign(other, vehicle(companyA, "BUS-02"), driver);
-
-        change(changes("2026-12-02T17:30:00Z", "2026-12-02T18:30:00Z", 20, "15.00"))
-            .then().statusCode(422).contentType(PROBLEM_JSON)
-            .body("detail", containsString("Ana Sample"))
-            .body("detail", containsString("not available"));
-    }
-
-    @Test
-    void acceptsARescheduleRightAfterAnotherTripOfTheVehicle() { // AC5: back to back is not a clash
-        Vehicle vehicle = vehicle(companyA, "BUS-01");
-        assign(trip, vehicle, driver(companyA, "Ana", "Sample", "AV-000001"));
-        Trip other = trip(companyA, hubA, "Evening canal", Instant.parse("2026-12-02T18:00:00Z"),
-                Instant.parse("2026-12-02T19:00:00Z"));
-        assign(other, vehicle, driver(companyA, "Rui", "Sample", "AV-000002"));
-
-        change(changes("2026-12-02T19:00:00Z", "2026-12-02T20:00:00Z", 20, "15.00")).then().statusCode(200);
-    }
-
-    // ----- SCRUM-56 AC4, AC5, AC7: the assigned vehicle and driver must still fit (agreed with the PO) -----
-
-    @Test
-    void refusesAChangeTheAssignedVehicleOrDriverNoLongerFits() {
-        Driver driver = driver(companyA, "Ana", "Sample", "AV-000001");
-        driver.setLicenceExpiry(LocalDate.of(2026, 12, 2));
-        drivers.save(driver);
-        assign(trip, vehicle(companyA, "BUS-01"), driver);
-        Map<String, Object> otherHub = changes(START.toString(), END.toString(), 20, "15.00");
-        Hub ilhavo = TestData.hub(companyA, null);
-        ilhavo.setName("Ilhavo Hub");
-        otherHub.put("hubId", hubs.save(ilhavo).getId().toString());
-
-        change(changes(START.toString(), END.toString(), 21, "15.00"))
-            .then().statusCode(422).contentType(PROBLEM_JSON)
-            .body("detail", equalTo("The vehicle does not have enough seats: BUS-01 has 20, and the trip takes 21."));
-        change(otherHub)
-            .then().statusCode(422)
-            .body("detail", equalTo(
-                    "The vehicle is not at the trip's departure hub: BUS-01 is not kept at Ilhavo Hub."));
-        change(changes(START.toString(), "2026-12-03T10:00:00Z", 20, "15.00"))
-            .then().statusCode(422).body("detail", containsString("expires on 2026-12-02"));
-
-        Trip saved = trips.findById(trip.getId()).orElseThrow();
-        assertThat(saved.getCapacity()).isEqualTo(20);
-        assertThat(saved.getHub().getId()).isEqualTo(hubA.getId());
-        assertThat(saved.getScheduledEnd()).isEqualTo(END);
-    }
-
-    // ----- SCRUM-56, agreed with the PO: a vehicle out of service leaves its trips and their tourists are told -----
-
-    @Test
-    void aVehicleSentToMaintenanceKeepsTheBookingsAndTellsTheirTourists() {
+    void vehicleSentToMaintenanceWithdrawsFromTripAndNotifiesBookedTourists() throws Exception {
         Vehicle vehicle = vehicle(companyA, "BUS-01");
         vehicle.setStatus(vehicleStatuses.findByStatus(VehicleState.RESERVED).orElseThrow());
         vehicles.save(vehicle);
         assign(trip, vehicle, driver(companyA, "Ana", "Sample", "AV-000001"));
         Tourist tourist = tourist();
         Booking booked = booking(trip, tourist, 2, BookingState.CONFIRMED);
-        Tourist cancelledTourist = tourist();
-        booking(trip, cancelledTourist, 1, BookingState.CANCELLED);
 
-        // SCRUM-66: only a maintenance ticket puts a vehicle into maintenance
-        given().contentType(ContentType.JSON)
-            .body(Map.of("vehicleId", vehicle.getId().toString(), "title", "Broken engine", "priority", "HIGH"))
-            .when().post("/api/v1/maintenance-tickets")
-            .then().statusCode(201);
+        mvc.perform(fixtures.as(operatorA, post("/api/v1/maintenance-tickets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(Map.of("vehicleId", vehicle.getId().toString(),
+                    "title", "Broken engine", "priority", "HIGH")))))
+            .andExpect(status().isCreated());
 
         assertThat(trips.findById(trip.getId()).orElseThrow().getVehicle()).isNull();
         assertThat(stateOf(bookings.findById(booked.getId()).orElseThrow())).isEqualTo(BookingState.CONFIRMED);
         assertThat(notifications.findByUserIdOrderByCreatedAtDesc(tourist.getUserId())).singleElement()
-            .satisfies(notification -> {
-                assertThat(notification.getType()).isEqualTo(NotificationType.TRIP_VEHICLE_WITHDRAWN);
-                assertThat(notification.getTrip().getId()).isEqualTo(trip.getId());
-                assertThat(notification.getMessage()).contains("Ria at sunset", "taken out of service");
-            });
-        assertThat(notifications.findByUserIdOrderByCreatedAtDesc(cancelledTourist.getUserId())).isEmpty();
-    }
-
-    // ----- AC6: cancel -----
-
-    @Test
-    void cancelsTheTripAndFreesItsVehicleAndDriver() { // AC6
-        assign(trip, vehicle(companyA, "BUS-01"), driver(companyA, "Ana", "Sample", "AV-000001"));
-
-        cancel(trip).then().statusCode(200)
-            .body("state", equalTo("CANCELLED"))
-            .body("vehicleId", nullValue())
-            .body("driverId", nullValue())
-            .body("visibleToTourists", equalTo(false));
-
-        Trip saved = trips.findById(trip.getId()).orElseThrow();
-        assertThat(tripStatuses.findById(saved.getStatus().getId()).orElseThrow().getStatus())
-                .isEqualTo(TripState.CANCELLED);
-        assertThat(saved.getVehicle()).isNull();
-        assertThat(saved.getDriver()).isNull();
+            .satisfies(n -> assertThat(n.getType()).isEqualTo(NotificationType.TRIP_VEHICLE_WITHDRAWN));
     }
 
     @Test
-    void onlyCancellingIsAllowedThroughTheState() {
-        given().contentType(ContentType.JSON).body(Map.of("state", "COMPLETED"))
-            .when().put(TRIPS + "/" + trip.getId() + "/state")
-            .then().statusCode(422).contentType(PROBLEM_JSON);
-        given().contentType(ContentType.JSON).body(Map.of())
-            .when().put(TRIPS + "/" + trip.getId() + "/state")
-            .then().statusCode(400).body("errors", hasKey("state"));
-    }
-
-    // ----- AC7, AC8: bookings -----
-
-    @Test
-    void refundsAndNotifiesTheBookingsPaidOnline() { // AC7
-        Tourist tourist = tourist();
-        Booking paidOnline = booking(trip, tourist, 3, BookingState.CONFIRMED);
+    void cancelsTripFreesResourcesRefundsOnlineBookingsAndLeavesOtherItineraryTripsConfirmed() throws Exception {
+        Vehicle vehicle = vehicle(companyA, "BUS-01");
+        vehicle.setStatus(vehicleStatuses.findByStatus(VehicleState.RESERVED).orElseThrow());
+        vehicles.save(vehicle);
+        assign(trip, vehicle, driver(companyA, "Ana", "Sample", "AV-000001"));
+        Tourist onlineTourist = tourist();
+        Booking paidOnline = booking(trip, onlineTourist, 3, BookingState.CONFIRMED);
         payment(paidOnline, PaymentMethodType.CARD);
 
-        cancel(trip).then().statusCode(200);
-
-        assertThat(stateOf(bookings.findById(paidOnline.getId()).orElseThrow())).isEqualTo(BookingState.CANCELLED);
-        assertThat(gateway.refunds()).containsExactly(
-                new RecordingPaymentGateway.Refund(paidOnline.getId(), new BigDecimal("45.00")));
-        assertThat(notifications.findByUserIdOrderByCreatedAtDesc(tourist.getUserId())).singleElement()
-                .satisfies(notification -> {
-                    assertThat(notification.getType()).isEqualTo(NotificationType.TRIP_CANCELLED);
-                    assertThat(notification.getMessage()).contains("Ria at sunset", "cancelled", "refund");
-                });
-    }
-
-    @Test
-    void cancelsTheUnpaidAndPayInPersonBookingsWithoutARefund() { // AC8
-        Tourist unpaidTourist = tourist();
-        Booking unpaid = booking(trip, unpaidTourist, 1, BookingState.PENDING_PAYMENT);
         Tourist cashTourist = tourist();
-        Booking cash = booking(trip, cashTourist, 2, BookingState.CONFIRMED);
+        Booking cash = booking(trip, cashTourist, 1, BookingState.CONFIRMED);
         payment(cash, PaymentMethodType.CASH);
 
-        cancel(trip).then().statusCode(200);
+        Tourist expiredTourist = tourist();
+        Booking expired = booking(trip, expiredTourist, 1, BookingState.EXPIRED);
 
-        assertThat(stateOf(bookings.findById(unpaid.getId()).orElseThrow())).isEqualTo(BookingState.CANCELLED);
+        // Itinerary booking: only this trip's booking is cancelled
+        Trip otherTrip = trip(companyB, hubs.save(TestData.hub(companyB, null)), "Costa Nova",
+            Instant.parse("2026-12-02T19:00:00Z"), Instant.parse("2026-12-02T20:00:00Z"));
+        Itinerary itinerary = itineraries.save(TestData.itinerary(
+            users.findById(onlineTourist.getUserId()).orElseThrow(), companyA));
+        Booking otherItineraryBooking = booking(otherTrip, onlineTourist, 2, BookingState.CONFIRMED);
+        paidOnline.setItinerary(itinerary);
+        otherItineraryBooking.setItinerary(itinerary);
+        bookings.saveAll(List.of(paidOnline, otherItineraryBooking));
+        payment(otherItineraryBooking, PaymentMethodType.MB_WAY);
+
+        cancel(operatorA, trip)
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("CANCELLED"))
+            .andExpect(jsonPath("$.vehicleId").value(nullValue()))
+            .andExpect(jsonPath("$.driverId").value(nullValue()))
+            .andExpect(jsonPath("$.visibleToTourists").value(false));
+
+        Trip savedTrip = trips.findById(trip.getId()).orElseThrow();
+        assertThat(tripStatuses.findById(savedTrip.getStatus().getId()).orElseThrow().getStatus())
+            .isEqualTo(TripState.CANCELLED);
+        assertThat(savedTrip.getVehicle()).isNull();
+        assertThat(savedTrip.getDriver()).isNull();
+        assertThat(vehicleStatuses.findById(vehicles.findById(vehicle.getId()).orElseThrow().getStatus().getId())
+            .orElseThrow().getStatus()).isEqualTo(VehicleState.AVAILABLE);
+        assertThat(stateOf(bookings.findById(paidOnline.getId()).orElseThrow())).isEqualTo(BookingState.CANCELLED);
         assertThat(stateOf(bookings.findById(cash.getId()).orElseThrow())).isEqualTo(BookingState.CANCELLED);
-        assertThat(gateway.refunds()).isEmpty();
-        for (Tourist tourist : List.of(unpaidTourist, cashTourist)) {
-            assertThat(notifications.findByUserIdOrderByCreatedAtDesc(tourist.getUserId())).singleElement()
-                    .satisfies(notification -> assertThat(notification.getMessage())
-                            .contains("cancelled").doesNotContain("refund"));
-        }
-    }
-
-    @Test
-    void leavesExpiredAndCancelledBookingsAlone() { // AC7, AC8: only the bookings still active
-        Tourist tourist = tourist();
-        Booking expired = booking(trip, tourist, 1, BookingState.EXPIRED);
-
-        cancel(trip).then().statusCode(200);
-
         assertThat(stateOf(bookings.findById(expired.getId()).orElseThrow())).isEqualTo(BookingState.EXPIRED);
-        assertThat(notifications.findByUserIdOrderByCreatedAtDesc(tourist.getUserId())).isEmpty();
+        assertThat(stateOf(bookings.findById(otherItineraryBooking.getId()).orElseThrow()))
+            .isEqualTo(BookingState.CONFIRMED);
+        assertThat(gateway.refunds()).containsExactly(
+            new RecordingPaymentGateway.Refund(paidOnline.getId(), new BigDecimal("45.00")));
+        assertThat(notifications.findByUserIdOrderByCreatedAtDesc(onlineTourist.getUserId())).singleElement()
+            .satisfies(n -> assertThat(n.getType()).isEqualTo(NotificationType.TRIP_CANCELLED));
+        assertThat(notifications.findByUserIdOrderByCreatedAtDesc(expiredTourist.getUserId())).isEmpty();
     }
-
-    // ----- AC9: itineraries -----
 
     @Test
-    void cancelsOnlyTheItinerarysBookingOfThisTrip() { // AC9
-        Tourist tourist = tourist();
-        Trip otherCompanysTrip = trip(companyB, hubs.save(TestData.hub(companyB, null)), "Costa Nova by tuk-tuk",
-                Instant.parse("2026-12-02T19:00:00Z"), Instant.parse("2026-12-02T20:00:00Z"));
-        Itinerary itinerary = itineraries.save(TestData.itinerary(users.findById(tourist.getUserId()).orElseThrow(),
-                companyA));
-        Booking ours = booking(trip, tourist, 2, BookingState.CONFIRMED);
-        Booking theirs = booking(otherCompanysTrip, tourist, 2, BookingState.CONFIRMED);
-        ours.setItinerary(itinerary);
-        theirs.setItinerary(itinerary);
-        bookings.saveAll(List.of(ours, theirs));
-        payment(ours, PaymentMethodType.MB_WAY);
-        payment(theirs, PaymentMethodType.MB_WAY);
+    void mapsValidationAndRepresentativeRuleRefusalsOnChangeAndCancel() throws Exception {
+        // 400: invalid capacity & missing state
+        change(operatorA, changes(START.toString(), END.toString(), 0, "15.00"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors", hasKey("capacity")));
+        mvc.perform(fixtures.as(operatorA, put(TRIPS + "/" + trip.getId() + "/state")
+                .contentType(MediaType.APPLICATION_JSON).content("{}")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors", hasKey("state")));
 
-        cancel(trip).then().statusCode(200);
+        // 422: capacity below booked seats
+        booking(trip, tourist(), 6, BookingState.CONFIRMED);
+        change(operatorA, changes(START.toString(), END.toString(), 4, "15.00"))
+            .andExpect(status().isUnprocessableContent())
+            .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
+            .andExpect(jsonPath("$.detail", containsString("6 seats")));
 
-        assertThat(stateOf(bookings.findById(ours.getId()).orElseThrow())).isEqualTo(BookingState.CANCELLED);
-        assertThat(stateOf(bookings.findById(theirs.getId()).orElseThrow())).isEqualTo(BookingState.CONFIRMED);
-        assertThat(gateway.refunds()).extracting(RecordingPaymentGateway.Refund::bookingId)
-                .containsExactly(ours.getId());
-    }
+        // 422: reschedule clashing with another trip of the assigned vehicle
+        Vehicle bus = vehicle(companyA, "BUS-01");
+        assign(trip, bus, driver(companyA, "Ana", "Sample", "AV-000001"));
+        Trip other = trip(companyA, hubA, "Evening", Instant.parse("2026-12-02T18:00:00Z"),
+            Instant.parse("2026-12-02T19:00:00Z"));
+        assign(other, bus, driver(companyA, "Rui", "Sample", "AV-000002"));
+        change(operatorA, changes("2026-12-02T17:30:00Z", "2026-12-02T18:30:00Z", 20, "15.00"))
+            .andExpect(status().isUnprocessableContent())
+            .andExpect(jsonPath("$.detail", containsString("BUS-01")));
 
-    // ----- AC10, AC11: only the company's scheduled trips -----
-
-    @ParameterizedTest
-    @EnumSource(value = TripState.class, names = {"IN_PROGRESS", "COMPLETED", "CANCELLED"})
-    void refusesToChangeOrCancelATripThatIsNotScheduled(TripState state) { // AC10
-        trip.setStatus(tripStatuses.findByStatus(state).orElseThrow());
+        // 422: non-scheduled trip cannot be changed or cancelled
+        trip.setStatus(tripStatuses.findByStatus(TripState.COMPLETED).orElseThrow());
         trips.save(trip);
-
-        change(changes("2026-12-02T18:00:00Z", "2026-12-02T19:30:00Z", 30, "15.00"))
-            .then().statusCode(422).contentType(PROBLEM_JSON);
-        cancel(trip).then().statusCode(422).contentType(PROBLEM_JSON);
-
-        Trip unchanged = trips.findById(trip.getId()).orElseThrow();
-        assertThat(unchanged.getCapacity()).isEqualTo(20);
-        assertThat(unchanged.getScheduledStart()).isEqualTo(START);
-        assertThat(tripStatuses.findById(unchanged.getStatus().getId()).orElseThrow().getStatus()).isEqualTo(state);
+        cancel(operatorA, trip).andExpect(status().isUnprocessableContent());
     }
 
     @Test
-    void refusesToChangeOrCancelATripOfAnotherCompany() { // AC11
-        currentUser.logInAsOperatorOf(companyB.getId());
+    void enforcesOwnershipNotFoundAndOperatorRole() throws Exception {
+        change(operatorB, changes("2026-12-02T18:00:00Z", "2026-12-02T19:30:00Z", 20, "15.00"))
+            .andExpect(status().isForbidden());
+        cancel(operatorB, trip).andExpect(status().isForbidden());
 
-        change(changes("2026-12-02T18:00:00Z", "2026-12-02T19:30:00Z", 30, "15.00"))
-            .then().statusCode(403).contentType(PROBLEM_JSON);
-        cancel(trip).then().statusCode(403).contentType(PROBLEM_JSON);
-
-        Trip unchanged = trips.findById(trip.getId()).orElseThrow();
-        assertThat(unchanged.getCapacity()).isEqualTo(20);
-        assertThat(tripStatuses.findById(unchanged.getStatus().getId()).orElseThrow().getStatus())
-                .isEqualTo(TripState.SCHEDULED);
+        mvc.perform(fixtures.as(operatorA, put(TRIPS + "/" + UUID.randomUUID() + "/state")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"state\": \"CANCELLED\"}")))
+            .andExpect(status().isNotFound());
+        mvc.perform(put(TRIPS + "/" + trip.getId() + "/state")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"state\": \"CANCELLED\"}"))
+            .andExpect(status().isUnauthorized());
     }
 
-    @Test
-    void aTripThatDoesNotExistIsNotFound() {
-        given().contentType(ContentType.JSON).body(changes("2026-12-02T18:00:00Z", "2026-12-02T19:30:00Z", 30, "15.00"))
-            .when().put(TRIPS + "/" + UUID.randomUUID())
-            .then().statusCode(404);
-        given().contentType(ContentType.JSON).body(Map.of("state", "CANCELLED"))
-            .when().put(TRIPS + "/" + UUID.randomUUID() + "/state")
-            .then().statusCode(404);
+    private ResultActions change(Jwt operator, Map<String, Object> body) throws Exception {
+        return mvc.perform(fixtures.as(operator, put(TRIPS + "/" + trip.getId())
+            .contentType(MediaType.APPLICATION_JSON).content(JSON.writeValueAsString(body))));
     }
 
-    // ----- Requests -----
-
-    private Response change(Map<String, Object> body) {
-        return given().contentType(ContentType.JSON).body(body).when().put(TRIPS + "/" + trip.getId());
-    }
-
-    private static Response cancel(Trip trip) {
-        return given().contentType(ContentType.JSON).body(Map.of("state", "CANCELLED"))
-            .when().put(TRIPS + "/" + trip.getId() + "/state");
+    private ResultActions cancel(Jwt operator, Trip target) throws Exception {
+        return mvc.perform(fixtures.as(operator, put(TRIPS + "/" + target.getId() + "/state")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"state\": \"CANCELLED\"}")));
     }
 
     private Map<String, Object> changes(String start, String end, int capacity, String price) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("title", "Ria at sunset");
         body.put("hubId", hubA.getId().toString());
-        body.put("route", List.of(stop("Canal Central", 40.6411, -8.6536), stop("Costa Nova", 40.6119, -8.7517)));
+        body.put("route", List.of(
+            Map.of("name", "Canal Central", "latitude", 40.6411, "longitude", -8.6536),
+            Map.of("name", "Costa Nova", "latitude", 40.6119, "longitude", -8.7517)));
         body.put("scheduledStart", start);
         body.put("scheduledEnd", end);
         body.put("capacity", capacity);
@@ -544,21 +349,11 @@ class TripChangeControllerIT {
         return body;
     }
 
-    private static Map<String, Object> stop(String name, double latitude, double longitude) {
-        Map<String, Object> stop = new LinkedHashMap<>();
-        stop.put("name", name);
-        stop.put("latitude", latitude);
-        stop.put("longitude", longitude);
-        return stop;
-    }
-
-    // ----- Data -----
-
     private Trip trip(Company company, Hub hub, String title, Instant start, Instant end) {
         Trip created = TestData.trip(company, hub, null);
         created.setTitle(title);
         created.setRoute("{\"stops\": [{\"name\": \"Canal Central\", \"lat\": 40.6411, \"lon\": -8.6536}, "
-                + "{\"name\": \"Costa Nova\", \"lat\": 40.6119, \"lon\": -8.7517}]}");
+            + "{\"name\": \"Costa Nova\", \"lat\": 40.6119, \"lon\": -8.7517}]}");
         created.setScheduledStart(start);
         created.setScheduledEnd(end);
         created.setCapacity(20);

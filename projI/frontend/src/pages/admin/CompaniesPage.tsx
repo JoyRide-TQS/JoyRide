@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CompanyForm } from '../../components/admin/CompanyForm'
-import { inputClass } from '../../components/admin/FormField'
 import { Initial } from '../../components/admin/Initial'
 import { StatusBadge } from '../../components/admin/StatusBadge'
+import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
 import { dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
-import { Dialog } from '../../components/operator/Dialog'
-import { EmptyState, LoadError, Notice, PageHeader } from '../../components/operator/PageParts'
-import { errorMessage, primaryButton, secondaryButton } from '../../components/operator/ui'
+import { Dialog } from '../../components/shared/Dialog'
+import { EmptyState, LoadError, Notice } from '../../components/shared/PageParts'
+import { primaryButton } from '../../components/shared/ui'
 import { adminKeys, listCompanies, setCompanyActive } from '../../services/admin'
 import type { Company } from '../../types/admin'
+import { inputClass } from '../../components/shared/form'
+import { apiErrorMessage } from '../../services/ApiError'
+import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 
 /** The form or confirmation on top of the page, if any. */
 type Open =
@@ -54,27 +57,27 @@ export function CompaniesPage() {
       setOpen({ kind: 'none' })
     },
     onError: (error) => {
-      setNotice({ tone: 'error', text: errorMessage(error, 'Could not change the company. Try again.') })
+      setNotice({ tone: 'error', text: apiErrorMessage(error, 'Could not change the company. Try again.') })
       setOpen({ kind: 'none' })
     },
   })
 
   const close = () => setOpen({ kind: 'none' })
+  const status = open.kind === 'status' ? open.company : null
 
   // Every company is already loaded, so the search filters them here, as the admin types
   const shown = matching(companies.data ?? [], search)
 
   return (
     <div className="mx-auto max-w-[100rem] px-6 py-10 lg:px-16">
-      <PageHeader eyebrow="Admin" title="Companies">
+      <AdminPageHeader
+        title="Companies"
+        description="The companies that offer trips on JoyRide. Each one is registered with its first operator, who then manages its hubs, vehicles, trips and services."
+      >
         <button type="button" className={primaryButton} onClick={() => setOpen({ kind: 'register' })}>
           Register company
         </button>
-      </PageHeader>
-      <p className="mt-3 max-w-2xl text-gray-600">
-        The companies that offer trips on JoyRide. Each one is registered with its first operator, who then manages its
-        hubs, vehicles, trips and services.
-      </p>
+      </AdminPageHeader>
 
       <div role="search" className="mt-6 max-w-xl">
         <label htmlFor="company-search" className="sr-only">
@@ -103,10 +106,17 @@ export function CompaniesPage() {
           <LoadError title="Could not load the companies" error={companies.error} onRetry={() => void companies.refetch()} />
         )}
         {companies.data && companies.data.length === 0 && (
-          <EmptyState title="No companies yet" text="Register the first company and its operator." />
+          <EmptyState title="No companies yet" text="Register the first company, with its operator.">
+            <button type="button" className={primaryButton} onClick={() => setOpen({ kind: 'register' })}>
+              Register company
+            </button>
+          </EmptyState>
         )}
         {companies.data && companies.data.length > 0 && shown.length === 0 && (
-          <EmptyState title="No companies found" text={`Nothing matches “${search.trim()}”.`} />
+          <EmptyState
+            title="No companies found"
+            text={`Nothing matches “${search.trim()}”. Search by name, email or NIF.`}
+          />
         )}
         {shown.length > 0 && (
           <div className={tableCard}>
@@ -190,34 +200,21 @@ export function CompaniesPage() {
         )}
       </Dialog>
 
-      <Dialog
+      <ConfirmDialog
         open={open.kind === 'status'}
-        title={open.kind === 'status' ? `${open.company.active ? 'Deactivate' : 'Activate'} ${open.company.name}?` : ''}
-        onClose={close}
+        title={status ? `${status.active ? 'Deactivate' : 'Activate'} ${status.name}?` : ''}
+        confirmLabel={status?.active ? 'Deactivate' : 'Activate'}
+        pending={changeStatus.isPending}
+        danger={status?.active}
+        onCancel={close}
+        onConfirm={() => status && changeStatus.mutate(status)}
       >
-        {open.kind === 'status' && (
-          <div className="space-y-5">
-            <p className="text-gray-700">
-              {open.company.active
-                ? 'Its operators will no longer be able to log in, and its trips leave the search filters.'
-                : 'Its operators will be able to log in again.'}
-            </p>
-            <div className="flex flex-wrap justify-end gap-3">
-              <button type="button" className={secondaryButton} onClick={close}>
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={primaryButton}
-                disabled={changeStatus.isPending}
-                onClick={() => changeStatus.mutate(open.company)}
-              >
-                {changeStatus.isPending ? 'Saving…' : open.company.active ? 'Deactivate' : 'Activate'}
-              </button>
-            </div>
-          </div>
-        )}
-      </Dialog>
+        <p className="text-gray-700">
+          {status?.active
+            ? 'Its operators will no longer be able to log in, and its trips leave the search filters.'
+            : 'Its operators will be able to log in again.'}
+        </p>
+      </ConfirmDialog>
     </div>
   )
 }

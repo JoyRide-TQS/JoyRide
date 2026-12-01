@@ -1,13 +1,16 @@
 package ua.tqs.joyride.unit.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -20,12 +23,15 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.NotificationResponse;
+import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.Notification;
 import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.Tourist;
+import ua.tqs.joyride.exception.ResourceNotFoundException;
+import ua.tqs.joyride.repository.admin.AdminRepository;
 import ua.tqs.joyride.repository.NotificationRepository;
 import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
@@ -45,13 +51,16 @@ class NotificationServiceTest {
     private NotificationRepository notifications;
 
     @Mock
+    private AdminRepository admins;
+
+    @Mock
     private CurrentUserProvider currentUser;
 
     private NotificationService service;
 
     @BeforeEach
     void setUp() {
-        service = new NotificationService(notifications, currentUser, Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
+        service = new NotificationService(notifications, admins, currentUser, Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
     }
 
     @Test
@@ -69,6 +78,22 @@ class NotificationServiceTest {
         verify(notifications).save(argThat(saved -> saved.getUser() == user && saved.getTrip() == trip
                 && saved.getType() == NotificationType.TRIP_CANCELLED
                 && "The trip was cancelled.".equals(saved.getMessage()) && NOW.equals(saved.getCreatedAt())));
+    }
+
+    /** SCRUM-46 AC5: every admin is told, without a trip. */
+    @Test
+    void notifiesEveryAdmin() {
+        User first = withId(new User());
+        User second = withId(new User());
+        when(admins.findAll()).thenReturn(List.of(admin(first), admin(second)));
+
+        service.notifyAdmins(NotificationType.SYSTEM_COMPONENT_DOWN, "Database is down.");
+
+        verify(notifications, times(2)).save(argThat(saved -> saved.getTrip() == null
+                && saved.getType() == NotificationType.SYSTEM_COMPONENT_DOWN
+                && "Database is down.".equals(saved.getMessage()) && NOW.equals(saved.getCreatedAt())));
+        verify(notifications).save(argThat(saved -> saved.getUser() == first));
+        verify(notifications).save(argThat(saved -> saved.getUser() == second));
     }
 
     @Test
@@ -90,6 +115,28 @@ class NotificationServiceTest {
         assertThat(listed.get(0).createdAt()).isEqualTo(NOW);
     }
 
+    @Test
+    void marksMyNotificationAsRead() {
+        UUID userId = UUID.randomUUID();
+        when(currentUser.currentUser()).thenReturn(new CurrentUser(userId, null, Set.of(Role.TOURIST)));
+        Notification mine = notification(withId(new Trip()), NotificationType.TRIP_CANCELLED, "Cancelled.", NOW);
+        when(notifications.findByIdAndUserId(mine.getId(), userId)).thenReturn(Optional.of(mine));
+
+        service.markRead(mine.getId());
+
+        assertThat(mine.isRead()).isTrue();
+    }
+
+    @Test
+    void aNotificationThatIsNotMineIsNotFound() {
+        UUID userId = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        when(currentUser.currentUser()).thenReturn(new CurrentUser(userId, null, Set.of(Role.TOURIST)));
+        when(notifications.findByIdAndUserId(id, userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.markRead(id)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
     private static Notification notification(Trip trip, NotificationType type, String message, Instant at) {
         Notification notification = withId(new Notification());
         notification.setTrip(trip);
@@ -97,6 +144,12 @@ class NotificationServiceTest {
         notification.setMessage(message);
         notification.setCreatedAt(at);
         return notification;
+    }
+
+    private static Admin admin(User user) {
+        Admin admin = new Admin();
+        admin.setUser(user);
+        return admin;
     }
 
     private static <T> T withId(T entity) {

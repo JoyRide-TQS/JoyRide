@@ -1,5 +1,5 @@
 import { Link, useCanGoBack, useRouter } from '@tanstack/react-router'
-import { ChevronIcon } from '../icons'
+import { ChevronIcon } from '../../shared/icons'
 
 const LINK_CLASS =
   'inline-flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-navy'

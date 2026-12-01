@@ -7,15 +7,19 @@
 #                     (pull requests and main only: SonarCloud analyses no other branch)
 #   dependency-check  OWASP Dependency-Check on the Maven dependencies (fails on CVSS >= 7)
 #   container-scan    builds the backend Docker image and scans it with Trivy (fails on HIGH/CRITICAL)
+#   xray-script-test  tests of projI/import-to-xray.ps1 against an imitation of Xray and Jira
 # Push to dev or main only (a manual run only does a dry run of it):
 #   xray-import       Cucumber results imported into Xray, in the active Jira sprint (never fails the run)
 # Push to main or manual run only:
 #   e2e               Playwright end-to-end tests of the web UI against the Docker Compose stack
+# Push to main only (after all quality and security jobs pass):
+#   publish-images    builds and pushes backend, frontend and keycloak images to GHCR (sha-<commit> and latest)
 #
 # Repository secrets: SONAR_TOKEN, SONAR_HOST_URL, NVD_API_KEY, XRAY_CLIENT_ID, XRAY_CLIENT_SECRET,
 #                     JIRA_EMAIL, JIRA_API_TOKEN
 # Repository variables: SONAR_ORGANIZATION (SonarCloud only), XRAY_PROJECT_KEY (defaults to SCRUM),
-#                       JIRA_BASE_URL (defaults to https://joyride-tqs.atlassian.net), JIRA_BOARD_ID (defaults to 1)
+#                       JIRA_BASE_URL (defaults to https://joyride-tqs.atlassian.net), JIRA_BOARD_ID (defaults to 1),
+#                       STRIPE_PUBLIC_KEY (optional Stripe test publishable key built into the frontend image)
 # Failure notification: GitHub emails the author of the run when a job fails.
 
 name: CI
@@ -78,8 +82,13 @@ jobs:
       #   Failsafe  integration tests (*IT.java: Spring Boot Test, Testcontainers with PostgreSQL,
       #             REST Assured) and Cucumber scenarios
       #   JaCoCo    merges unit and integration coverage and fails below the limits in pom.xml
+      # A failing test is run again up to 2 times. One that then passes does not fail the build: it is
+      # recorded as flaky in the XML reports (flakyFailure, flakyError), which ai-triage.yml reads.
       - name: Unit tests, integration tests and coverage check
-        run: ./mvnw -B verify
+        run: >-
+          ./mvnw -B verify
+          -Dsurefire.rerunFailingTestsCount=2
+          -Dfailsafe.rerunFailingTestsCount=2
 
       # Keeps the test and coverage reports as a downloadable artifact of the run.
       - name: Upload test and coverage reports
@@ -122,7 +131,13 @@ jobs:
   # projI/import-to-xray.ps1 (PowerShell, the same script used locally) tags each scenario with the
   # key of its Test (@TEST_SCRUM-123; Xray rejects results without it), creates a Test Execution
   # named "CI #<run number> - <active sprint>" and moves it to the active sprint of the Jira board.
-  # It never imports the .feature files, which would duplicate the Tests.
+  # Before that it creates the Tests of the scenarios that have none yet (-CreateMissingTests): a
+  # temporary copy of each .feature with only those scenarios (story tags and Background kept, the
+  # Background pointing to the existing Pre-Condition), at most 50 Tests per run. A scenario that
+  # has a Test is never sent, so no Test is duplicated. A scenario still without a single Test is
+  # left out of the Test Execution with a warning; the rest is imported. The job summary lists the
+  # Tests created, the scenarios linked and left out, the Test Execution and its sprint.
+  # One import at a time (concurrency), so two pushes never create the same Tests twice.
   # Push to dev or main only: one Test Execution per push (each merged pull request), none for pull
   # requests (whose runs from forks have no secrets). It also runs when tests failed, so that the
   # failures reach Xray. Xray or Jira being down leaves a warning and never fails the run.
@@ -135,6 +150,9 @@ jobs:
       !cancelled() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' &&
       (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')))
     runs-on: ubuntu-latest
+    concurrency:
+      group: xray-import
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
 
@@ -170,13 +188,25 @@ jobs:
             Write-Host "::warning::XRAY_CLIENT_ID and XRAY_CLIENT_SECRET are not set; the results were not imported into Xray."
             exit 0
           }
-          ./projI/import-to-xray.ps1 -OnlyResults -CucumberJson $results.FullName -ProjectKey $env:XRAY_PROJECT_KEY `
+          ./projI/import-to-xray.ps1 -OnlyResults -CreateMissingTests -CucumberJson $results.FullName -ProjectKey $env:XRAY_PROJECT_KEY `
             -JiraBaseUrl $env:JIRA_BASE_URL -BoardId $env:JIRA_BOARD_ID -SummaryPrefix "CI #$env:GITHUB_RUN_NUMBER" `
             -DryRun:($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch')
 
       - name: Warn that the results did not reach Xray
         if: steps.reports.outcome == 'failure' || steps.xray.outcome == 'failure'
         run: echo "::warning::The Cucumber results of this run were not imported into Xray (see the steps above). The tests and the quality gate are not affected."
+
+  # Tests of projI/import-to-xray.ps1 (projI/xray-import-test): the real script against an
+  # imitation of Xray and Jira (mock_xray.py) with synthetic features. No secrets, nothing real.
+  xray-script-test:
+    name: Xray import script tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run the tests of the Xray import script
+        shell: pwsh
+        run: ./projI/xray-import-test/run-tests.ps1
 
   # OWASP Dependency-Check: compares the Maven dependencies (and their transitive ones)
   # with the known vulnerabilities (CVEs) of the NVD database.
@@ -315,3 +345,60 @@ jobs:
         if: always() && steps.tests.outputs.present == 'true'
         working-directory: projI
         run: docker compose down -v
+
+  # GHCR: builds and publishes the container images of every service we own after all quality and
+  # security checks pass on main. Continuous deployment (.github/workflows/cd.yml) pulls the
+  # sha-<commit> tag on the VM.
+  publish-images:
+    name: Publish images (${{ matrix.service }})
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [lint, build, dependency-check, container-scan, xray-script-test, e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: backend
+            context: projI/backend
+          - service: frontend
+            context: projI/frontend
+          - service: keycloak
+            context: projI/keycloak-theme
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check whether commit is current tip of main
+        id: tip
+        run: |
+          git fetch origin main
+          if [ "${{ github.sha }}" = "$(git rev-parse origin/main)" ]; then
+            echo "is_tip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Commit ${{ github.sha }} is behind origin/main; skipping :latest tag."
+            echo "is_tip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.service }} image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ghcr.io/joyride-tqs/joyride-${{ matrix.service }}:sha-${{ github.sha }}
+            ${{ steps.tip.outputs.is_tip == 'true' && format('ghcr.io/joyride-tqs/joyride-{0}:latest', matrix.service) || '' }}
+          build-args: ${{ matrix.service == 'frontend' && format('STRIPE_PUBLIC_KEY={0}', vars.STRIPE_PUBLIC_KEY) || '' }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}

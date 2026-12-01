@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import io.cucumber.java.After;
@@ -19,7 +20,9 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.restassured.RestAssured;
 import io.restassured.builder.RequestSpecBuilder;
+import io.restassured.config.HeaderConfig;
 import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 
 import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.User;
@@ -27,7 +30,7 @@ import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.integration.persistence.TestData;
-import ua.tqs.joyride.repository.AdminRepository;
+import ua.tqs.joyride.repository.admin.AdminRepository;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.UserRepository;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
@@ -191,6 +194,19 @@ public class CommonSteps {
         assertThat(response.<String>path("detail")).isNotBlank();
     }
 
+    @Then("the request is refused with a validation error")
+    public void theRequestIsRefusedWithAValidationError() {
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.<Map<String, String>>path("errors")).isNotEmpty();
+    }
+
+    /** A refused request whose answer names the field that is missing or invalid. */
+    @Then("I am told the field {string} is missing/invalid")
+    public void iAmToldTheFieldIsMissingOrInvalid(String field) {
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.<String>path("errors." + field)).isNotBlank();
+    }
+
     /** The company with this name, created the first time a scenario mentions it. */
     public Company company(String name) {
         return companiesByName.computeIfAbsent(name, key -> {
@@ -232,6 +248,12 @@ public class CommonSteps {
         return response;
     }
 
+    /** The last response, after checking that it succeeded (200). */
+    Response okResponse() {
+        HttpAssertions.assertStatus(response, 200);
+        return response;
+    }
+
     public void setResponse(Response response) {
         this.response = response;
     }
@@ -242,6 +264,16 @@ public class CommonSteps {
      */
     public String anotherTouristAuthorization() {
         return "Bearer " + issueToken(saveTourist(), "TOURIST").getTokenValue();
+    }
+
+    /**
+     * A request as another tourist: their token replaces the logged-in user's for this request only.
+     */
+    RequestSpecification asAnotherTourist() {
+        return RestAssured.given()
+                .config(RestAssured.config().headerConfig(
+                        HeaderConfig.headerConfig().overwriteHeadersWithName(HttpHeaders.AUTHORIZATION)))
+                .header(HttpHeaders.AUTHORIZATION, anotherTouristAuthorization());
     }
 
     /** The value of the {@code Authorization} header for this user's requests, with this role (e.g. TOURIST). */

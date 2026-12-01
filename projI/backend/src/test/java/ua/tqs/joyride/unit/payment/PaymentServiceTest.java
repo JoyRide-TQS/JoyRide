@@ -40,8 +40,8 @@ import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.tourist.PaymentDetailsResponse;
 import ua.tqs.joyride.dto.tourist.PaymentRequest;
 import ua.tqs.joyride.dto.tourist.PaymentResponse;
-import ua.tqs.joyride.entity.Itinerary;
-import ua.tqs.joyride.entity.ItineraryState;
+import ua.tqs.joyride.entity.tourist.Itinerary;
+import ua.tqs.joyride.entity.tourist.ItineraryState;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.payment.Payment;
@@ -55,7 +55,7 @@ import ua.tqs.joyride.entity.tourist.BookingStatus;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
-import ua.tqs.joyride.repository.ItineraryRepository;
+import ua.tqs.joyride.repository.tourist.ItineraryRepository;
 import ua.tqs.joyride.repository.payment.PaymentAllocRepository;
 import ua.tqs.joyride.repository.payment.PaymentMethodRepository;
 import ua.tqs.joyride.repository.payment.PaymentRepository;
@@ -67,6 +67,7 @@ import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.payment.PaymentGatewayPort;
 import ua.tqs.joyride.service.payment.PaymentGatewayPort.GatewayCharge;
+import ua.tqs.joyride.service.payment.PaymentReceiptSender;
 import ua.tqs.joyride.service.payment.PaymentService;
 
 /**
@@ -112,6 +113,9 @@ class PaymentServiceTest {
     @Mock
     private CurrentUserProvider currentUser;
 
+    @Mock
+    private PaymentReceiptSender receipts;
+
     private final Company riaTours = company("Ria Tours");
     private final Company tukAveiro = company("Tuk Aveiro");
     private final Company costaNovaGo = company("Costa Nova Go");
@@ -128,7 +132,7 @@ class PaymentServiceTest {
         lenient().when(payments.findFirstByBookingsIdAndStatus(any(), any())).thenReturn(Optional.empty());
         lenient().when(gateway.charge(any(), any(), any())).thenReturn(new GatewayCharge(INTENT_ID, CLIENT_SECRET));
         service = new PaymentService(payments, allocations, bookings, statuses, itineraries, methods, tourists,
-                gateway, currentUser, Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
+                gateway, currentUser, receipts, Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
     }
 
     @Nested
@@ -556,6 +560,49 @@ class PaymentServiceTest {
             verify(gateway, never()).refund(any(), any(), any());
         }
 
+        /** SCRUM-279: a successful payment's receipt is emailed. */
+        @Test
+        void asksForItsReceiptToBeEmailed() {
+            Payment payment = lockedPayment(PaymentStatus.PENDING, pending(riaTours, "30.00", NOW));
+
+            service.paymentConfirmed(payment.getId());
+
+            verify(receipts).sendAfterCommit(payment);
+        }
+
+        /** SCRUM-279: a payment refunded because it came too late bought nothing, so it has no receipt. */
+        @Test
+        void aRejectedPaymentHasNoReceipt() {
+            Payment payment = lockedPayment(PaymentStatus.PENDING,
+                    pending(riaTours, "30.00", NOW.minus(TIME_TO_PAY).minusSeconds(1)));
+
+            service.paymentConfirmed(payment.getId());
+
+            verifyNoInteractions(receipts);
+        }
+
+        /** SCRUM-72 AC1, AC5: the revenue dashboard counts a payment on the day Stripe confirmed it. */
+        @Test
+        void recordsWhenThePaymentWasConfirmed() {
+            Booking booking = pending(riaTours, "30.00", NOW.minus(Duration.ofMinutes(5)));
+            Payment payment = lockedPayment(PaymentStatus.PENDING, booking);
+
+            service.paymentConfirmed(payment.getId());
+
+            assertThat(payment.getConfirmedAt()).isEqualTo(NOW);
+        }
+
+        /** SCRUM-72 AC7: a payment refunded because its hold expired was never revenue. */
+        @Test
+        void aRejectedPaymentIsNeverConfirmed() {
+            Booking booking = pending(riaTours, "30.00", NOW.minus(TIME_TO_PAY).minusSeconds(1));
+            Payment payment = lockedPayment(PaymentStatus.PENDING, booking);
+
+            service.paymentConfirmed(payment.getId());
+
+            assertThat(payment.getConfirmedAt()).isNull();
+        }
+
         /** BR25: what each company gets is recorded, and it adds up to the amount paid. */
         @Test
         void recordsThePartOfEachCompany() {
@@ -599,6 +646,7 @@ class PaymentServiceTest {
             assertThat(booking.getCode()).isEqualTo(code);
             assertThat(payment.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
             verify(allocations, times(1)).saveAll(anyList());
+            verify(receipts, times(1)).sendAfterCommit(payment);
             verify(gateway, never()).refund(any(), any(), any());
             verify(gateway, never()).charge(any(), any(), any());
         }

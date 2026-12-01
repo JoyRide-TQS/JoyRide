@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -20,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import ua.tqs.joyride.dto.tourist.PaymentDetailsResponse;
 import ua.tqs.joyride.dto.tourist.PaymentRequest;
 import ua.tqs.joyride.dto.tourist.PaymentResponse;
-import ua.tqs.joyride.entity.Itinerary;
-import ua.tqs.joyride.entity.ItineraryState;
+import ua.tqs.joyride.entity.tourist.Itinerary;
+import ua.tqs.joyride.entity.tourist.ItineraryState;
 import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentChannel;
 import ua.tqs.joyride.entity.payment.PaymentMethodType;
@@ -31,7 +30,7 @@ import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.entity.tourist.BookingStatus;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
-import ua.tqs.joyride.repository.ItineraryRepository;
+import ua.tqs.joyride.repository.tourist.ItineraryRepository;
 import ua.tqs.joyride.repository.payment.PaymentAllocRepository;
 import ua.tqs.joyride.repository.payment.PaymentMethodRepository;
 import ua.tqs.joyride.repository.payment.PaymentRepository;
@@ -45,7 +44,8 @@ import ua.tqs.joyride.service.tourist.BookingService;
  * Paying bookings online (SCRUM-62). The tourist starts a payment of a {@code PENDING_PAYMENT} booking, or of every
  * booking of an itinerary in one step (BR25), within its 15 minutes to pay (BR15). Stripe then reports the result
  * through its webhook: a booking is confirmed only after a successful payment, and a repeated report has no further
- * effect (BR24). A payment reported after the hold expired is rejected and refunded automatically.
+ * effect (BR24). A payment reported after the hold expired is rejected and refunded automatically. A confirmed
+ * payment's receipt is emailed to the tourist (SCRUM-279).
  */
 @Service
 @Transactional
@@ -67,12 +67,14 @@ public class PaymentService {
     private final TouristRepository tourists;
     private final PaymentGatewayPort gateway;
     private final CurrentUserProvider currentUser;
+    private final PaymentReceiptSender receipts;
     private final Clock clock;
 
-    @SuppressWarnings("java:S107") // the repositories of a payment and its bookings, the gateway and the clock
+    @SuppressWarnings("java:S107") // a payment's repositories, the gateway, the receipt email and the clock
     public PaymentService(PaymentRepository payments, PaymentAllocRepository allocations, BookingRepository bookings,
             BookingStatusRepository statuses, ItineraryRepository itineraries, PaymentMethodRepository methods,
-            TouristRepository tourists, PaymentGatewayPort gateway, CurrentUserProvider currentUser, Clock clock) {
+            TouristRepository tourists, PaymentGatewayPort gateway, CurrentUserProvider currentUser,
+            PaymentReceiptSender receipts, Clock clock) {
         this.payments = payments;
         this.allocations = allocations;
         this.bookings = bookings;
@@ -82,6 +84,7 @@ public class PaymentService {
         this.tourists = tourists;
         this.gateway = gateway;
         this.currentUser = currentUser;
+        this.receipts = receipts;
         this.clock = clock;
     }
 
@@ -144,13 +147,7 @@ public class PaymentService {
     public PaymentDetailsResponse getPayment(UUID paymentId) {
         Payment payment = payments.findByIdAndTouristUserId(paymentId, touristId())
                 .orElseThrow(() -> new ResourceNotFoundException("Payment " + paymentId + " not found."));
-        List<PaymentDetailsResponse.PaidBooking> paid = payment.getBookings().stream()
-                .sorted(Comparator.comparing(booking -> booking.getTrip().getScheduledStart()))
-                .map(booking -> new PaymentDetailsResponse.PaidBooking(booking.getId(),
-                        booking.getStatus().getStatus(), booking.getCode(), booking.getTrip().getTitle(),
-                        booking.getTrip().getScheduledStart(), booking.getPrice()))
-                .toList();
-        return new PaymentDetailsResponse(payment.getId(), payment.getAmount(), payment.getStatus(), paid);
+        return PaymentDetailsResponse.from(payment);
     }
 
     /**
@@ -173,7 +170,7 @@ public class PaymentService {
         bookings.lockAllOfPayment(paymentId);
         Instant now = clock.instant();
         if (payment.getBookings().stream().allMatch(booking -> isWaitingForPayment(booking, now))) {
-            confirm(payment);
+            confirm(payment, now);
         } else {
             reject(payment, now);
         }
@@ -273,13 +270,15 @@ public class PaymentService {
 
     // ----- Stripe's report -----
 
-    private void confirm(Payment payment) {
+    private void confirm(Payment payment, Instant now) {
         for (Booking booking : payment.getBookings()) {
             booking.setStatus(status(BookingState.CONFIRMED));
             booking.setCode(newBookingCode());
         }
         payment.setStatus(PaymentStatus.SUCCEEDED);
+        payment.setConfirmedAt(now);
         allocations.saveAll(PaymentSplit.allocate(payment, payment.getBookings()));
+        receipts.sendAfterCommit(payment);
     }
 
     /** The money is given back whole; bookings past their time to pay are marked EXPIRED (BR15). */

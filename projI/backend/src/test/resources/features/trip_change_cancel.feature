@@ -6,7 +6,8 @@ Feature: Change or cancel a trip
 
     Background:
         Given the companies "Company A" and "Company B" exist
-        And "Company A" has a hub "Aveiro Hub" with a maximum of 10 vehicles, open from "09:00" to "19:00"
+        # Open until 22:00, so the new schedules below fit its opening hours (SCRUM-70 AC9)
+        And "Company A" has a hub "Aveiro Hub" with a maximum of 10 vehicles, open from "09:00" to "22:00"
         And "Company B" has a hub "Porto Hub" with a maximum of 10 vehicles, open from "09:00" to "19:00"
         And it is "2026-12-01T09:00:00Z"
         And "Company A" has a SCHEDULED trip "Ria at sunset" from the hub "Aveiro Hub", from "2026-12-02T16:00:00Z" to "2026-12-02T17:30:00Z", with 20 seats at 15.00 per seat
@@ -19,6 +20,7 @@ Feature: Change or cancel a trip
         And the trip "Ria at sunset" stays in the state SCHEDULED
 
     # AC2
+    @BR10
     Scenario: Capacity cannot drop below seats booked
         Given I am logged in as an operator of "Company A"
         And a tourist has a CONFIRMED booking of 6 seats on the trip "Ria at sunset", paid online
@@ -46,6 +48,7 @@ Feature: Change or cancel a trip
         And the tourist can cancel that booking with a full refund, whatever the usual cancellation rules
 
     # AC5
+    @BR8
     Scenario Outline: Reschedule clashes with the assigned vehicle or driver
         Given I am logged in as an operator of "Company A"
         And the trip "Ria at sunset" has the vehicle "BUS-01" and the driver "Ana Sample"
@@ -69,6 +72,7 @@ Feature: Change or cancel a trip
         And the vehicle and driver of the trip "Ria at sunset" are no longer assigned for that time slot
 
     # AC7
+    @BR17
     Scenario: Bookings paid online are refunded automatically
         Given a tourist has a CONFIRMED booking of 3 seats on the trip "Ria at sunset", paid online
         When the operator of "Company A" cancels the trip "Ria at sunset"
@@ -77,6 +81,7 @@ Feature: Change or cancel a trip
         And the tourist is notified of the cancellation and the refund
 
     # AC8
+    @BR17
     Scenario Outline: Unpaid and pay-in-person bookings are cancelled without a refund
         Given a tourist has a <state> booking of 2 seats on the trip "Ria at sunset", <payment>
         When the operator of "Company A" cancels the trip "Ria at sunset"
@@ -90,6 +95,7 @@ Feature: Change or cancel a trip
             | CONFIRMED       | paid in person |
 
     # AC9
+    @BR17
     Scenario: Cancelling a trip that belongs to an itinerary
         Given "Company B" has a SCHEDULED trip "Costa Nova by tuk-tuk" from the hub "Porto Hub", from "2026-12-02T19:00:00Z" to "2026-12-02T20:00:00Z", with 6 seats at 20.00 per seat
         And a tourist has an itinerary with CONFIRMED bookings, paid online, on the trips "Ria at sunset" and "Costa Nova by tuk-tuk"
@@ -102,7 +108,7 @@ Feature: Change or cancel a trip
         Given I am logged in as an operator of "Company A"
         And the trip "Ria at sunset" has the state <state>
         When I try to <action> the trip "Ria at sunset"
-        Then the action is rejected
+        Then the request is refused with 422
         And the trip "Ria at sunset" stays as it was
 
         Examples:
@@ -119,7 +125,7 @@ Feature: Change or cancel a trip
     Scenario Outline: Trips of other companies are not accessible
         Given I am logged in as an operator of "Company B"
         When I try to <action> the trip "Ria at sunset"
-        Then the action is denied
+        Then the request is refused with 403
         And the trip "Ria at sunset" stays as it was
 
         Examples:

@@ -33,7 +33,7 @@ const MAX_ADDRESS_LENGTH = 255
  * "Rua de Coimbra 12, 3810-084 Aveiro": the street (and number), the postcode and the place, or Nominatim's full name
  * when there is no street.
  */
-export function formatAddress(result: NominatimResponse): string | null {
+function formatAddress(result: NominatimResponse): string | null {
   const address = result.address ?? {}
   const street = address.road ?? address.pedestrian ?? address.square ?? address.footway ?? result.name
   const town = address.city ?? address.town ?? address.village ?? address.municipality

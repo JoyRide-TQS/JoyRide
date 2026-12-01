@@ -1,6 +1,5 @@
 package ua.tqs.joyride.controller.admin;
 
-import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,7 +13,6 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -25,6 +23,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 import ua.tqs.joyride.config.OpenApiConfig;
+import ua.tqs.joyride.controller.ApiResponses;
 import ua.tqs.joyride.dto.admin.CompanyRegistrationRequest;
 import ua.tqs.joyride.dto.admin.CompanyRequest;
 import ua.tqs.joyride.dto.admin.CompanyResponse;
@@ -40,9 +39,9 @@ import ua.tqs.joyride.service.admin.CompanyAdminService;
 @SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @Tag(name = "Companies (admin)", description = "Register companies with their first operator, edit and deactivate them")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not an admin",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 public class CompanyController {
 
     private final CompanyAdminService companyService;
@@ -77,9 +76,7 @@ public class CompanyController {
     @ApiResponse(responseCode = "502", description = "Keycloak could not create the account")
     public ResponseEntity<CompanyResponse> registerCompany(@Valid @RequestBody CompanyRegistrationRequest request) {
         CompanyResponse created = companyService.registerCompany(request);
-        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{id}").buildAndExpand(created.id()).toUri();
-        return ResponseEntity.created(location).body(created);
+        return ApiResponses.created(created.id(), created);
     }
 
     @PutMapping("/{id}")

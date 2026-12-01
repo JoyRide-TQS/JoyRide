@@ -15,10 +15,11 @@ import ua.tqs.joyride.dto.CurrentUserResponse;
 import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.UserProfile;
+import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.exception.BusinessRuleException;
-import ua.tqs.joyride.repository.AdminRepository;
+import ua.tqs.joyride.repository.admin.AdminRepository;
 import ua.tqs.joyride.repository.UserRepository;
 import ua.tqs.joyride.repository.operator.OperatorRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;
@@ -78,7 +79,16 @@ public class UserService {
 
         List<Role> roles = authenticated.roles().stream().sorted().toList();
         return new CurrentUserResponse(
-            user.getId(), authenticated.email(), authenticated.firstName(), authenticated.lastName(), roles);
+            user.getId(), authenticated.email(), authenticated.firstName(), authenticated.lastName(), roles,
+            authenticated.roles().contains(Role.OPERATOR) ? companyOf(user) : null);
+    }
+
+    /** The operator's company; null until an admin gives them one. */
+    private UUID companyOf(User user) {
+        return operatorRepository.findById(user.getId())
+            .map(Operator::getCompany)
+            .map(Company::getId)
+            .orElse(null);
     }
 
     /** BR1: exactly {@value #MINIMUM_TOURIST_AGE} today is accepted, one day short is refused. */

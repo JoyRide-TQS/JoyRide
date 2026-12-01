@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { useItineraryDraft } from './useItineraryDraft'
+import { useItineraryDraft } from '../../../hooks/useItineraryDraft'
 import { seatsLabel } from '../../../utils/tripFormat'
 
 /**

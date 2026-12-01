@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
-import ua.tqs.joyride.entity.ItineraryState;
+import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.tourist.Itinerary;
+import ua.tqs.joyride.entity.tourist.ItineraryState;
 
 /**
  * A tourist's itinerary (SCRUM-60).
@@ -21,4 +23,14 @@ public record ItineraryResponse(
         BigDecimal totalPrice,
         boolean bookable,
         List<ItineraryTripResponse> trips) {
+
+    public static ItineraryResponse from(Itinerary itinerary, List<ItineraryTripResponse> trips) {
+        BigDecimal pricePerPerson = itinerary.getTrips().stream()
+                .map(Trip::getPrice)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        boolean bookable = itinerary.getStatus() == ItineraryState.DRAFT && !trips.isEmpty()
+                && trips.stream().allMatch(trip -> trip.availability() == TripAvailability.AVAILABLE);
+        return new ItineraryResponse(itinerary.getId(), itinerary.getStatus(), itinerary.getSeats(),
+                pricePerPerson.multiply(BigDecimal.valueOf(itinerary.getSeats())), bookable, trips);
+    }
 }

@@ -1,8 +1,10 @@
 import { apiErrorMessage } from '../../../services/ApiError'
 import type { Itinerary } from '../../../types/itinerary'
 import { formatLongDay, formatPrice, seatsLabel } from '../../../utils/tripFormat'
-import { CalendarIcon } from '../icons'
+import { CalendarIcon } from '../../shared/icons'
 import { GroupSeats } from './GroupSeats'
+import { FormError } from '../../shared/FormParts'
+import { wideButton } from '../../shared/ui'
 
 interface ItinerarySummaryProps {
   /** The draft, or null before the tourist starts one */
@@ -58,17 +60,12 @@ export function ItinerarySummary({
         type="button"
         onClick={onBook}
         disabled={!draft?.bookable || booking}
-        className="clip-corners w-full bg-brand-navy px-6 py-3.5 text-lg font-semibold text-white hover:bg-brand-navy/85 disabled:cursor-not-allowed disabled:opacity-50"
+        className={wideButton}
       >
         {booking ? 'Booking…' : 'Book itinerary'}
       </button>
 
-      {bookError && (
-        <div role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          <p className="font-semibold">Could not book your itinerary</p>
-          <p className="mt-0.5">{apiErrorMessage(bookError, bookError.message)}</p>
-        </div>
-      )}
+      <FormError title="Could not book your itinerary" message={bookError ? apiErrorMessage(bookError, bookError.message) : null} />
 
       {draft && (
         <button

@@ -24,12 +24,14 @@ import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.support.InMemoryAccountDirectory;
 import ua.tqs.joyride.support.MutableClock;
 import ua.tqs.joyride.support.RecordingPaymentGatewayConfiguration;
+import ua.tqs.joyride.support.ScriptedProbes;
 
 /**
  * Spring context shared by all scenarios: the real application on a random port (for REST Assured; MockMvc
  * works too) with PostgreSQL (Testcontainers).
  * Keycloak is not started: {@link IssuedTokens} plays its part, handing out access tokens with the same claims, and
- * {@link InMemoryAccountDirectory} keeps the accounts the admin manages.
+ * {@link InMemoryAccountDirectory} keeps the accounts the admin manages, and {@link ScriptedProbes} stands in for the
+ * components whose health the admin monitors (SCRUM-46).
  */
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -94,6 +96,12 @@ public class CucumberSpringConfiguration {
         @Primary
         MutableClock testClock() {
             return new MutableClock(NOW, ClockConfig.PLATFORM_ZONE);
+        }
+
+        /** The components of the system health (SCRUM-46), up or down as the scenario says. */
+        @Bean
+        static ScriptedProbes scriptedProbes() {
+            return new ScriptedProbes();
         }
     }
 

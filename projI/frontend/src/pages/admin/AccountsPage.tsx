@@ -1,18 +1,23 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AccountProfileForm, AccountRolesForm, CreateAccountForm } from '../../components/admin/AccountForms'
-import { inputClass } from '../../components/admin/FormField'
 import { Initial } from '../../components/admin/Initial'
 import { StatusBadge } from '../../components/admin/StatusBadge'
+import { AdminPageHeader } from '../../components/admin/AdminPageHeader'
 import { dangerRowButton, rowButton, tableCard, tableHead, tableRow } from '../../components/admin/ui'
-import { Dialog } from '../../components/operator/Dialog'
-import { EmptyState, LoadError, Notice, PageHeader } from '../../components/operator/PageParts'
-import { errorMessage, primaryButton, secondaryButton } from '../../components/operator/ui'
+import { Dialog } from '../../components/shared/Dialog'
+import { EmptyState, LoadError, Notice } from '../../components/shared/PageParts'
+import { primaryButton, secondaryButton } from '../../components/shared/ui'
 import type { Role } from '../../contexts/AuthContext'
 import { adminKeys, listAccounts, setAccountEnabled } from '../../services/admin'
 import type { Account } from '../../types/admin'
+import { inputClass } from '../../components/shared/form'
+import { apiErrorMessage } from '../../services/ApiError'
+import { ConfirmDialog } from '../../components/shared/ConfirmDialog'
 
 const PAGE_SIZE = 20
+/** How long typing must pause before the accounts are searched. */
+const SEARCH_DELAY_MS = 300
 
 const ROLE_LABELS: Record<Role, string> = { TOURIST: 'Tourist', OPERATOR: 'Operator', ADMIN: 'Admin' }
 
@@ -56,38 +61,46 @@ export function AccountsPage() {
       setOpen({ kind: 'none' })
     },
     onError: (error) => {
-      setNotice({ tone: 'error', text: errorMessage(error, 'Could not change the account. Try again.') })
+      setNotice({ tone: 'error', text: apiErrorMessage(error, 'Could not change the account. Try again.') })
       setOpen({ kind: 'none' })
     },
   })
 
   const close = () => setOpen({ kind: 'none' })
+  const status = open.kind === 'status' ? open.account : null
   const saved = (text: string) => {
     setNotice({ tone: 'success', text })
     close()
   }
 
-  function handleSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSearch(searchText.trim())
-    setPage(0)
-  }
+  // Searches as the admin types, like the Companies page; the accounts are searched by the backend (they come in
+  // pages), so only once typing pauses
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const text = searchText.trim()
+      setSearch((current) => {
+        if (current !== text) setPage(0)
+        return text
+      })
+    }, SEARCH_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [searchText])
 
   const total = accounts.data?.total ?? 0
   const lastPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1)
 
   return (
     <div className="mx-auto max-w-[100rem] px-6 py-10 lg:px-16">
-      <PageHeader eyebrow="Admin" title="Accounts">
+      <AdminPageHeader
+        title="Accounts"
+        description="Tourists, operators and admins. Tourists sign up themselves; create operators and admins here."
+      >
         <button type="button" className={primaryButton} onClick={() => setOpen({ kind: 'create' })}>
           Create account
         </button>
-      </PageHeader>
-      <p className="mt-3 max-w-2xl text-gray-600">
-        Tourists, operators and admins. Tourists sign up themselves; create operators and admins here.
-      </p>
+      </AdminPageHeader>
 
-      <form role="search" onSubmit={handleSearch} className="mt-6 flex max-w-xl gap-3">
+      <div role="search" className="mt-6 max-w-xl">
         <label htmlFor="account-search" className="sr-only">
           Search accounts
         </label>
@@ -100,10 +113,7 @@ export function AccountsPage() {
           placeholder="Email or name"
           className={`${inputClass} mt-0 border-gray-300`}
         />
-        <button type="submit" className={secondaryButton}>
-          Search
-        </button>
-      </form>
+      </div>
 
       {notice && (
         <Notice tone={notice.tone} onDismiss={() => setNotice(null)}>
@@ -117,7 +127,15 @@ export function AccountsPage() {
           <LoadError title="Could not load the accounts" error={accounts.error} onRetry={() => void accounts.refetch()} />
         )}
         {accounts.data && accounts.data.items.length === 0 && (
-          <EmptyState title="No accounts found" text={search ? `Nothing matches “${search}”.` : undefined} />
+          search ? (
+            <EmptyState title="No accounts found" text={`Nothing matches “${search}”. Search by email or name.`} />
+          ) : (
+            <EmptyState title="No accounts yet" text="Create the first operator or admin account.">
+              <button type="button" className={primaryButton} onClick={() => setOpen({ kind: 'create' })}>
+                Create account
+              </button>
+            </EmptyState>
+          )
         )}
         {accounts.data && accounts.data.items.length > 0 && (
           <>
@@ -223,28 +241,21 @@ export function AccountsPage() {
         )}
       </Dialog>
 
-      <Dialog open={open.kind === 'status'}
-        title={open.kind === 'status' ? `${open.account.enabled ? 'Deactivate' : 'Activate'} ${nameOf(open.account)}?` : ''}
-        onClose={close}>
-        {open.kind === 'status' && (
-          <div className="space-y-5">
-            <p className="text-gray-700">
-              {open.account.enabled
-                ? 'They will be logged out and will not be able to log in again until the account is activated.'
-                : 'They will be able to log in again.'}
-            </p>
-            <div className="flex flex-wrap justify-end gap-3">
-              <button type="button" className={secondaryButton} onClick={close}>
-                Cancel
-              </button>
-              <button type="button" className={primaryButton} disabled={changeStatus.isPending}
-                onClick={() => changeStatus.mutate(open.account)}>
-                {changeStatus.isPending ? 'Saving…' : open.account.enabled ? 'Deactivate' : 'Activate'}
-              </button>
-            </div>
-          </div>
-        )}
-      </Dialog>
+      <ConfirmDialog
+        open={open.kind === 'status'}
+        title={status ? `${status.enabled ? 'Deactivate' : 'Activate'} ${nameOf(status)}?` : ''}
+        confirmLabel={status?.enabled ? 'Deactivate' : 'Activate'}
+        pending={changeStatus.isPending}
+        danger={status?.enabled}
+        onCancel={close}
+        onConfirm={() => status && changeStatus.mutate(status)}
+      >
+        <p className="text-gray-700">
+          {status?.enabled
+            ? 'They will be logged out and will not be able to log in again until the account is activated.'
+            : 'They will be able to log in again.'}
+        </p>
+      </ConfirmDialog>
     </div>
   )
 }

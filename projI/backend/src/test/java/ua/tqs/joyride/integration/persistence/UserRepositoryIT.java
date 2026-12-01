@@ -13,9 +13,15 @@ import org.springframework.dao.DataIntegrityViolationException;
 import ua.tqs.joyride.TestcontainersConfiguration;
 import ua.tqs.joyride.entity.Admin;
 import ua.tqs.joyride.entity.User;
-import ua.tqs.joyride.repository.AdminRepository;
+import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.Operator;
 import ua.tqs.joyride.repository.UserRepository;
+import ua.tqs.joyride.repository.admin.AdminRepository;
+import ua.tqs.joyride.repository.operator.OperatorRepository;
 
+/**
+ * User lookup, unique external id constraint and shared primary keys ({@code @MapsId}) of user profiles.
+ */
 @DataJpaTest
 @Import(TestcontainersConfiguration.class)
 class UserRepositoryIT {
@@ -27,19 +33,10 @@ class UserRepositoryIT {
     private AdminRepository admins;
 
     @Autowired
+    private OperatorRepository operators;
+
+    @Autowired
     private TestEntityManager em;
-
-    @Test
-    void savesAndLoadsAUser() {
-        User user = TestData.user();
-        users.saveAndFlush(user);
-        em.clear();
-
-        User loaded = users.findById(user.getId()).orElseThrow();
-
-        assertThat(loaded.getExternalId()).isEqualTo(user.getExternalId());
-        assertThat(loaded.getCreatedAt()).isNotNull();
-    }
 
     @Test
     void findsTheUserBehindAnAccessToken() {
@@ -61,16 +58,26 @@ class UserRepositoryIT {
     }
 
     @Test
-    void adminSharesTheIdOfItsUser() {
-        User user = users.save(TestData.user());
+    void adminAndOperatorProfilesShareTheIdOfTheirUser() {
+        User adminUser = users.save(TestData.user());
         Admin admin = new Admin();
-        admin.setUser(user);
+        admin.setUser(adminUser);
         admins.saveAndFlush(admin);
+
+        Company company = em.persist(TestData.company());
+        User operatorUser = users.save(TestData.user());
+        Operator operator = new Operator();
+        operator.setUser(operatorUser);
+        operator.setCompany(company);
+        operators.saveAndFlush(operator);
         em.clear();
 
-        Admin loaded = admins.findById(user.getId()).orElseThrow();
+        Admin loadedAdmin = admins.findById(adminUser.getId()).orElseThrow();
+        assertThat(loadedAdmin.getUserId()).isEqualTo(adminUser.getId());
+        assertThat(loadedAdmin.getUser().getExternalId()).isEqualTo(adminUser.getExternalId());
 
-        assertThat(loaded.getUserId()).isEqualTo(user.getId());
-        assertThat(loaded.getUser().getExternalId()).isEqualTo(user.getExternalId());
+        Operator loadedOperator = operators.findById(operatorUser.getId()).orElseThrow();
+        assertThat(loadedOperator.getUserId()).isEqualTo(operatorUser.getId());
+        assertThat(loadedOperator.getCompany().getId()).isEqualTo(company.getId());
     }
 }

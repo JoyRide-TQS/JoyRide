@@ -1,0 +1,103 @@
+import { useMutation } from '@tanstack/react-query'
+import { useState, type FormEvent } from 'react'
+import { reportProblem } from '../../../services/problemReports'
+import type { DashboardBooking } from '../../../types/dashboard'
+import { formatDay, formatTime, vehicleLabel } from '../../../utils/tripFormat'
+import { Dialog } from '../../shared/Dialog'
+import { errorAttributes, formErrors } from '../../shared/form'
+import { FormActions, FormError } from '../../shared/FormParts'
+
+const DESCRIPTION_MAX = 2000
+
+interface ReportProblemDialogProps {
+  /** The completed booking whose vehicle is reported; null while the dialog is closed */
+  booking: DashboardBooking | null
+  onClose: () => void
+  onReported: (booking: DashboardBooking) => void
+}
+
+/** Reports a problem with the vehicle of a completed trip (SCRUM-65): its company's operators read it. */
+export function ReportProblemDialog({ booking, onClose, onReported }: ReportProblemDialogProps) {
+  return (
+    <Dialog open={booking !== null} size="lg" title="Report a problem" onClose={onClose}>
+      {booking && <ReportProblemForm key={booking.id} booking={booking} onClose={onClose} onReported={onReported} />}
+    </Dialog>
+  )
+}
+
+type ReportProblemFormProps = ReportProblemDialogProps & { booking: DashboardBooking }
+
+function ReportProblemForm({ booking, onClose, onReported }: ReportProblemFormProps) {
+  const { trip } = booking
+  const [description, setDescription] = useState('')
+  const [isEmpty, setIsEmpty] = useState(false)
+
+  const report = useMutation({
+    mutationFn: (text: string) => reportProblem(booking.id, text),
+    onSuccess: () => onReported(booking),
+  })
+
+  // A description the API refuses is shown under the field (400), any other reason above the buttons
+  const { fieldErrors, formError } = formErrors(report, 'Could not send the report. Check your connection and try again.')
+  const fieldError = isEmpty ? 'Describe the problem.' : fieldErrors.description
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const text = description.trim()
+    setIsEmpty(!text)
+    if (text) report.mutate(text)
+  }
+
+  return (
+    <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      <div className="border-l-4 border-brand-yellow bg-brand-yellow/10 py-3 pr-3 pl-4 text-sm">
+        <p className="font-medium text-brand-navy">{trip.title}</p>
+        <p className="mt-0.5 text-gray-700">
+          {trip.companyName} · {vehicleLabel(trip.vehicleType)}
+        </p>
+        <p className="mt-0.5 text-gray-600">
+          {formatDay(trip.startTime)} · {formatTime(trip.startTime)}–{formatTime(trip.endTime)}
+        </p>
+      </div>
+
+      <div>
+        <label htmlFor="problem-description" className="block text-sm font-medium text-gray-700">
+          What was wrong with the vehicle?
+        </label>
+        <textarea
+          id="problem-description"
+          name="description"
+          value={description}
+          onChange={(event) => {
+            setDescription(event.target.value)
+            setIsEmpty(false)
+          }}
+          rows={5}
+          required
+          maxLength={DESCRIPTION_MAX}
+          placeholder="The left door does not close"
+          {...errorAttributes('problem-description', fieldError)}
+          aria-describedby={fieldError ? 'problem-description-error' : 'problem-description-count'}
+        />
+        <p id="problem-description-count" className="mt-1 text-right text-xs text-gray-500">
+          {description.length}/{DESCRIPTION_MAX}
+        </p>
+        {fieldError && (
+          <p id="problem-description-error" role="alert" className="mt-1 text-sm text-red-700">
+            {fieldError}
+          </p>
+        )}
+      </div>
+
+      <FormError message={formError} />
+
+      <FormActions
+        submitLabel="Send report"
+        pendingLabel="Sending…"
+        pending={report.isPending}
+        cancelLabel="Close"
+        onCancel={onClose}
+      />
+    </form>
+  )
+}

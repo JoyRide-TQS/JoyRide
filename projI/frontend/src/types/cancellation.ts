@@ -1,7 +1,7 @@
 import type { BookingStatus } from './booking'
 
 /** A booking a cancellation cancelled, and what it gives back (backend: CancellationResponse.CancelledBooking). */
-export interface CancelledBooking {
+interface CancelledBooking {
   id: string
   status: BookingStatus
   /** 100, 50 or 0 of what was paid, by the time left before the trip (BR16); 0 when it was not paid */

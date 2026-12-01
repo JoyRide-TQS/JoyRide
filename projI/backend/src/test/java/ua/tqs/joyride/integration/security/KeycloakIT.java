@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -206,6 +207,59 @@ class KeycloakIT {
         mvc.perform(get("/api/v1/users/me")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + login(OTHER_CLIENT, email, password)))
             .andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * create-users.sh (keycloak-init) creates the accounts of projI/.env: the demonstration tourist keeps the default
+     * roles (TOURIST) and gets a birth date, an adult's (BR1); the platform admin and the demonstration operator get
+     * only their own role. Each opens its JoyRide account with a real token.
+     */
+    @Test
+    void initScriptCreatesTheTouristWithABirthDateAndTheAdminAndOperatorWithOnlyTheirRole() throws Exception {
+        assertThat(attribute(KeycloakTestServer.DEMO_TOURIST_EMAIL, "birthdate")).containsExactly("1990-01-01");
+        assertThat(attribute(KeycloakTestServer.PLATFORM_ADMIN_EMAIL, "birthdate")).isNull();
+
+        assertRolesAfterLogin(KeycloakTestServer.DEMO_TOURIST_EMAIL, KeycloakTestServer.DEMO_TOURIST_PASSWORD,
+            "TOURIST");
+        assertRolesAfterLogin(KeycloakTestServer.PLATFORM_ADMIN_EMAIL, KeycloakTestServer.PLATFORM_ADMIN_PASSWORD,
+            "ADMIN");
+        assertRolesAfterLogin(KeycloakTestServer.DEMO_OPERATOR_EMAIL, KeycloakTestServer.DEMO_OPERATOR_PASSWORD,
+            "OPERATOR");
+    }
+
+    /**
+     * On a deployed platform (JOYRIDE_PUBLIC_URL other than http://localhost), create-users.sh points the web UI's
+     * client to that address only, so Keycloak sends users back nowhere else.
+     */
+    @Test
+    void initScriptPointsTheFrontendClientToThePublicAddressOnly() {
+        String url = KeycloakTestServer.PUBLIC_URL;
+        Map<String, Object> client = given().auth().oauth2(adminToken())
+            .queryParam("clientId", "joyride-frontend")
+            .get(adminUrl() + "/clients")
+            .then().statusCode(200)
+            .extract().jsonPath().getMap("[0]");
+
+        assertThat(client).containsEntry("rootUrl", url)
+            .containsEntry("redirectUris", List.of(url + "/*"))
+            .containsEntry("webOrigins", List.of(url));
+        assertThat(client).extractingByKey("attributes").asInstanceOf(InstanceOfAssertFactories.MAP)
+            .containsEntry("post.logout.redirect.uris", url + "/*");
+    }
+
+    private void assertRolesAfterLogin(String email, String password, String role) throws Exception {
+        mvc.perform(get("/api/v1/users/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + login(email, password)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.roles", contains(role)));
+    }
+
+    /** A user's attribute in Keycloak (null when the user has none). */
+    private static List<String> attribute(String email, String name) {
+        return given().auth().oauth2(adminToken())
+            .queryParam("email", email).queryParam("exact", true)
+            .get(adminUrl() + "/users")
+            .then().statusCode(200)
+            .extract().path("[0].attributes." + name);
     }
 
     @Test

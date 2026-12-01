@@ -1,0 +1,119 @@
+package ua.tqs.joyride.service.operator;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import ua.tqs.joyride.dto.operator.OperatorDashboardResponse;
+import ua.tqs.joyride.dto.operator.OperatorDashboardResponse.DashboardTicket;
+import ua.tqs.joyride.dto.operator.OperatorDashboardResponse.DashboardTrip;
+import ua.tqs.joyride.dto.operator.OperatorDashboardResponse.DashboardVehicle;
+import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.TripState;
+import ua.tqs.joyride.entity.operator.MaintenanceTicket;
+import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
+import ua.tqs.joyride.entity.operator.Vehicle;
+import ua.tqs.joyride.entity.operator.VehicleState;
+import ua.tqs.joyride.repository.TripRepository;
+import ua.tqs.joyride.repository.operator.HubRepository;
+import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
+import ua.tqs.joyride.repository.operator.VehicleRepository;
+import ua.tqs.joyride.repository.tourist.BookingRepository;
+import ua.tqs.joyride.repository.tourist.TripBookedSeats;
+import ua.tqs.joyride.security.CurrentUserProvider;
+
+/**
+ * The operator's dashboard (SCRUM-69): the company's vehicles and their count per state, today's and future trips
+ * with their booked seats, and its active maintenance tickets, optionally of one hub only. It only reads, with one
+ * query per section whatever the amount of data.
+ */
+@Service
+public class OperatorDashboardService {
+
+    private static final Set<MaintenanceTicketState> ACTIVE_TICKETS = EnumSet.of(MaintenanceTicketState.OPEN,
+            MaintenanceTicketState.ASSIGNED, MaintenanceTicketState.IN_PROGRESS);
+
+    private final VehicleRepository vehicles;
+    private final TripRepository trips;
+    private final BookingRepository bookings;
+    private final MaintenanceTicketRepository tickets;
+    private final HubRepository hubs;
+    private final CurrentUserProvider currentUser;
+    private final Clock clock;
+
+    public OperatorDashboardService(VehicleRepository vehicles, TripRepository trips, BookingRepository bookings,
+            MaintenanceTicketRepository tickets, HubRepository hubs, CurrentUserProvider currentUser, Clock clock) {
+        this.vehicles = vehicles;
+        this.trips = trips;
+        this.bookings = bookings;
+        this.tickets = tickets;
+        this.hubs = hubs;
+        this.currentUser = currentUser;
+        this.clock = clock;
+    }
+
+    /**
+     * The dashboard of the operator's company; only the data of the hub when hubId is not null (AC12). RETIRED
+     * vehicles are counted, but listed only when includeRetired is true (AC5, AC6).
+     */
+    @Transactional(readOnly = true)
+    public OperatorDashboardResponse dashboard(UUID hubId, boolean includeRetired) {
+        UUID companyId = OperatorAccess.companyId(currentUser, "Only operators can open the operator dashboard.");
+        if (hubId != null) {
+            OperatorAccess.ownHub(hubs, hubId, companyId);
+        }
+        Instant now = clock.instant();
+        Instant tomorrow = OperatorDashboardRules.startOfTomorrow(now);
+
+        List<Vehicle> fleet = vehicles.findOfCompanyAtHub(companyId, hubId);
+        List<Trip> today = trips.findOfCompanyStartingBetween(companyId, hubId,
+                OperatorDashboardRules.startOfToday(now), tomorrow);
+        List<Trip> future = trips.findScheduledOfCompanyFrom(companyId, hubId, tomorrow);
+        Map<UUID, Long> seats = bookedSeats(today, future, now);
+
+        return new OperatorDashboardResponse(
+                OperatorDashboardRules.countByState(fleet.stream().map(OperatorDashboardService::stateOf).toList()),
+                fleet.stream().filter(vehicle -> includeRetired || stateOf(vehicle) != VehicleState.RETIRED)
+                        .map(DashboardVehicle::from).toList(),
+                today.stream().map(trip -> toTrip(trip, seats)).toList(),
+                future.stream().map(trip -> toTrip(trip, seats)).toList(),
+                tickets.findOfCompanyAtHub(companyId, hubId, ACTIVE_TICKETS).stream()
+                        .map(ticket -> toTicket(ticket, now)).toList());
+    }
+
+    private Map<UUID, Long> bookedSeats(List<Trip> today, List<Trip> future, Instant now) {
+        Set<UUID> tripIds = Stream.concat(today.stream(), future.stream()).map(Trip::getId)
+                .collect(Collectors.toSet());
+        if (tripIds.isEmpty()) {
+            return Map.of();
+        }
+        return bookings.bookedSeatsOnTrips(tripIds, now).stream()
+                .collect(Collectors.toMap(TripBookedSeats::tripId, TripBookedSeats::seats));
+    }
+
+    private static VehicleState stateOf(Vehicle vehicle) {
+        return vehicle.getStatus().getStatus();
+    }
+
+    private static DashboardTrip toTrip(Trip trip, Map<UUID, Long> seats) {
+        TripState state = trip.getStatus().getStatus();
+        return DashboardTrip.from(trip, seats.getOrDefault(trip.getId(), 0L).intValue(),
+                OperatorDashboardRules.missingVehicle(state, trip.getVehicle() != null),
+                OperatorDashboardRules.missingDriver(state, trip.getDriver() != null));
+    }
+
+    private static DashboardTicket toTicket(MaintenanceTicket ticket, Instant now) {
+        MaintenanceTicketState state = ticket.getStatus().getStatus();
+        return DashboardTicket.from(ticket, OperatorDashboardRules.isAssigned(state),
+                MaintenanceSla.isOverdue(ticket.getSlaDeadline(), now));
+    }
+}

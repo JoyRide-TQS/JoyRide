@@ -1,9 +1,9 @@
-import { VehicleTypeIcon } from '../../tourist/icons'
+import { VehicleTypeIcon } from '../../shared/icons'
 import type { Vehicle } from '../../../types/operator'
 import { TICKET_VEHICLE_STATES } from '../../../utils/maintenance'
 import { licenceText } from '../../../utils/licence'
 import { STATE_BADGES, STATE_LABELS, vehicleActions, type VehicleAction } from '../../../utils/vehicleStates'
-import { secondaryButton } from '../ui'
+import { secondaryButton } from '../../shared/ui'
 import { EnergyLevel } from './EnergyLevel'
 
 interface VehicleRowProps {
@@ -12,6 +12,8 @@ interface VehicleRowProps {
   /** Labels of the vehicle's type and energy type, from the backend's lists */
   typeLabel?: string
   energyLabel?: string
+  /** Pointed out, e.g. the vehicle of a problem report (SCRUM-65) */
+  highlighted: boolean
   /** A state change of this vehicle is on its way */
   pending: boolean
   onAction: (action: VehicleAction) => void
@@ -20,11 +22,21 @@ interface VehicleRowProps {
 }
 
 /** One vehicle of the fleet: what it is, where it is kept, its energy and state, and what the operator can do. */
-export function VehicleRow({ vehicle, hubName, typeLabel, energyLabel, pending, onAction, onEdit, onOpenTicket }: VehicleRowProps) {
+export function VehicleRow({
+  vehicle,
+  hubName,
+  typeLabel,
+  energyLabel,
+  highlighted,
+  pending,
+  onAction,
+  onEdit,
+  onOpenTicket,
+}: VehicleRowProps) {
   const actions = vehicleActions(vehicle)
   const details = [energyLabel, vehicle.licenceCategory && licenceText(vehicle.licenceCategory)].filter(Boolean)
   return (
-    <tr className={vehicle.state === 'RETIRED' ? 'text-gray-400' : undefined}>
+    <tr className={`${vehicle.state === 'RETIRED' ? 'text-gray-400' : ''} ${highlighted ? 'bg-brand-yellow/15' : ''}`}>
       <td className="px-5 py-4">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-brand-yellow/25 text-brand-navy">

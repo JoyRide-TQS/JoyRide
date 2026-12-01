@@ -14,7 +14,7 @@ export interface Company {
 export type CompanyInput = Omit<Company, 'id' | 'active'>
 
 /** The account of an operator to create in Keycloak (backend: OperatorAccountRequest). */
-export interface OperatorAccountInput {
+interface OperatorAccountInput {
   email: string
   firstName: string
   lastName: string

@@ -4,7 +4,7 @@ import { apiErrorMessage } from '../../../services/ApiError'
 import { addItineraryTrip, itineraryKeys, startItinerary } from '../../../services/itineraries'
 import type { TripDetails } from '../../../types/trip'
 import { seatsLabel } from '../../../utils/tripFormat'
-import { useItineraryDraft } from './useItineraryDraft'
+import { useItineraryDraft } from '../../../hooks/useItineraryDraft'
 
 interface AddToItineraryProps {
   trip: TripDetails

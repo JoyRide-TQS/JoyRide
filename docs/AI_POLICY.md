@@ -17,7 +17,9 @@ The course-wide rules on AI presented in the first lecture apply. In addition:
 ### Allowed
 - Generating production code, tests, Gherkin step definitions and documentation drafts.
 - Generating a story's implementation from its Gherkin scenarios or specification (AI4), delivered as a pull request.
-- AI-assisted code review on pull requests (AI3), requested on demand by the reviewer, as a complement to human review. It is optional and never automatic.
+- AI-assisted code review on pull requests (AI3), as a complement to human review. It runs automatically on non-draft pull requests from this repository that a bot did not open, on opening and on each push (`ai-pr.yml`); a reviewer may also ask for one on demand. It is advisory: it never approves or merges.
+- AI triage of CI runs of pull requests that fail or have flaky tests (AI7, `ai-triage.yml`, active once it is on `main`). It only comments.
+- Coordinating several agents on a story, with human checkpoints between them (AI6), as in [AGENT-COORDINATION.md](AGENT-COORDINATION.md).
 - Explaining errors, CI failures and unfamiliar APIs.
 
 ### Not allowed
@@ -30,7 +32,7 @@ The course-wide rules on AI presented in the first lecture apply. In addition:
 ### Practices
 - Agents follow [`AGENTS.md`](../AGENTS.md). The QA Engineer maintains it and keeps it consistent with the QA Manual; changes to it go through a pull request.
 - Every pull request states in the [pull request template](../.github/PULL_REQUEST_TEMPLATE.md) whether it was AI-generated (mostly / partly / no) and which tool was used.
-- When a pull request has an AI review, the reviewer marks each finding as accepted or rejected, with a reason, in the pull request.
+- The reviewer marks each finding of an AI review as accepted or rejected, with a reason, in the pull request.
 - AI-generated code meets the same Definition of Done: tests, coverage and quality gate.
 
 ### Advice for newcomers

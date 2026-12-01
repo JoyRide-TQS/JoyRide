@@ -72,7 +72,7 @@ public class AccountAdminService {
         AccountPage found = directory.listAccounts(search, page * size, size);
         Map<String, Company> companyByAccount = companiesOf(found.accounts().stream().map(DirectoryAccount::id).toList());
         List<AccountResponse> items = found.accounts().stream()
-            .map(account -> toResponse(account, companyByAccount.get(account.id())))
+            .map(account -> AccountResponse.from(account, companyByAccount.get(account.id())))
             .toList();
         return new AccountPageResponse(items, found.total(), page, size);
     }
@@ -80,7 +80,7 @@ public class AccountAdminService {
     @Transactional(readOnly = true)
     public AccountResponse getAccount(String id) {
         DirectoryAccount account = findAccount(id);
-        return toResponse(account, companiesOf(List.of(id)).get(id));
+        return AccountResponse.from(account, companiesOf(List.of(id)).get(id));
     }
 
     /** Creates an operator or admin account; the person changes the temporary password at their first login. */
@@ -221,13 +221,5 @@ public class AccountAdminService {
             throw new BusinessRuleException("Only accounts with a birth date showing they are at least "
                 + UserService.MINIMUM_TOURIST_AGE + " years old can be tourists (BR1).");
         }
-    }
-
-    private static AccountResponse toResponse(DirectoryAccount account, Company company) {
-        // Only operators are shown with a company
-        Company shown = account.roles().contains(Role.OPERATOR) ? company : null;
-        return new AccountResponse(account.id(), account.email(), account.firstName(), account.lastName(),
-            account.enabled(), account.roles().stream().sorted().toList(),
-            shown == null ? null : shown.getId(), shown == null ? null : shown.getName());
     }
 }

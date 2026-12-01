@@ -16,7 +16,8 @@ WORKDIR /app
 
 # pebble (Ubuntu's service manager, shipped in the base image) is never run by this image and carries
 # Go stdlib CVEs (e.g. CVE-2026-97054, HIGH): remove it instead of ignoring them in Trivy.
-RUN rm -f /usr/bin/pebble && useradd --system --create-home spring
+# /app/logs: where Docker Compose has the backend write its JSON log file, on a volume that takes this owner
+RUN rm -f /usr/bin/pebble && useradd --system --create-home spring && mkdir /app/logs && chown spring /app/logs
 USER spring
 
 COPY --from=build /app/target/*.jar app.jar

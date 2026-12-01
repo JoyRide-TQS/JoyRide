@@ -1,6 +1,5 @@
 package ua.tqs.joyride.controller.operator;
 
-import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
@@ -13,15 +12,17 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import ua.tqs.joyride.config.OpenApiConfig;
+import ua.tqs.joyride.controller.ApiResponses;
 import ua.tqs.joyride.dto.operator.VehicleRequest;
 import ua.tqs.joyride.dto.operator.VehicleResponse;
 import ua.tqs.joyride.dto.operator.VehicleStateRequest;
@@ -34,12 +35,13 @@ import ua.tqs.joyride.service.operator.VehicleService;
  * (SCRUM-51).
  */
 @RestController
+@SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/vehicles")
 @Tag(name = "Vehicles", description = "The operator's fleet: registering and editing vehicles, and their states")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not an operator, or the vehicle belongs to another company (BR3)",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 public class VehicleController {
 
     private final VehicleService vehicleService;
@@ -76,9 +78,7 @@ public class VehicleController {
     @ApiResponse(responseCode = "422", description = "The hub is full (BR4)")
     public ResponseEntity<VehicleResponse> registerVehicle(@Valid @RequestBody VehicleRequest request) {
         VehicleResponse created = registrationService.register(request);
-        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{id}").buildAndExpand(created.id()).toUri();
-        return ResponseEntity.created(location).body(created);
+        return ApiResponses.created(created.id(), created);
     }
 
     @PutMapping("/{id}")

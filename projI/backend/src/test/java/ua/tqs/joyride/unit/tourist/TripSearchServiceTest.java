@@ -12,8 +12,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -44,13 +45,14 @@ import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleType;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
-import ua.tqs.joyride.repository.CompanyRow;
-import ua.tqs.joyride.repository.DeparturePointRow;
+import ua.tqs.joyride.repository.operator.CompanyRow;
+import ua.tqs.joyride.repository.operator.DeparturePointRow;
 import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
+import ua.tqs.joyride.service.operator.RulesOfUse;
 import ua.tqs.joyride.service.tourist.TripSearchService;
 
 
@@ -58,8 +60,6 @@ import ua.tqs.joyride.service.tourist.TripSearchService;
 class TripSearchServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-01T09:00:00Z");
-    private static final Instant CUTOFF = Instant.parse("2026-12-01T09:30:00Z");
-    private static final Instant UNPAID_SINCE = Instant.parse("2026-12-01T08:45:00Z");
 
     @Mock
     private TripRepository trips;
@@ -75,26 +75,25 @@ class TripSearchServiceTest {
 
     private TripSearchService service;
 
+    /** The rules each company saved (SCRUM-70); the others have the defaults. */
+    private final Map<UUID, RulesOfUse> savedRules = new HashMap<>();
+
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE);
-        service = new TripSearchService(trips, hubs, companies, bookings, clock);
+        service = new TripSearchService(trips, hubs, companies, bookings,
+                companyId -> savedRules.getOrDefault(companyId, RulesOfUse.defaults()), clock);
     }
 
     @Nested
     class WhichTripsItAsksFor {
 
+        /** Each company's booking cutoff is applied to the results (SCRUM-70), so the query starts now. */
         @Test
-        void withoutFiltersAsksForEveryTripFromThirtyMinutesFromNow() {
+        void withoutFiltersAsksForEveryTripFromNow() {
             service.search(TripSearchFilters.none());
 
-            verify(trips).searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE);
-        }
-
-        @Test
-        void theCutoffIsExactlyThirtyMinutesAfterNow() {
-            assertThat(TripSearchService.BOOKING_CUTOFF).hasMinutes(30);
-            assertThat(CUTOFF).isEqualTo(NOW.plus(30, ChronoUnit.MINUTES));
+            verify(trips).searchAvailable(NOW, null, null, null, null, NOW);
         }
 
         /** A day in Lisbon goes from midnight to the next midnight, Portuguese time, whatever its length in UTC. */
@@ -112,14 +111,14 @@ class TripSearchServiceTest {
         void aDateFilterAsksForTheWholeDayInPortugueseTime(LocalDate date, Instant startOfDay, Instant endOfDay) {
             service.search(new TripSearchFilters(date, null, null, null));
 
-            verify(trips).searchAvailable(startOfDay, endOfDay, null, null, null, UNPAID_SINCE);
+            verify(trips).searchAvailable(startOfDay, endOfDay, null, null, null, NOW);
         }
 
         @Test
-        void todayStartsAtTheCutoffNotAtMidnight() {
+        void todayStartsNowNotAtMidnight() {
             service.search(new TripSearchFilters(LocalDate.of(2026, 12, 1), null, null, null));
 
-            verify(trips).searchAvailable(CUTOFF, Instant.parse("2026-12-02T00:00:00Z"), null, null, null, UNPAID_SINCE);
+            verify(trips).searchAvailable(NOW, Instant.parse("2026-12-02T00:00:00Z"), null, null, null, NOW);
         }
 
         @Test
@@ -137,21 +136,76 @@ class TripSearchServiceTest {
 
             service.search(new TripSearchFilters(null, companyId, VehicleCategory.TUKTUK, "Hub Centro"));
 
-            verify(trips).searchAvailable(CUTOFF, null, companyId, VehicleCategory.TUKTUK, "Hub Centro", UNPAID_SINCE);
+            verify(trips).searchAvailable(NOW, null, companyId, VehicleCategory.TUKTUK, "Hub Centro", NOW);
         }
 
         @Test
         void ignoresSpacesAroundTheDeparturePoint() {
             service.search(new TripSearchFilters(null, null, null, "  Hub Centro  "));
 
-            verify(trips).searchAvailable(CUTOFF, null, null, null, "Hub Centro", UNPAID_SINCE);
+            verify(trips).searchAvailable(NOW, null, null, null, "Hub Centro", NOW);
         }
 
         @Test
         void aBlankDeparturePointIsNoFilter() {
             service.search(new TripSearchFilters(null, null, null, "   "));
 
-            verify(trips).searchAvailable(CUTOFF, null, null, null, null, UNPAID_SINCE);
+            verify(trips).searchAvailable(NOW, null, null, null, null, NOW);
+        }
+    }
+
+    /** BR12 with each company's booking cutoff (SCRUM-70): 30 minutes unless the company saved another. */
+    @Nested
+    class BookingCutoff {
+
+        @ParameterizedTest(name = "{0} before departure: offered {1}")
+        @CsvSource({"PT29M59S, false", "PT30M, true", "PT2H, true"})
+        void theDefaultCutoffIsThirtyMinutes(Duration toDeparture, boolean offered) {
+            Trip trip = tripLeavingIn(toDeparture, companyWithId());
+            found(new TripSearchRow(trip, 0));
+
+            assertThat(service.search(TripSearchFilters.none())).hasSize(offered ? 1 : 0);
+        }
+
+        @Test
+        void eachTripFollowsItsOwnCompanysCutoff() {
+            Company strict = companyWithId();
+            Company relaxed = companyWithId();
+            savedRules.put(strict.getId(), withCutoff(Duration.ofMinutes(45)));
+            Trip strictTrip = tripLeavingIn(Duration.ofMinutes(40), strict);
+            Trip relaxedTrip = tripLeavingIn(Duration.ofMinutes(40), relaxed);
+            found(new TripSearchRow(strictTrip, 0), new TripSearchRow(relaxedTrip, 0));
+
+            assertThat(service.search(TripSearchFilters.none())).extracting(TripSearchResponse::id)
+                    .containsExactly(relaxedTrip.getId());
+        }
+
+        @Test
+        void aCompanyWithNoCutoffOffersTripsUntilTheyLeave() {
+            Company company = companyWithId();
+            savedRules.put(company.getId(), withCutoff(Duration.ZERO));
+            found(new TripSearchRow(tripLeavingIn(Duration.ofMinutes(1), company), 0));
+
+            assertThat(service.search(TripSearchFilters.none())).hasSize(1);
+        }
+
+        private Trip tripLeavingIn(Duration toDeparture, Company company) {
+            Trip trip = trip("Synthetic trip", "Company A", "Hub Ria", VehicleCategory.TUKTUK, NOW.plus(toDeparture),
+                    NOW.plus(toDeparture).plus(Duration.ofHours(1)), 10);
+            trip.setCompany(company);
+            return trip;
+        }
+
+        private static Company companyWithId() {
+            Company company = new Company();
+            ReflectionTestUtils.setField(company, "id", UUID.randomUUID());
+            return company;
+        }
+
+        private static RulesOfUse withCutoff(Duration cutoff) {
+            RulesOfUse defaults = RulesOfUse.defaults();
+            return new RulesOfUse(defaults.minTripDuration(), defaults.maxTripDuration(), cutoff,
+                    defaults.paymentHold(), defaults.minEnergyLevel(), defaults.turnaroundGap());
         }
     }
 
@@ -295,7 +349,7 @@ class TripSearchServiceTest {
             Trip trip = anyTripWithCapacity(4);
             trip.getHub().setAddress("Canal Central, Aveiro");
             when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
-            when(bookings.seatsHeldOnTrip(trip.getId(), UNPAID_SINCE)).thenReturn(3);
+            when(bookings.seatsHeldOnTrip(trip.getId(), NOW)).thenReturn(3);
 
             TripDetailsResponse details = service.getTrip(trip.getId());
 

@@ -1,6 +1,5 @@
 package ua.tqs.joyride.controller.operator;
 
-import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
@@ -13,15 +12,17 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
+import ua.tqs.joyride.config.OpenApiConfig;
+import ua.tqs.joyride.controller.ApiResponses;
 import ua.tqs.joyride.dto.operator.CompanyTripResponse;
 import ua.tqs.joyride.dto.operator.TripRequest;
 import ua.tqs.joyride.dto.operator.TripStateRequest;
@@ -38,12 +39,13 @@ import ua.tqs.joyride.service.operator.TripTimesService;
  * {@code /api/v1/trips}.
  */
 @RestController
+@SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/company/trips")
 @Tag(name = "Company trips", description = "Create and list the pre-planned trips of the operator's company")
 @ApiResponse(responseCode = "401", description = "Nobody is logged in",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 @ApiResponse(responseCode = "403", description = "Not an operator, or the trip or hub belongs to another company (BR3)",
-        content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+        content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
 public class CompanyTripController {
 
     private final CompanyTripService tripService;
@@ -89,9 +91,7 @@ public class CompanyTripController {
             + "the past")
     public ResponseEntity<CompanyTripResponse> createTrip(@Valid @RequestBody TripRequest request) {
         CompanyTripResponse created = tripService.createTrip(request);
-        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
-                .path("/{id}").buildAndExpand(created.id()).toUri();
-        return ResponseEntity.created(location).body(created);
+        return ApiResponses.created(created.id(), created);
     }
 
     @PutMapping("/{id}")

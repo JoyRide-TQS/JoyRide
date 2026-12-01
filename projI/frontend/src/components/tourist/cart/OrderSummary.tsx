@@ -1,5 +1,6 @@
 import { formatPrice } from '../../../utils/tripFormat'
-import { LockIcon, ShieldIcon } from '../icons'
+import { LockIcon, ShieldIcon } from '../../shared/icons'
+import { wideButton } from '../../shared/ui'
 
 /** The total, the Checkout button and what the tourist should know before paying. */
 export function OrderSummary({
@@ -29,7 +30,7 @@ export function OrderSummary({
         type="button"
         onClick={onCheckout}
         disabled={itemCount === 0 || pending}
-        className="clip-corners mt-6 w-full bg-brand-navy px-5 py-3.5 text-lg font-semibold text-white hover:bg-brand-navy/85 disabled:cursor-not-allowed disabled:opacity-50"
+        className={`${wideButton} mt-6`}
       >
         {pending ? 'Starting checkout…' : `Checkout (${itemCount})`}
       </button>

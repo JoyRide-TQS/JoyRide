@@ -13,14 +13,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.dto.tourist.CancellationResponse;
 import ua.tqs.joyride.dto.tourist.CancellationResponse.CancelledBooking;
-import ua.tqs.joyride.entity.Itinerary;
-import ua.tqs.joyride.entity.ItineraryState;
+import ua.tqs.joyride.entity.tourist.Itinerary;
+import ua.tqs.joyride.entity.tourist.ItineraryState;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.entity.tourist.BookingStatus;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
-import ua.tqs.joyride.repository.ItineraryRepository;
+import ua.tqs.joyride.repository.tourist.ItineraryRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
@@ -137,8 +137,11 @@ public class CancellationService {
 
     // ----- Helpers -----
 
-    /** Paid, or unpaid and still within its 15 minutes to pay (BR15): it holds seats and can be cancelled. */
-    private static boolean isActive(Booking booking, Instant now) {
+    /**
+     * Paid, or unpaid and still within its 15 minutes to pay (BR15): it holds seats and can be cancelled. Shared with
+     * the dashboard ({@link DashboardRules}), so it offers to cancel exactly what this service accepts.
+     */
+    static boolean isActive(Booking booking, Instant now) {
         BookingState state = booking.getStatus().getStatus();
         return state == BookingState.CONFIRMED
                 || (state == BookingState.PENDING_PAYMENT && !BookingService.isOverdue(booking, now));
@@ -151,8 +154,8 @@ public class CancellationService {
                 || (state == BookingState.PENDING_PAYMENT && BookingService.isOverdue(booking, now));
     }
 
-    /** The trip is over, or an active booking's trip started. */
-    private static boolean isUnderWay(Booking booking, Instant now) {
+    /** The trip is over, or an active booking's trip started. Shared with the dashboard ({@link DashboardRules}). */
+    static boolean isUnderWay(Booking booking, Instant now) {
         return booking.getStatus().getStatus() == BookingState.COMPLETED
                 || (isActive(booking, now) && !now.isBefore(booking.getTrip().getScheduledStart()));
     }

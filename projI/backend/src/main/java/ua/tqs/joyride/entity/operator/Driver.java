@@ -88,6 +88,10 @@ public class Driver extends BaseEntity {
         this.lname = lname;
     }
 
+    public String fullName() {
+        return fname + " " + lname;
+    }
+
     public Company getCompany() {
         return company;
     }

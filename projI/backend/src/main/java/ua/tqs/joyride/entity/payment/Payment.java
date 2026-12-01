@@ -52,6 +52,10 @@ public class Payment extends BaseEntity {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** When Stripe confirmed it and its bookings (SCRUM-72: the day it counts as revenue); null until then. */
+    @Column(name = "confirmed_at")
+    private Instant confirmedAt;
+
     /** The bookings this payment pays. */
     @ManyToMany
     @JoinTable(name = "payment_booking",
@@ -105,6 +109,14 @@ public class Payment extends BaseEntity {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Instant getConfirmedAt() {
+        return confirmedAt;
+    }
+
+    public void setConfirmedAt(Instant confirmedAt) {
+        this.confirmedAt = confirmedAt;
     }
 
     public List<Booking> getBookings() {

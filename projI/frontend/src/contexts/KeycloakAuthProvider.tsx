@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, setAccessTokenProvider } from '../services/apiClient'
-import { ApiError } from '../services/ApiError'
+import { apiErrorMessage } from '../services/ApiError'
 import { freshAccessToken, initKeycloak, keycloak } from '../services/keycloak'
 import { leaveForAuth, withHomeHint } from '../utils/authTransition'
 import { AuthContext, type AuthPageOptions, type AuthState, type CurrentUser, type Role } from './AuthContext'
@@ -12,11 +12,12 @@ interface CurrentUserResponse {
   firstName: string | null
   lastName: string | null
   roles: Role[]
+  companyId?: string | null
 }
 
 function toCurrentUser(response: CurrentUserResponse): CurrentUser {
   const name = [response.firstName, response.lastName].filter(Boolean).join(' ')
-  return { id: response.id, name: name || (response.email ?? ''), email: response.email ?? '', roles: response.roles }
+  return { id: response.id, name: name || (response.email ?? ''), email: response.email ?? '', roles: response.roles, companyId: response.companyId ?? null }
 }
 
 function urlOf(redirectPath?: string): string {
@@ -62,7 +63,7 @@ export function KeycloakAuthProvider({ children }: { children: ReactNode }) {
         try {
           setUser(toCurrentUser(await api.get<CurrentUserResponse>('/api/v1/users/me')))
         } catch (e) {
-          setError(e instanceof ApiError ? (e.detail ?? e.title) : 'Could not load your account.')
+          setError(apiErrorMessage(e, 'Could not load your account.'))
         }
       })
       .catch(() => active && setError('Could not reach the login server (Keycloak).'))

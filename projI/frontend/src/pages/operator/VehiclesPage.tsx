@@ -1,21 +1,23 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { Dialog } from '../../components/operator/Dialog'
+import { Dialog } from '../../components/shared/Dialog'
 import { OpenTicketForm } from '../../components/operator/maintenance/OpenTicketForm'
-import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/operator/PageParts'
-import { errorMessage, primaryButton } from '../../components/operator/ui'
+import { EmptyState, LoadError, LoadingBlocks, Notice, PageHeader } from '../../components/shared/PageParts'
+import { primaryButton } from '../../components/shared/ui'
 import { RegisterVehicleButton } from '../../components/operator/vehicles/RegisterVehicleButton'
 import { RetireVehicleDialog } from '../../components/operator/vehicles/RetireVehicleDialog'
 import { VehicleForm } from '../../components/operator/vehicles/VehicleForm'
 import { VehicleStateFilter } from '../../components/operator/vehicles/VehicleStateFilter'
 import { VehicleTable } from '../../components/operator/vehicles/VehicleTable'
+import { useProblemReports } from '../../hooks/useProblemReports'
 import { companyTripKeys } from '../../services/companyTrips'
 import { hubKeys, listHubs } from '../../services/hubs'
 import { changeVehicleState, listVehicles, vehicleKeys } from '../../services/vehicles'
 import type { Vehicle, VehicleState } from '../../types/operator'
 import { formatDeadline } from '../../utils/maintenance'
 import { STATE_LABELS, type VehicleAction } from '../../utils/vehicleStates'
+import { apiErrorMessage } from '../../services/ApiError'
 
 const route = getRouteApi('/operator/vehicles')
 
@@ -32,10 +34,12 @@ type Editing = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; vehicle
  * state (kept in the URL, /operator/vehicles?state=INACTIVE). The operator activates, deactivates and retires vehicles;
  * the backend checks each change against the vehicle lifecycle. A damaged vehicle goes into maintenance only by
  * opening a maintenance ticket for it (SCRUM-66). They also register
- * vehicles and edit them in a form on top of the page (SCRUM-52); a retired vehicle can't be edited.
+ * vehicles and edit them in a form on top of the page (SCRUM-52); a retired vehicle can't be edited. Opened from a
+ * problem report (?report=<id>, SCRUM-65), it points out the report's vehicle and starts the ticket with what
+ * the tourist wrote.
  */
 export function VehiclesPage() {
-  const { state: stateFilter } = route.useSearch()
+  const { state: stateFilter, report: reportId } = route.useSearch()
   const navigate = route.useNavigate()
   const queryClient = useQueryClient()
   const [message, setMessage] = useState<Message | null>(null)
@@ -51,6 +55,9 @@ export function VehiclesPage() {
   for (const vehicle of vehicles.data ?? []) {
     if (vehicle.hubId) vehicleCounts.set(vehicle.hubId, (vehicleCounts.get(vehicle.hubId) ?? 0) + 1)
   }
+
+  const { reports } = useProblemReports()
+  const report = reports.find((candidate) => candidate.id === reportId)
 
   const change = useMutation({
     mutationFn: ({ vehicle, target }: { vehicle: Vehicle; target: VehicleState }) =>
@@ -74,7 +81,7 @@ export function VehiclesPage() {
     onError: (error, { vehicle }) => {
       setMessage({
         tone: 'error',
-        text: `${vehicle.code}: ${errorMessage(error, 'Could not change the state. Check your connection.')}`,
+        text: `${vehicle.code}: ${apiErrorMessage(error, 'Could not change the state. Check your connection.')}`,
       })
     },
     // Another operator of the company may have changed it in the meantime
@@ -99,7 +106,7 @@ export function VehiclesPage() {
   const closeForm = () => setEditing({ mode: 'closed' })
 
   function setStateFilter(state: VehicleState | undefined) {
-    void navigate({ search: state ? { state } : {} })
+    void navigate({ search: { state, report: reportId } })
   }
 
   const all = vehicles.data ?? []
@@ -142,6 +149,7 @@ export function VehiclesPage() {
               vehicles={shown}
               hubNames={hubNames}
               pendingId={change.isPending ? change.variables.vehicle.id : undefined}
+              highlightedId={report?.vehicleId}
               busy={vehicles.isFetching}
               onAction={run}
               onEdit={(vehicle) => openForm({ mode: 'edit', vehicle })}
@@ -192,6 +200,7 @@ export function VehiclesPage() {
           <OpenTicketForm
             key={ticketFor.id}
             vehicle={ticketFor}
+            initialDescription={ticketFor.id === report?.vehicleId ? report.description : undefined}
             onCancel={() => setTicketFor(null)}
             onOpened={(ticket) => {
               setMessage({

@@ -61,7 +61,7 @@ Feature: Open a maintenance ticket with an SLA deadline
         Given I am logged in as an operator
         And my company has a vehicle in the state <state>
         When I try to open a maintenance ticket for that vehicle
-        Then the request is refused
+        Then the request is refused with a 422 and a clear message
         And no ticket is created
         And the vehicle stays <state>
 

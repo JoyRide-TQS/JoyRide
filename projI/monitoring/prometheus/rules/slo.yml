@@ -1,0 +1,72 @@
+# Alerts on the SLOs of docs/OBSERVABILITY.md, evaluated by Prometheus and shown in Grafana (Alerting). They notify no
+# one yet (no Alertmanager). The queries match the panels of the "JoyRide overview" dashboard: change them together.
+#
+# The latency and error alerts only fire with traffic: with no requests the p95 or the ratio has no value, and they
+# need at least MIN_TRAFFIC (0.05 requests/s, 3 per minute) so that one slow or failed request on a quiet platform
+# does not fire them. k6 verifies these SLOs under load; these alerts watch the running platform.
+groups:
+  - name: joyride-slo
+    rules:
+      - alert: BackendDown
+        expr: up{job="joyride-backend"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          slo: SLO7
+        annotations:
+          summary: The backend has not answered Prometheus for 2 minutes
+
+      - alert: WeeklyUptimeBelow99
+        expr: avg_over_time(up{job="joyride-backend"}[7d]) < 0.99
+        # Not on the first scrapes of a new environment, when Prometheus starts before the backend
+        for: 5m
+        labels:
+          severity: critical
+          slo: SLO7
+        annotations:
+          summary: "Backend uptime over the last 7 days is {{ $value | humanizePercentage }} (SLO7: at least 99%)"
+
+      - alert: BookingLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="joyride-backend", method="POST", uri="/api/v1/bookings"}[5m]))) > 0.5
+          and on() sum(rate(http_server_requests_seconds_count{job="joyride-backend", method="POST", uri="/api/v1/bookings"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          slo: SLO1
+        annotations:
+          summary: "p95 of POST /api/v1/bookings is {{ $value | humanizeDuration }} (SLO1: under 500 ms)"
+
+      - alert: TripSearchLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="joyride-backend", method="GET", uri="/api/v1/trips"}[5m]))) > 0.3
+          and on() sum(rate(http_server_requests_seconds_count{job="joyride-backend", method="GET", uri="/api/v1/trips"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          slo: SLO3
+        annotations:
+          summary: "p95 of GET /api/v1/trips is {{ $value | humanizeDuration }} (SLO3: under 300 ms)"
+
+      - alert: ServerErrorRateHigh
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="joyride-backend", uri!~"/actuator.*", status=~"5.."}[5m]))
+            / sum(rate(http_server_requests_seconds_count{job="joyride-backend", uri!~"/actuator.*"}[5m])) > 0.01
+          and on() sum(rate(http_server_requests_seconds_count{job="joyride-backend", uri!~"/actuator.*"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          slo: SLO4
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of API requests answer 5xx (SLO4: under 1%)"
+
+      - alert: OperatorDashboardLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="joyride-backend", method="GET", uri="/api/v1/company/dashboard"}[5m]))) > 0.8
+          and on() sum(rate(http_server_requests_seconds_count{job="joyride-backend", method="GET", uri="/api/v1/company/dashboard"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          slo: SLO8
+        annotations:
+          summary: "p95 of GET /api/v1/company/dashboard is {{ $value | humanizeDuration }} (SLO8: under 800 ms)"

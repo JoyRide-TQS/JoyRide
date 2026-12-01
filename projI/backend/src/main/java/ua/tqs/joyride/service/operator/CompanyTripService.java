@@ -21,8 +21,9 @@ import ua.tqs.joyride.security.CurrentUserProvider;
 
 /**
  * Pre-planned trips of the operator's company (SCRUM-54). A trip leaves from one of the company's hubs (BR3), its
- * scheduled end is after its start and the start is not in the past. A new trip is SCHEDULED, without vehicle or
- * driver, so tourists don't see it until both are assigned.
+ * scheduled end is after its start and the start is not in the past, and it meets the company's rules of use: its
+ * duration and its departure hub's opening hours (SCRUM-70). A new trip is SCHEDULED, without vehicle or driver, so
+ * tourists don't see it until both are assigned.
  */
 @Service
 @Transactional
@@ -33,35 +34,40 @@ public class CompanyTripService {
     private final HubRepository hubs;
     private final CompanyRepository companies;
     private final CurrentUserProvider currentUser;
+    private final RulesOfUseLookup rules;
     private final Clock clock;
 
+    @SuppressWarnings("java:S107") // the repositories, the current user, the companies' rules and the clock
     public CompanyTripService(TripRepository trips, TripStatusRepository statuses, HubRepository hubs,
-            CompanyRepository companies, CurrentUserProvider currentUser, Clock clock) {
+            CompanyRepository companies, CurrentUserProvider currentUser, RulesOfUseLookup rules, Clock clock) {
         this.trips = trips;
         this.statuses = statuses;
         this.hubs = hubs;
         this.companies = companies;
         this.currentUser = currentUser;
+        this.rules = rules;
         this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public List<CompanyTripResponse> listTrips() {
-        return trips.findByCompanyIdOrderByScheduledStartAsc(operatorCompanyId()).stream()
-                .map(CompanyTripService::toResponse)
+        return trips.findByCompanyIdOrderByScheduledStartAsc(TripAccess.operatorCompanyId(currentUser)).stream()
+                .map(TripAccess::toResponse)
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public CompanyTripResponse getTrip(UUID id) {
-        return toResponse(TripAccess.findOwnTrip(trips, id, operatorCompanyId()));
+        return TripAccess.toResponse(TripAccess.findOwnTrip(trips, id, TripAccess.operatorCompanyId(currentUser)));
     }
 
     public CompanyTripResponse createTrip(TripRequest request) {
-        UUID companyId = operatorCompanyId();
+        UUID companyId = TripAccess.operatorCompanyId(currentUser);
         TripAccess.ensureEndAfterStart(request.scheduledStart(), request.scheduledEnd());
         TripAccess.ensureNotInThePast(request.scheduledStart(), clock.instant());
         Hub hub = TripAccess.findOwnHub(hubs, request.hubId(), companyId);
+        TripAccess.ensureFitsRulesOfUse(request.scheduledStart(), request.scheduledEnd(), hub,
+                rules.rulesOf(companyId));
 
         Trip trip = new Trip();
         trip.setCompany(companies.getReferenceById(companyId));
@@ -73,19 +79,11 @@ public class CompanyTripService {
         trip.setCapacity(request.capacity());
         trip.setPrice(request.pricePerSeat());
         trip.setStatus(scheduledStatus());
-        return toResponse(trips.save(trip));
-    }
-
-    private UUID operatorCompanyId() {
-        return TripAccess.operatorCompanyId(currentUser);
+        return TripAccess.toResponse(trips.save(trip));
     }
 
     private TripStatus scheduledStatus() {
         return statuses.findByStatus(TripState.SCHEDULED)
                 .orElseThrow(() -> new IllegalStateException("The trip status SCHEDULED is missing."));
-    }
-
-    private static CompanyTripResponse toResponse(Trip trip) {
-        return TripAccess.toResponse(trip);
     }
 }

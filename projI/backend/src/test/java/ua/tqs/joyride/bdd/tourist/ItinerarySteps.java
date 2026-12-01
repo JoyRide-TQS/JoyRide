@@ -1,5 +1,6 @@
 package ua.tqs.joyride.bdd.tourist;
 
+import static ua.tqs.joyride.bdd.HttpAssertions.assertStatus;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -462,10 +463,6 @@ public class ItinerarySteps {
         Response details = given().when().get(TRIPS + "/" + trip.getId());
         assertStatus(details, 200);
         return details.path("seatsLeft");
-    }
-
-    private static void assertStatus(Response response, int status) {
-        assertThat(response.statusCode()).as(response.asString()).isEqualTo(status);
     }
 
     private static void assertRefused(Response response) {

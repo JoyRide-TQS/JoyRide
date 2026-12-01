@@ -1,5 +1,6 @@
 package ua.tqs.joyride.bdd.tourist;
 
+import static ua.tqs.joyride.bdd.HttpAssertions.assertStatus;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -200,7 +201,7 @@ public class PaymentSteps {
     }
 
     /** One request pays every booking of the itinerary (BR25). */
-    @When("I pay the itinerary")
+    @Given("I asked to pay the itinerary")
     public void iPayTheItinerary() {
         Response payment = startPayment(ITINERARIES + "/" + itineraryId + "/payments");
         assertStatus(payment, 201);
@@ -235,7 +236,7 @@ public class PaymentSteps {
         assertThat(webhookResponses).hasSize(2).allSatisfy(PaymentSteps::assertStatus2xx);
         theBookingBecomesConfirmed();
         assertThat(bookingCode(bookingId)).as("the code is not created again").isEqualTo(codeAfterFirstWebhook);
-        assertThat(paymentCount()).as("payments").isEqualTo(1);
+        assertThat(paymentCount(jdbc)).as("payments").isEqualTo(1);
         assertThat(allocatedAmount()).as("amount allocated to the company").isEqualByComparingTo(bookingPrice);
     }
 
@@ -245,7 +246,7 @@ public class PaymentSteps {
         assertStatus(response, 422);
         assertThat(response.<String>path("detail")).isNotBlank();
         assertThat(myBooking(bookingId).<String>path("status")).isEqualTo("EXPIRED");
-        assertThat(paymentCount()).as("payments").isZero();
+        assertThat(paymentCount(jdbc)).as("payments").isZero();
     }
 
     /**
@@ -308,7 +309,7 @@ public class PaymentSteps {
     @Then("the user only clicks one button to pay for everything")
     public void theUserOnlyClicksOneButtonToPayForEverything() {
         assertThat(paymentRequests).as("payment requests").isEqualTo(1);
-        assertThat(paymentCount()).as("payments").isEqualTo(1);
+        assertThat(paymentCount(jdbc)).as("payments").isEqualTo(1);
         List<String> bookings = jdbc.queryForList("select id from booking where itinerary_id = ?", UUID.class,
                 UUID.fromString(itineraryId)).stream().map(UUID::toString).toList();
         assertThat(bookings).isNotEmpty();
@@ -365,7 +366,8 @@ public class PaymentSteps {
         }
     }
 
-    private static Response myBooking(String id) {
+    /** The logged-in tourist's booking, as the API shows it. */
+    static Response myBooking(String id) {
         Response booking = given().when().get(BOOKINGS + "/" + id);
         assertStatus(booking, 200);
         return booking;
@@ -376,17 +378,13 @@ public class PaymentSteps {
     }
 
     /** Payments saved in this scenario (the table is emptied after each one). */
-    private int paymentCount() {
+    static int paymentCount(JdbcTemplate jdbc) {
         Integer count = jdbc.queryForObject("select count(*) from payment", Integer.class);
         return count == null ? 0 : count;
     }
 
     private BigDecimal allocatedAmount() {
         return jdbc.queryForObject("select coalesce(sum(amount), 0) from payment_alloc", BigDecimal.class);
-    }
-
-    private static void assertStatus(Response response, int status) {
-        assertThat(response.statusCode()).as(response.asString()).isEqualTo(status);
     }
 
     private static void assertStatus2xx(Response response) {

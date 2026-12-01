@@ -8,8 +8,10 @@ import {
 } from '../../../services/companyTrips'
 import type { CompanyTrip, TripTimesInput } from '../../../types/operator'
 import { fromLisbonLocal, toLisbonLocal } from '../../../utils/lisbonTime'
-import { Dialog } from '../Dialog'
-import { errorMessage, primaryButton, secondaryButton } from '../ui'
+import { Dialog } from '../../shared/Dialog'
+import { primaryButton, secondaryButton } from '../../shared/ui'
+import { FormError } from '../../shared/FormParts'
+import { apiErrorMessage } from '../../../services/ApiError'
 
 /** What the dialog does: start the trip, end it, or correct its recorded times (SCRUM-57). */
 export type TripTimesAction = 'start' | 'end' | 'correct'
@@ -161,11 +163,7 @@ function TripTimesForm({ trip, action, onClose, onDone }: FormProps) {
         {problem && <span className="text-red-700"> {problem}</span>}
       </p>
 
-      {save.isError && (
-        <p role="alert" className="border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {errorMessage(save.error, 'Could not save the times. Check your connection and try again.')}
-        </p>
-      )}
+      <FormError message={save.isError ? apiErrorMessage(save.error, 'Could not save the times. Check your connection and try again.') : null} />
 
       <div className="flex flex-wrap justify-end gap-3">
         <button type="button" className={secondaryButton} onClick={close}>

@@ -3,6 +3,8 @@ package ua.tqs.joyride.integration.persistence.operator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalTime;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -80,6 +82,16 @@ class HubRepositoryIT {
         em.persistAndFlush(hub(companyA, "Aveiro Hub"));
 
         assertThatThrownBy(() -> hubs.saveAndFlush(hub(companyA, "aveiro hub")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void databaseRefusesOpeningTimeEqualToClosingTime() {
+        Hub sameHours = hub(companyA, "Same Hours Hub");
+        sameHours.setOpeningHours(LocalTime.of(9, 0));
+        sameHours.setClosingHours(LocalTime.of(9, 0));
+
+        assertThatThrownBy(() -> hubs.saveAndFlush(sameHours))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 

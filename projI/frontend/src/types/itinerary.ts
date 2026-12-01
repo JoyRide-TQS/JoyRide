@@ -4,20 +4,21 @@ import type { VehicleType } from './trip'
  * Where an itinerary is (backend: ItineraryState), e.g. DRAFT or BOOKED. A plain string that always comes from the
  * API, so a state added to the backend works here without changes.
  */
-export type ItineraryStatus = string
+type ItineraryStatus = string
 
 /**
  * Whether a trip of an itinerary can still be booked (backend: TripAvailability), e.g. AVAILABLE, CANCELLED, CLOSED
  * or FULL. A plain string that always comes from the API, like its reason (see ItineraryTrip.unavailableReason).
  */
-export type TripAvailability = string
+type TripAvailability = string
 
 /** A trip of an itinerary (backend: ItineraryTripResponse). */
 export interface ItineraryTrip {
   tripId: string
   title: string
   companyName: string
-  vehicleType: VehicleType
+  /** Null while the trip waits for another vehicle, e.g. its own was taken out of service (SCRUM-56) */
+  vehicleType: VehicleType | null
   departurePoint: string
   startTime: string
   endTime: string

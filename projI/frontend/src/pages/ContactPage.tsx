@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { CONTACT_EMAIL } from '../utils/contact'
+import { largePrimaryButton } from '../components/shared/ui'
 
 /** How a company joins JoyRide (Product Specification, scenario 5). */
 const STEPS = [
@@ -113,7 +114,7 @@ export function ContactPage() {
 
         <button
           type="submit"
-          className="clip-corners bg-brand-navy px-5 py-2.5 font-medium text-white hover:bg-brand-navy/85"
+          className={largePrimaryButton}
         >
           Send message
         </button>

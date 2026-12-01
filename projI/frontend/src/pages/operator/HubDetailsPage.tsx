@@ -1,17 +1,18 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { BackLink, DetailRow, DetailsError, LoadingDetails } from '../../components/operator/DetailParts'
-import { Dialog } from '../../components/operator/Dialog'
+import { BackLink, DetailCard, DetailRow, DetailsError, LoadingDetails } from '../../components/operator/DetailParts'
+import { Dialog } from '../../components/shared/Dialog'
 import { HubForm } from '../../components/operator/HubForm'
-import { Notice } from '../../components/operator/PageParts'
+import { TripsOutsideHoursNotice } from '../../components/operator/TripsOutsideHoursNotice'
+import { Notice } from '../../components/shared/PageParts'
 import { RoutePreview } from '../../components/operator/trips/RoutePreview'
 import { StateTag } from '../../components/operator/trips/TripParts'
-import { secondaryButton } from '../../components/operator/ui'
+import { secondaryButton } from '../../components/shared/ui'
 import { companyTripKeys, listCompanyTrips } from '../../services/companyTrips'
 import { getHub, hubKeys } from '../../services/hubs'
 import { listVehicles, vehicleKeys } from '../../services/vehicles'
-import type { Hub } from '../../types/operator'
+import type { Hub, TripOutsideHours } from '../../types/operator'
 import { scheduleText } from '../../utils/companyTrip'
 import { openingHoursText } from '../../utils/hub'
 import { STATE_BADGES, STATE_LABELS } from '../../utils/vehicleStates'
@@ -39,6 +40,7 @@ export function HubDetailsPage() {
 function HubView({ hub }: { hub: Hub }) {
   const [editing, setEditing] = useState(false)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
+  const [outsideHours, setOutsideHours] = useState<TripOutsideHours[]>([])
   const vehicles = useQuery({ queryKey: vehicleKeys.all, queryFn: ({ signal }) => listVehicles(signal) })
   const trips = useQuery({ queryKey: companyTripKeys.all, queryFn: ({ signal }) => listCompanyTrips(signal) })
   const stored = vehicles.data?.filter((vehicle) => vehicle.hubId === hub.id)
@@ -62,6 +64,9 @@ function HubView({ hub }: { hub: Hub }) {
         <Notice tone="success" onDismiss={() => setSavedMessage(null)}>
           {savedMessage}
         </Notice>
+      )}
+      {outsideHours.length > 0 && (
+        <TripsOutsideHoursNotice trips={outsideHours} onDismiss={() => setOutsideHours([])} />
       )}
 
       <div className="mt-8 grid gap-8 md:grid-cols-12 md:gap-10">
@@ -101,10 +106,7 @@ function HubView({ hub }: { hub: Hub }) {
         </section>
 
         <aside className="space-y-6 md:col-span-5">
-          <section aria-labelledby="hub-details" className="border border-gray-200 bg-white p-6">
-            <h2 id="hub-details" className="text-lg font-semibold text-brand-navy">
-              Details
-            </h2>
+          <DetailCard id="hub-details" title="Details">
             <dl className="mt-2 divide-y divide-gray-100">
               <DetailRow label="Opening hours">{openingHoursText(hub)}</DetailRow>
               <DetailRow label="Coordinates">
@@ -113,12 +115,9 @@ function HubView({ hub }: { hub: Hub }) {
               <DetailRow label="Maximum vehicles">{hub.maxVehicles}</DetailRow>
             </dl>
             <p className="mt-2 text-xs text-gray-500">Times are in Portuguese time.</p>
-          </section>
+          </DetailCard>
 
-          <section aria-labelledby="hub-vehicles" className="border border-gray-200 bg-white p-6">
-            <h2 id="hub-vehicles" className="text-lg font-semibold text-brand-navy">
-              Vehicles
-            </h2>
+          <DetailCard id="hub-vehicles" title="Vehicles">
             {vehicles.isError && <p className="mt-2 text-sm text-red-700">Could not load the vehicles.</p>}
             {stored && (
               <>
@@ -159,7 +158,7 @@ function HubView({ hub }: { hub: Hub }) {
                 )}
               </>
             )}
-          </section>
+          </DetailCard>
         </aside>
       </div>
 
@@ -170,6 +169,7 @@ function HubView({ hub }: { hub: Hub }) {
             onCancel={() => setEditing(false)}
             onSaved={(saved) => {
               setSavedMessage(`${saved.name} was updated.`)
+              setOutsideHours(saved.scheduledTripsOutsideHours ?? [])
               setEditing(false)
             }}
           />
