@@ -463,8 +463,10 @@ class VehicleServiceTest {
             when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
             assertThatThrownBy(() -> service.changeState(UUID.randomUUID(), VehicleState.INACTIVE))
-                    .isInstanceOf(ForbiddenException.class);
-            verify(vehicles, never()).findById(any());
+                    .isInstanceOf(ForbiddenException.class)
+                    .hasMessage("Only operators can manage vehicles.");
+            verify(trips, never()).findByVehicleIdAndStatusForUpdate(any(), any());
+            verify(vehicles, never()).findByIdForUpdate(any());
         }
 
         @Test

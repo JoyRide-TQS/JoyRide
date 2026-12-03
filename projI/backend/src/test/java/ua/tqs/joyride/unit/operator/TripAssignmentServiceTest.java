@@ -392,7 +392,9 @@ class TripAssignmentServiceTest {
             when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
             assertThatThrownBy(() -> service.assign(trip.getId(), both(bus, ana)))
-                    .isInstanceOf(ForbiddenException.class);
+                    .isInstanceOf(ForbiddenException.class)
+                    .hasMessage("Only operators can manage trips.");
+            verify(trips, never()).findByIdForUpdate(any());
         }
     }
 

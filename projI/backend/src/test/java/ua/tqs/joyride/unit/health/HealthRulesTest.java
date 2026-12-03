@@ -191,12 +191,13 @@ class HealthRulesTest {
         /** Staying DOWN is not sent again, UP to DEGRADED is no outage, and a check that failed changes nothing. */
         @ParameterizedTest(name = "{0} then {1}: nothing is sent")
         @CsvSource({
-            "DOWN, DOWN",
-            "UP,   DEGRADED",
-            "DOWN, UNKNOWN"
+            "DOWN, DOWN,     EARLIER",
+            "UP,   DEGRADED, NOW",
+            "DOWN, UNKNOWN,  NOW"
         })
-        void sendsNothing(ComponentStatus before, ComponentStatus after) {
-            assertThat(HealthRules.changes(database(before, EARLIER), database(after, NOW))).isEmpty();
+        void sendsNothing(ComponentStatus before, ComponentStatus after, String since) {
+            Instant afterSince = "EARLIER".equals(since) ? EARLIER : NOW;
+            assertThat(HealthRules.changes(database(before, EARLIER), database(after, afterSince))).isEmpty();
         }
 
         /** After it could not be checked, its state is sent as it is, whatever it was before. */

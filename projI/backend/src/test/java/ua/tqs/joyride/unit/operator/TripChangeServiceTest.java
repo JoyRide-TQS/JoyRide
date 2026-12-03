@@ -505,7 +505,9 @@ class TripChangeServiceTest {
             when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
             assertThatThrownBy(() -> service.changeTrip(trip.getId(), request(START, END, 30, "15.00")))
-                    .isInstanceOf(ForbiddenException.class);
+                    .isInstanceOf(ForbiddenException.class)
+                    .hasMessage("Only operators can manage trips.");
+            verify(trips, never()).findById(any());
         }
     }
 
