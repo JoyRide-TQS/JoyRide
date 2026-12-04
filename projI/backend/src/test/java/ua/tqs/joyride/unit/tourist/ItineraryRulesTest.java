@@ -2,17 +2,16 @@ package ua.tqs.joyride.unit.tourist;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.exception.BusinessRuleException;
@@ -150,8 +149,7 @@ class ItineraryRulesTest {
     }
 
     private static Trip trip(String title, Instant start, Instant end) {
-        Trip trip = new Trip();
-        ReflectionTestUtils.setField(trip, "id", UUID.randomUUID());
+        Trip trip = withId(new Trip());
         trip.setTitle(title);
         trip.setScheduledStart(start);
         trip.setScheduledEnd(end);

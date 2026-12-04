@@ -2,6 +2,7 @@ package ua.tqs.joyride.unit.operator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleType;
 
 import java.util.List;
 
@@ -13,7 +14,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import ua.tqs.joyride.dto.operator.VehicleOptionResponse;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
-import ua.tqs.joyride.entity.operator.VehicleType;
 import ua.tqs.joyride.repository.operator.VehicleTypeRepository;
 import ua.tqs.joyride.service.operator.VehicleOptionService;
 
@@ -31,8 +31,9 @@ class VehicleOptionServiceTest {
 
     @Test
     void listsTheStoredVehicleTypesInThePlatformsOrder() {
-        when(types.findAll()).thenReturn(List.of(type(VehicleCategory.TOURIST_TRAIN), type(VehicleCategory.TUKTUK),
-                type(VehicleCategory.MOLICEIRO)));
+        when(types.findAll()).thenReturn(List.of(vehicleType(VehicleCategory.TOURIST_TRAIN),
+                vehicleType(VehicleCategory.TUKTUK),
+                vehicleType(VehicleCategory.MOLICEIRO)));
 
         assertThat(service.vehicleTypes()).containsExactly(
                 new VehicleOptionResponse("MOLICEIRO", "Moliceiro"),
@@ -55,11 +56,5 @@ class VehicleOptionServiceTest {
                 .extracting(VehicleOptionResponse::value)
                 .containsExactly("AM", "A1", "A2", "A", "B", "C", "D", "BOAT");
         assertThat(service.licenceCategories()).contains(new VehicleOptionResponse("BOAT", "Boat licence"));
-    }
-
-    private static VehicleType type(VehicleCategory category) {
-        VehicleType type = new VehicleType();
-        type.setType(category);
-        return type;
     }
 }

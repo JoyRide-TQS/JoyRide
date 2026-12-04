@@ -1,12 +1,13 @@
 package ua.tqs.joyride.unit.operator;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumSet;
-import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -14,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.Driver;
@@ -92,15 +92,6 @@ class TripAssignmentRulesTest {
             }
         }
 
-        @Test
-        void aVehicleThatNeverReportedItsEnergyLevelIsRefused() { // AC3: an unknown level is not enough
-            vehicle.setEnergyLevel(null);
-
-            assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, MIN_ENERGY))
-                    .hasValueSatisfying(problem -> assertThat(problem)
-                            .startsWith("The vehicle's energy level is too low"));
-        }
-
         @ParameterizedTest
         @CsvSource({"19, true", "20, false", "40, false"})
         void theSeatsMustHoldTheTripsCapacity(int seats, boolean tooFew) { // AC4
@@ -122,15 +113,6 @@ class TripAssignmentRulesTest {
             assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, MIN_ENERGY))
                     .hasValueSatisfying(problem -> assertThat(problem)
                             .startsWith("The vehicle does not have enough seats"));
-        }
-
-        @Test
-        void theVehicleMustBeAtTheTripsDepartureHub() { // AC5
-            vehicle.setHub(withId(new Hub()));
-
-            assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, MIN_ENERGY))
-                    .hasValueSatisfying(problem -> assertThat(problem)
-                            .startsWith("The vehicle is not at the trip's departure hub"));
         }
 
         @Test
@@ -334,7 +316,7 @@ class TripAssignmentRulesTest {
         }
 
         @Test
-        void aVehicleThatHasNotReportedItsEnergyLevel() {
+        void aVehicleThatHasNotReportedItsEnergyLevel() { // AC3: an unknown level is not enough
             vehicle.setEnergyLevel(null);
 
             assertThat(TripAssignmentRules.vehicleProblem(vehicle, trip, MIN_ENERGY))
@@ -359,7 +341,7 @@ class TripAssignmentRulesTest {
         }
 
         @Test
-        void aVehicleAtAnotherHub() {
+        void aVehicleAtAnotherHub() { // AC5: it must be at the trip's departure hub
             hub.setName("Aveiro Hub");
             vehicle.setHub(withId(new Hub()));
 
@@ -385,8 +367,7 @@ class TripAssignmentRulesTest {
     // ---------------------------------------------------------------------------------------------------------------
 
     private static Vehicle vehicle(VehicleState state, String energy, int seats, Hub hub, LicenceCategory licence) {
-        VehicleStatus status = new VehicleStatus();
-        status.setStatus(state);
+        VehicleStatus status = vehicleStatus(state);
         Vehicle vehicle = withId(new Vehicle());
         vehicle.setCode("BUS-01");
         vehicle.setStatus(status);
@@ -404,10 +385,5 @@ class TripAssignmentRulesTest {
         driver.setLicenceCategories(EnumSet.of(first, others));
         driver.setLicenceExpiry(expiry);
         return driver;
-    }
-
-    private static <T> T withId(T entity) {
-        ReflectionTestUtils.setField(entity, "id", UUID.randomUUID());
-        return entity;
     }
 }

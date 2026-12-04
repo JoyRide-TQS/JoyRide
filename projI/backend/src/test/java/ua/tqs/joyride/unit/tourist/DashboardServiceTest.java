@@ -4,13 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.bookingStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -21,7 +23,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse;
@@ -43,13 +44,10 @@ import ua.tqs.joyride.entity.payment.Refund;
 import ua.tqs.joyride.entity.payment.RefundStatus;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
-import ua.tqs.joyride.entity.tourist.BookingStatus;
 import ua.tqs.joyride.repository.payment.PaymentAllocRepository;
 import ua.tqs.joyride.repository.payment.PaymentRepository;
 import ua.tqs.joyride.repository.payment.RefundRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.tourist.DashboardService;
 
 /**
@@ -86,7 +84,7 @@ class DashboardServiceTest {
      */
     @BeforeEach
     void setUp() {
-        when(currentUser.currentUser()).thenReturn(new CurrentUser(TOURIST_ID, null, Set.of(Role.TOURIST)));
+        when(currentUser.currentUser()).thenReturn(tourist(TOURIST_ID));
         when(allocations.findShownOfTourist(TOURIST_ID)).thenReturn(List.of());
         when(payments.findChargedOfTourist(TOURIST_ID)).thenReturn(List.of());
         when(refunds.findAllOfTourist(TOURIST_ID)).thenReturn(List.of());
@@ -309,27 +307,24 @@ class DashboardServiceTest {
     private static Booking booking(BookingState state, Duration departsIn) {
         Company company = new Company();
         company.setName("Ria Tours");
-        Trip trip = new Trip();
-        ReflectionTestUtils.setField(trip, "id", UUID.randomUUID());
+        Trip trip = withId(new Trip());
         trip.setTitle("Ria at dawn");
         trip.setCompany(company);
         trip.setPrice(new BigDecimal("20.00"));
         trip.setScheduledStart(NOW.plus(departsIn));
         trip.setScheduledEnd(NOW.plus(departsIn).plus(Duration.ofHours(1)));
-        Booking booking = new Booking();
-        ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
+        Booking booking = withId(new Booking());
         booking.setTrip(trip);
         booking.setSeats(1);
         booking.setPrice(trip.getPrice());
-        booking.setStatus(status(state));
+        booking.setStatus(bookingStatus(state));
         booking.setCode("BK-" + booking.getId().toString().substring(0, 6));
         booking.setCreatedAt(NOW.minus(Duration.ofDays(20)));
         return booking;
     }
 
     private static Itinerary itinerary() {
-        Itinerary itinerary = new Itinerary();
-        ReflectionTestUtils.setField(itinerary, "id", UUID.randomUUID());
+        Itinerary itinerary = withId(new Itinerary());
         itinerary.setStatus(ItineraryState.BOOKED);
         return itinerary;
     }
@@ -343,8 +338,7 @@ class DashboardServiceTest {
     private static Payment payment(PaymentStatus status, Booking... paid) {
         PaymentMethod card = new PaymentMethod();
         card.setMethod(PaymentMethodType.CARD);
-        Payment payment = new Payment();
-        ReflectionTestUtils.setField(payment, "id", UUID.randomUUID());
+        Payment payment = withId(new Payment());
         payment.setMethod(card);
         payment.setStatus(status);
         payment.setCreatedAt(NOW.minus(Duration.ofDays(1)));
@@ -355,8 +349,7 @@ class DashboardServiceTest {
 
     /** The booking's share of the payment (PaymentSplit: its price). */
     private static PaymentAlloc allocation(Payment payment, Booking booking) {
-        PaymentAlloc allocation = new PaymentAlloc();
-        ReflectionTestUtils.setField(allocation, "id", UUID.randomUUID());
+        PaymentAlloc allocation = withId(new PaymentAlloc());
         allocation.setPayment(payment);
         allocation.setBooking(booking);
         allocation.setAmount(booking.getPrice());
@@ -369,8 +362,7 @@ class DashboardServiceTest {
     }
 
     private static Refund refund(Payment payment, Booking booking, String amount, int percent) {
-        Refund refund = new Refund();
-        ReflectionTestUtils.setField(refund, "id", UUID.randomUUID());
+        Refund refund = withId(new Refund());
         refund.setPayment(payment);
         refund.setBooking(booking);
         refund.setAmount(new BigDecimal(amount));
@@ -378,11 +370,5 @@ class DashboardServiceTest {
         refund.setStatus(RefundStatus.SUCCEEDED);
         refund.setCreatedAt(NOW.minus(Duration.ofHours(1)));
         return refund;
-    }
-
-    private static BookingStatus status(BookingState state) {
-        BookingStatus status = new BookingStatus();
-        status.setStatus(state);
-        return status;
     }
 }

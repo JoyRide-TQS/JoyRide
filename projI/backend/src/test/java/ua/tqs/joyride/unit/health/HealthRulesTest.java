@@ -18,6 +18,7 @@ import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -41,27 +42,16 @@ class HealthRulesTest {
     @Nested
     class StatusOfAComponent {
 
-        @Test
-        void aComponentThatDidNotAnswerIsDown() {
-            assertThat(HealthRules.statusOf(false, Duration.ofMillis(10), TWO_SECONDS))
-                    .isEqualTo(ComponentStatus.DOWN);
-        }
-
-        @Test
-        void aComponentThatAnsweredInTimeIsUp() {
-            assertThat(HealthRules.statusOf(true, Duration.ofMillis(120), TWO_SECONDS)).isEqualTo(ComponentStatus.UP);
-        }
-
-        /** "More than 2 seconds": exactly 2 seconds is still UP. */
-        @Test
-        void exactlyTheLimitIsStillUp() {
-            assertThat(HealthRules.statusOf(true, TWO_SECONDS, TWO_SECONDS)).isEqualTo(ComponentStatus.UP);
-        }
-
-        @Test
-        void justOverTheLimitIsDegraded() {
-            assertThat(HealthRules.statusOf(true, Duration.ofMillis(2001), TWO_SECONDS))
-                    .isEqualTo(ComponentStatus.DEGRADED);
+        /** With a limit of 2 seconds. "More than 2 seconds": exactly 2 seconds is still UP. */
+        @ParameterizedTest(name = "answered {0} in {1} ms: {2}")
+        @CsvSource({
+            "false,   10, DOWN",
+            "true,   120, UP",
+            "true,  2000, UP",
+            "true,  2001, DEGRADED"
+        })
+        void dependsOnTheAnswerAndItsTime(boolean answered, long millis, ComponentStatus expected) {
+            assertThat(HealthRules.statusOf(answered, Duration.ofMillis(millis), TWO_SECONDS)).isEqualTo(expected);
         }
     }
 
@@ -198,22 +188,16 @@ class HealthRulesTest {
                     .containsExactly(new OutageEvent(SystemComponent.DATABASE, false, NOW, null));
         }
 
-        @Test
-        void aComponentThatStaysDownIsNotSentAgain() {
-            assertThat(HealthRules.changes(
-                    database(ComponentStatus.DOWN, EARLIER), database(ComponentStatus.DOWN, EARLIER))).isEmpty();
-        }
-
-        @Test
-        void goingFromUpToDegradedIsNoOutage() {
-            assertThat(HealthRules.changes(
-                    database(ComponentStatus.UP, EARLIER), database(ComponentStatus.DEGRADED, NOW))).isEmpty();
-        }
-
-        @Test
-        void aComponentThatCouldNotBeCheckedChangesNothing() {
-            assertThat(HealthRules.changes(
-                    database(ComponentStatus.DOWN, EARLIER), database(ComponentStatus.UNKNOWN, NOW))).isEmpty();
+        /** Staying DOWN is not sent again, UP to DEGRADED is no outage, and a check that failed changes nothing. */
+        @ParameterizedTest(name = "{0} then {1}: nothing is sent")
+        @CsvSource({
+            "DOWN, DOWN,     EARLIER",
+            "UP,   DEGRADED, NOW",
+            "DOWN, UNKNOWN,  NOW"
+        })
+        void sendsNothing(ComponentStatus before, ComponentStatus after, String since) {
+            Instant afterSince = "EARLIER".equals(since) ? EARLIER : NOW;
+            assertThat(HealthRules.changes(database(before, EARLIER), database(after, afterSince))).isEmpty();
         }
 
         /** After it could not be checked, its state is sent as it is, whatever it was before. */

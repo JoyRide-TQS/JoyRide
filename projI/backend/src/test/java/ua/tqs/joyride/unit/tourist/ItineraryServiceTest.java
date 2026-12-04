@@ -10,6 +10,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.bookingStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.tripStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleType;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestEntities.withIdIfMissing;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -19,7 +25,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -31,7 +36,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.tourist.ItineraryResponse;
@@ -51,7 +55,6 @@ import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleType;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
-import ua.tqs.joyride.entity.tourist.BookingStatus;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
@@ -61,9 +64,7 @@ import ua.tqs.joyride.repository.UserRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.tourist.BookingService;
 import ua.tqs.joyride.service.tourist.ItineraryService;
 import ua.tqs.joyride.service.operator.RulesOfUse;
@@ -107,11 +108,12 @@ class ItineraryServiceTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(currentUser.currentUser()).thenReturn(new CurrentUser(TOURIST_ID, null, Set.of(Role.TOURIST)));
-        lenient().when(statuses.findByStatus(any())).thenAnswer(call -> Optional.of(status(call.getArgument(0))));
+        when(currentUser.currentUser()).thenReturn(tourist(TOURIST_ID));
+        lenient().when(statuses.findByStatus(any()))
+                .thenAnswer(call -> Optional.of(bookingStatus(call.getArgument(0))));
         lenient().when(tourists.getReferenceById(TOURIST_ID)).thenReturn(new Tourist());
         lenient().when(users.getReferenceById(TOURIST_ID)).thenReturn(new User());
-        lenient().when(itineraries.save(any(Itinerary.class))).thenAnswer(call -> withId(call.getArgument(0)));
+        lenient().when(itineraries.save(any(Itinerary.class))).thenAnswer(call -> withIdIfMissing(call.getArgument(0)));
         BookingService bookingService = new BookingService(trips, bookings, statuses, tourists, currentUser, companyId -> RulesOfUse.defaults(), clock);
         service = new ItineraryService(itineraries, trips, bookings, users, bookingService, currentUser, clock);
     }
@@ -539,12 +541,11 @@ class ItineraryServiceTest {
 
     /** The tourist's draft for this group, with these trips. */
     private Itinerary draft(int seats, Trip... tripsInIt) {
-        Itinerary draft = new Itinerary();
-        ReflectionTestUtils.setField(draft, "id", UUID.randomUUID());
+        Itinerary draft = withId(new Itinerary());
         draft.setStatus(ItineraryState.DRAFT);
         draft.setSeats(seats);
         draft.getTrips().addAll(List.of(tripsInIt));
-        lenient().when(itineraries.findByUserIdAndStatus(TOURIST_ID, ItineraryState.DRAFT))
+        when(itineraries.findByUserIdAndStatus(TOURIST_ID, ItineraryState.DRAFT))
                 .thenReturn(Optional.of(draft));
         return draft;
     }
@@ -559,15 +560,12 @@ class ItineraryServiceTest {
         company.setName(companyName);
         Hub hub = new Hub();
         hub.setName("Hub of " + companyName);
-        VehicleType type = new VehicleType();
-        type.setType(VehicleCategory.MOLICEIRO);
+        VehicleType type = vehicleType(VehicleCategory.MOLICEIRO);
         Vehicle vehicle = new Vehicle();
         vehicle.setType(type);
-        TripStatus scheduled = new TripStatus();
-        scheduled.setStatus(TripState.SCHEDULED);
+        TripStatus scheduled = tripStatus(TripState.SCHEDULED);
 
-        Trip trip = new Trip();
-        ReflectionTestUtils.setField(trip, "id", UUID.randomUUID());
+        Trip trip = withId(new Trip());
         trip.setTitle(title);
         trip.setCompany(company);
         trip.setHub(hub);
@@ -585,19 +583,6 @@ class ItineraryServiceTest {
 
     private void seatsHeld(Trip trip, int seats) {
         lenient().when(bookings.seatsHeldOnTrip(eq(trip.getId()), any())).thenReturn(seats);
-    }
-
-    private static BookingStatus status(BookingState state) {
-        BookingStatus status = new BookingStatus();
-        status.setStatus(state);
-        return status;
-    }
-
-    private static Itinerary withId(Itinerary itinerary) {
-        if (itinerary.getId() == null) {
-            ReflectionTestUtils.setField(itinerary, "id", UUID.randomUUID());
-        }
-        return itinerary;
     }
 
     private static void assertRefused(ThrowingCallable call) {

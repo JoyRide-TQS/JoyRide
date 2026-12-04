@@ -9,12 +9,18 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.bookingStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.hub;
+import static ua.tqs.joyride.unit.support.TestEntities.touristWithAccount;
+import static ua.tqs.joyride.unit.support.TestEntities.tripStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestUsers.operator;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -26,14 +32,13 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
+import ua.tqs.joyride.unit.support.TestEntities;
 import ua.tqs.joyride.dto.operator.CompanyTripResponse;
 import ua.tqs.joyride.entity.NotificationType;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.TripStatus;
-import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
@@ -41,7 +46,6 @@ import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.entity.tourist.BookingStatus;
-import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
@@ -49,9 +53,7 @@ import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.TripStatusRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.NotificationService;
 import ua.tqs.joyride.service.operator.TripCancellationService;
 import ua.tqs.joyride.service.operator.VehicleReservations;
@@ -106,8 +108,7 @@ class TripCancellationServiceTest {
         myCompany = withId(new Company());
         trip = trip(myCompany);
         lenient().when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
-        TripStatus cancelled = new TripStatus();
-        cancelled.setStatus(TripState.CANCELLED);
+        TripStatus cancelled = tripStatus(TripState.CANCELLED);
         lenient().when(tripStatuses.findByStatus(TripState.CANCELLED)).thenReturn(Optional.of(cancelled));
         lenient().when(bookingStatuses.findByStatus(BookingState.CANCELLED)).thenReturn(Optional.of(cancelledBooking));
     }
@@ -188,7 +189,7 @@ class TripCancellationServiceTest {
             Booking unpaid = booking(BookingState.PENDING_PAYMENT);
             Booking payInPerson = booking(BookingState.CONFIRMED);
             when(bookings.lockByTripIdAndStatusIn(trip.getId(), ACTIVE)).thenReturn(List.of(unpaid, payInPerson));
-            lenient().when(refunds.refundIfPaidOnline(any())).thenReturn(false);
+            when(refunds.refundIfPaidOnline(any())).thenReturn(false);
 
             service.cancelTrip(trip.getId());
 
@@ -263,55 +264,29 @@ class TripCancellationServiceTest {
 
         @Test
         void refusesAUserWhoIsNotAnOperator() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
+            when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
-            assertThatThrownBy(() -> service.cancelTrip(trip.getId())).isInstanceOf(ForbiddenException.class);
+            assertThatThrownBy(() -> service.cancelTrip(trip.getId())).isInstanceOf(ForbiddenException.class)
+                    .hasMessage("Only operators can manage trips.");
         }
     }
 
     private void loggedInAsOperatorOf(Company company) {
         when(currentUser.currentUser())
-                .thenReturn(new CurrentUser(USER_ID, company.getId(), Set.of(Role.OPERATOR)));
+                .thenReturn(operator(USER_ID, company));
     }
 
     private Booking booking(BookingState state) {
-        Tourist tourist = new Tourist();
-        tourist.setUser(withId(new User()));
-        Booking booking = withId(new Booking());
-        booking.setTrip(trip);
-        booking.setTourist(tourist);
-        booking.setSeats(2);
-        booking.setPrice(new BigDecimal("30.00"));
-        booking.setStatus(bookingStatus(state));
+        Booking booking = TestEntities.booking(trip, state, 2, "30.00");
+        booking.setTourist(touristWithAccount());
         return booking;
     }
 
-    private static BookingStatus bookingStatus(BookingState state) {
-        BookingStatus status = new BookingStatus();
-        status.setStatus(state);
-        return status;
-    }
-
     private static Trip trip(Company company) {
-        Hub hub = withId(new Hub());
-        hub.setName("Aveiro Hub");
-        hub.setCompany(company);
-        TripStatus scheduled = new TripStatus();
-        scheduled.setStatus(TripState.SCHEDULED);
-        Trip trip = withId(new Trip());
-        trip.setTitle("Ria at sunset");
-        trip.setCompany(company);
-        trip.setHub(hub);
-        trip.setScheduledStart(Instant.parse("2026-12-02T16:00:00Z"));
-        trip.setScheduledEnd(Instant.parse("2026-12-02T17:30:00Z"));
+        Trip trip = TestEntities.trip(company, hub(company, "Aveiro Hub"), TripState.SCHEDULED,
+                Instant.parse("2026-12-02T16:00:00Z"), Instant.parse("2026-12-02T17:30:00Z"));
         trip.setCapacity(20);
         trip.setPrice(new BigDecimal("15.00"));
-        trip.setStatus(scheduled);
         return trip;
-    }
-
-    private static <T> T withId(T entity) {
-        ReflectionTestUtils.setField(entity, "id", UUID.randomUUID());
-        return entity;
     }
 }

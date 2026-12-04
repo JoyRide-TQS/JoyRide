@@ -95,6 +95,7 @@ The `TP` references are the TQS lectures these rules come from.
 - Verify order only when a rule promises it.
 - Keep Mockito's strict stubs: remove an unused stub instead of using `lenient()`.
 - A stub answers only what the real collaborator could answer. Avoid mocks that return mocks, and tests that only exercise the mock.
+- Build entities and logged-in users in unit tests with `unit/support/TestEntities` and `TestUsers`, instead of local `ReflectionTestUtils` helpers. Add a missing builder there. (Integration tests use `support/ApiFixtures`.)
 - Don't mock what you don't own: double our port, and test its adapter in an integration test.
 - A double is an assumption: an integration test must check it.
 - When a verification fails, check the expectation against the rule before changing either. Never loosen it just to pass.

@@ -6,6 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.tripStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleType;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -26,7 +29,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.tourist.TripDetailsResponse;
@@ -54,7 +56,6 @@ import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
 import ua.tqs.joyride.service.operator.RulesOfUse;
 import ua.tqs.joyride.service.tourist.TripSearchService;
-
 
 @ExtendWith(MockitoExtension.class)
 class TripSearchServiceTest {
@@ -197,8 +198,7 @@ class TripSearchServiceTest {
         }
 
         private static Company companyWithId() {
-            Company company = new Company();
-            ReflectionTestUtils.setField(company, "id", UUID.randomUUID());
+            Company company = withId(new Company());
             return company;
         }
 
@@ -277,14 +277,6 @@ class TripSearchServiceTest {
      */
     @Nested
     class FilterOptions {
-
-        @Test
-        void listsTheDeparturePointsAndCompaniesOfActiveCompanies() {
-            service.filterOptions();
-
-            verify(hubs).findDeparturePointsOfActiveCompanies();
-            verify(companies).findActiveCompanies();
-        }
 
         /** The search matches hubs by name, ignoring case, so hubs with the same name are one choice. */
         @Test
@@ -390,9 +382,7 @@ class TripSearchServiceTest {
         void saysWhetherTheTripCanStillBeBooked(Duration toDeparture, TripState state, boolean bookable) {
             Trip trip = trip("Synthetic trip", "Company A", "Hub Ria", VehicleCategory.MOLICEIRO,
                     NOW.plus(toDeparture), NOW.plus(toDeparture).plus(Duration.ofHours(1)), 10);
-            TripStatus status = new TripStatus();
-            status.setStatus(state);
-            trip.setStatus(status);
+            trip.setStatus(tripStatus(state));
             when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
 
             assertThat(service.getTrip(trip.getId()).bookable()).isEqualTo(bookable);
@@ -423,13 +413,11 @@ class TripSearchServiceTest {
         company.setName(companyName);
         Hub hub = new Hub();
         hub.setName(hubName);
-        VehicleType type = new VehicleType();
-        type.setType(category);
+        VehicleType type = vehicleType(category);
         Vehicle vehicle = new Vehicle();
         vehicle.setType(type);
 
-        Trip trip = new Trip();
-        ReflectionTestUtils.setField(trip, "id", UUID.randomUUID());
+        Trip trip = withId(new Trip());
         trip.setTitle(title);
         trip.setCompany(company);
         trip.setHub(hub);
@@ -439,8 +427,7 @@ class TripSearchServiceTest {
         trip.setScheduledEnd(end);
         trip.setPrice(new BigDecimal("15.00"));
         trip.setCapacity(capacity);
-        TripStatus scheduled = new TripStatus();
-        scheduled.setStatus(TripState.SCHEDULED);
+        TripStatus scheduled = tripStatus(TripState.SCHEDULED);
         trip.setStatus(scheduled);
         return trip;
     }

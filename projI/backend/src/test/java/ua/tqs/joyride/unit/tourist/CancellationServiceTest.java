@@ -11,6 +11,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.bookingStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -18,7 +21,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -32,7 +34,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.tourist.CancellationResponse;
@@ -46,7 +47,6 @@ import ua.tqs.joyride.entity.payment.Refund;
 import ua.tqs.joyride.entity.payment.RefundStatus;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
-import ua.tqs.joyride.entity.tourist.BookingStatus;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.tourist.ItineraryRepository;
@@ -54,9 +54,7 @@ import ua.tqs.joyride.repository.payment.PaymentRepository;
 import ua.tqs.joyride.repository.payment.RefundRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.payment.BookingRefunds;
 import ua.tqs.joyride.service.payment.RefundSender;
 import ua.tqs.joyride.service.tourist.CancellationService;
@@ -103,8 +101,9 @@ class CancellationServiceTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(currentUser.currentUser()).thenReturn(new CurrentUser(TOURIST_ID, null, Set.of(Role.TOURIST)));
-        lenient().when(statuses.findByStatus(any())).thenAnswer(call -> Optional.of(status(call.getArgument(0))));
+        when(currentUser.currentUser()).thenReturn(tourist(TOURIST_ID));
+        lenient().when(statuses.findByStatus(any()))
+                .thenAnswer(call -> Optional.of(bookingStatus(call.getArgument(0))));
         lenient().when(refunds.refundedOfPayment(any())).thenReturn(BigDecimal.ZERO);
         lenient().when(refunds.save(any(Refund.class))).thenAnswer(call -> call.getArgument(0));
         Clock clock = Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE);
@@ -275,7 +274,7 @@ class CancellationServiceTest {
         @Test
         void theLastPartOfAPaymentCompletesItsRefund() {
             Booking first = paid("10.00", IN_THREE_DAYS);
-            first.setStatus(status(BookingState.CANCELLED));
+            first.setStatus(bookingStatus(BookingState.CANCELLED));
             Booking last = mine(paid("20.00", IN_THREE_DAYS));
             Payment payment = paidWith(first, last);
             when(refunds.refundedOfPayment(payment.getId())).thenReturn(new BigDecimal("10.00"));
@@ -324,7 +323,7 @@ class CancellationServiceTest {
         @EnumSource(value = BookingState.class, names = {"CANCELLED", "COMPLETED", "EXPIRED"})
         void aBookingThatIsNoLongerActiveIsRefused(BookingState state) {
             Booking booking = mine(paid("20.00", IN_THREE_DAYS));
-            booking.setStatus(status(state));
+            booking.setStatus(bookingStatus(state));
 
             assertRefused(() -> service.cancelBooking(booking.getId()));
             assertThat(stateOf(booking)).isEqualTo(state);
@@ -391,7 +390,7 @@ class CancellationServiceTest {
         void cancellingItsLastActiveTripCancelsTheItinerary() {
             Itinerary itinerary = itinerary(ItineraryState.BOOKED);
             Booking alreadyCancelled = paid("10.00", IN_THREE_DAYS);
-            alreadyCancelled.setStatus(status(BookingState.CANCELLED));
+            alreadyCancelled.setStatus(bookingStatus(BookingState.CANCELLED));
             List<Booking> trips = itsBookings(itinerary, alreadyCancelled, paid("20.00", IN_THREE_DAYS));
             paidWith(trips.get(0), trips.get(1));
             mine(trips.get(1));
@@ -406,7 +405,7 @@ class CancellationServiceTest {
         void cancellingItsLastTripBesideAnExpiredOneCancelsTheItinerary() {
             Itinerary itinerary = itinerary(ItineraryState.BOOKED);
             Booking expired = unpaid("10.00", IN_THREE_DAYS);
-            expired.setStatus(status(BookingState.EXPIRED));
+            expired.setStatus(bookingStatus(BookingState.EXPIRED));
             List<Booking> trips = itsBookings(itinerary, expired, unpaid("20.00", IN_THREE_DAYS));
             mine(trips.get(1));
 
@@ -423,7 +422,7 @@ class CancellationServiceTest {
         void anItineraryWithACompletedTripStaysBooked() {
             Itinerary itinerary = itinerary(ItineraryState.BOOKED);
             Booking done = paid("10.00", Duration.ofHours(-5));
-            done.setStatus(status(BookingState.COMPLETED));
+            done.setStatus(bookingStatus(BookingState.COMPLETED));
             List<Booking> trips = itsBookings(itinerary, done, paid("20.00", IN_THREE_DAYS));
             paidWith(trips.get(0), trips.get(1));
             mine(trips.get(1));
@@ -498,9 +497,9 @@ class CancellationServiceTest {
         void onlyItsActiveBookingsAreCancelled() {
             Itinerary itinerary = itinerary(ItineraryState.BOOKED);
             Booking cancelled = paid("10.00", IN_THREE_DAYS);
-            cancelled.setStatus(status(BookingState.CANCELLED));
+            cancelled.setStatus(bookingStatus(BookingState.CANCELLED));
             Booking expired = unpaid("5.00", IN_THREE_DAYS);
-            expired.setStatus(status(BookingState.EXPIRED));
+            expired.setStatus(bookingStatus(BookingState.EXPIRED));
             Booking active = paid("20.00", IN_THREE_DAYS);
             itsBookings(itinerary, cancelled, expired, active);
             paidWith(cancelled, active);
@@ -523,7 +522,7 @@ class CancellationServiceTest {
         void anItineraryUnderWayIsRefused(BookingState stateOfTheStartedTrip) {
             Itinerary itinerary = itinerary(ItineraryState.BOOKED);
             Booking started = paid("10.00", Duration.ofMinutes(-30));
-            started.setStatus(status(stateOfTheStartedTrip));
+            started.setStatus(bookingStatus(stateOfTheStartedTrip));
             Booking ahead = paid("20.00", IN_THREE_DAYS);
             itsBookings(itinerary, started, ahead);
 
@@ -537,7 +536,7 @@ class CancellationServiceTest {
         void anItineraryWithNothingLeftToCancelIsRefused() {
             Itinerary itinerary = itinerary(ItineraryState.BOOKED);
             Booking cancelled = paid("10.00", IN_THREE_DAYS);
-            cancelled.setStatus(status(BookingState.CANCELLED));
+            cancelled.setStatus(bookingStatus(BookingState.CANCELLED));
             Booking overdue = unpaid("5.00", IN_THREE_DAYS);
             overdue.setCreatedAt(NOW.minus(TIME_TO_PAY).minusSeconds(1));
             itsBookings(itinerary, cancelled, overdue);
@@ -571,12 +570,11 @@ class CancellationServiceTest {
         Trip trip = new Trip();
         trip.setPrice(new BigDecimal(price));
         trip.setScheduledStart(NOW.plus(departsIn));
-        Booking booking = new Booking();
-        ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
+        Booking booking = withId(new Booking());
         booking.setTrip(trip);
         booking.setSeats(1);
         booking.setPrice(new BigDecimal(price));
-        booking.setStatus(status(BookingState.PENDING_PAYMENT));
+        booking.setStatus(bookingStatus(BookingState.PENDING_PAYMENT));
         booking.setCreatedAt(NOW.minus(Duration.ofMinutes(1)));
         return booking;
     }
@@ -585,7 +583,7 @@ class CancellationServiceTest {
     private static Booking paid(String price, Duration departsIn) {
         Booking booking = unpaid(price, departsIn);
         booking.setCreatedAt(NOW.minus(Duration.ofDays(1)));
-        booking.setStatus(status(BookingState.CONFIRMED));
+        booking.setStatus(bookingStatus(BookingState.CONFIRMED));
         booking.setCode("BK-TEST" + booking.getId().toString().substring(0, 4));
         return booking;
     }
@@ -595,7 +593,7 @@ class CancellationServiceTest {
      * bookings ({@link #itsBookings}).
      */
     private Booking mine(Booking booking) {
-        lenient().when(bookings.itineraryOf(booking.getId(), TOURIST_ID))
+        when(bookings.itineraryOf(booking.getId(), TOURIST_ID))
                 .thenAnswer(call -> Optional.ofNullable(booking.getItinerary()).map(Itinerary::getId));
         lenient().when(bookings.lockByIdAndTourist(booking.getId(), TOURIST_ID)).thenReturn(Optional.of(booking));
         return booking;
@@ -603,8 +601,7 @@ class CancellationServiceTest {
 
     /** One successful online payment of these bookings, for their total, that Stripe knows as {@link #INTENT_ID}. */
     private Payment paidWith(Booking... paidBookings) {
-        Payment payment = new Payment();
-        ReflectionTestUtils.setField(payment, "id", UUID.randomUUID());
+        Payment payment = withId(new Payment());
         payment.setStatus(PaymentStatus.SUCCEEDED);
         payment.setExternalId(INTENT_ID);
         payment.getBookings().addAll(List.of(paidBookings));
@@ -617,8 +614,7 @@ class CancellationServiceTest {
     }
 
     private Itinerary itinerary(ItineraryState state) {
-        Itinerary itinerary = new Itinerary();
-        ReflectionTestUtils.setField(itinerary, "id", UUID.randomUUID());
+        Itinerary itinerary = withId(new Itinerary());
         itinerary.setStatus(state);
         itinerary.setSeats(1);
         lenient().when(itineraries.findByIdAndUserId(itinerary.getId(), TOURIST_ID))
@@ -630,7 +626,7 @@ class CancellationServiceTest {
     private List<Booking> itsBookings(Itinerary itinerary, Booking... itsBookings) {
         List<Booking> list = List.of(itsBookings);
         list.forEach(booking -> booking.setItinerary(itinerary));
-        lenient().when(bookings.lockAllOfItinerary(itinerary.getId(), TOURIST_ID)).thenReturn(list);
+        when(bookings.lockAllOfItinerary(itinerary.getId(), TOURIST_ID)).thenReturn(list);
         return list;
     }
 
@@ -654,11 +650,5 @@ class CancellationServiceTest {
 
     private static BookingState stateOf(Booking booking) {
         return booking.getStatus().getStatus();
-    }
-
-    private static BookingStatus status(BookingState state) {
-        BookingStatus status = new BookingStatus();
-        status.setStatus(state);
-        return status;
     }
 }

@@ -9,13 +9,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.bookingStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.entity.payment.Payment;
@@ -149,10 +149,8 @@ class BookingRefundsTest {
     // ----- Helpers -----
 
     private static Booking booking(BookingState state, String price) {
-        BookingStatus status = new BookingStatus();
-        status.setStatus(state);
-        Booking booking = new Booking();
-        ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
+        BookingStatus status = bookingStatus(state);
+        Booking booking = withId(new Booking());
         booking.setStatus(status);
         booking.setPrice(new BigDecimal(price));
         return booking;
@@ -160,8 +158,7 @@ class BookingRefundsTest {
 
     /** The successful online payment, of this amount, that paid the booking. */
     private Payment paidOnline(Booking booking, String amount) {
-        Payment payment = new Payment();
-        ReflectionTestUtils.setField(payment, "id", UUID.randomUUID());
+        Payment payment = withId(new Payment());
         payment.setStatus(PaymentStatus.SUCCEEDED);
         payment.setAmount(new BigDecimal(amount));
         when(payments.lockPaymentOfBooking(eq(booking.getId()), eq(ONLINE))).thenReturn(Optional.of(payment));

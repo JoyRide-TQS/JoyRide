@@ -9,6 +9,12 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.tripStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleType;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestUsers.operator;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -24,13 +30,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.operator.OperatorDashboardResponse;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.TripState;
-import ua.tqs.joyride.entity.TripStatus;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Driver;
 import ua.tqs.joyride.entity.operator.Hub;
@@ -41,7 +45,6 @@ import ua.tqs.joyride.entity.operator.MaintenanceTicketStatus;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleState;
-import ua.tqs.joyride.entity.operator.VehicleStatus;
 import ua.tqs.joyride.entity.operator.VehicleType;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
@@ -51,9 +54,7 @@ import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.TripBookedSeats;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.operator.OperatorDashboardService;
 
 /**
@@ -106,7 +107,7 @@ class OperatorDashboardServiceTest {
 
         @Test
         void refusesAUserWithoutACompany() { // AC2
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
+            when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
             assertThatThrownBy(() -> service.dashboard(null, false)).isInstanceOf(ForbiddenException.class);
             verify(vehicles, never()).findOfCompanyAtHub(any(), any());
@@ -255,22 +256,14 @@ class OperatorDashboardServiceTest {
     // ----- helpers -----
 
     private void logInAsOperator() {
-        when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, company.getId(), Set.of(Role.OPERATOR)));
-    }
-
-    private static <T> T withId(T entity) {
-        ReflectionTestUtils.setField(entity, "id", UUID.randomUUID());
-        return entity;
+        when(currentUser.currentUser()).thenReturn(operator(USER_ID, company));
     }
 
     private Vehicle vehicle(String code, VehicleState state) {
         Vehicle vehicle = withId(new Vehicle());
         vehicle.setCode(code);
-        VehicleStatus status = new VehicleStatus();
-        status.setStatus(state);
-        vehicle.setStatus(status);
-        VehicleType type = new VehicleType();
-        type.setType(VehicleCategory.MOLICEIRO);
+        vehicle.setStatus(vehicleStatus(state));
+        VehicleType type = vehicleType(VehicleCategory.MOLICEIRO);
         vehicle.setType(type);
         vehicle.setHub(hub);
         vehicle.setCompany(company);
@@ -282,9 +275,7 @@ class OperatorDashboardServiceTest {
     private Trip trip(String title, TripState state, Vehicle vehicle, Driver driver) {
         Trip trip = withId(new Trip());
         trip.setTitle(title);
-        TripStatus status = new TripStatus();
-        status.setStatus(state);
-        trip.setStatus(status);
+        trip.setStatus(tripStatus(state));
         trip.setScheduledStart(NOW);
         trip.setScheduledEnd(NOW.plusSeconds(3600));
         trip.setCapacity(20);
