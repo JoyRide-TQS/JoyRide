@@ -16,15 +16,13 @@ import ua.tqs.joyride.config.LoadTestProfileConfig;
 /** The load test data is for the local stack only: never with the deployed platform's or another data profile. */
 class LoadTestProfileConfigTest {
 
-    private final LoadTestProfileConfig config = new LoadTestProfileConfig();
-
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev", "demo"})
-    void refusesToStartWithAnIncompatibleProfile(String other) {
+    void refusesAnIncompatibleProfile(String other) {
         MockEnvironment environment = withProfiles("loadtest", other);
 
         assertThatIllegalStateException()
-                .isThrownBy(() -> config.loadTestFlywayMigrationStrategy(environment))
+                .isThrownBy(() -> new LoadTestProfileConfig(environment))
                 .withMessageContaining("[" + other + "]");
     }
 
@@ -32,7 +30,8 @@ class LoadTestProfileConfigTest {
     void migratesAsUsualOnItsOwn() {
         Flyway flyway = mock(Flyway.class);
 
-        FlywayMigrationStrategy strategy = config.loadTestFlywayMigrationStrategy(withProfiles("loadtest"));
+        FlywayMigrationStrategy strategy =
+                new LoadTestProfileConfig(withProfiles("loadtest")).loadTestFlywayMigrationStrategy();
         strategy.migrate(flyway);
 
         verify(flyway).migrate();
