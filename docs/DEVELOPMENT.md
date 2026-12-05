@@ -59,20 +59,35 @@ The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at 
 
 ### Variables of `projI/.env`
 
-`projI/.env.example` explains each one.
+`projI/.env.example` lists them by group, with no comments. Leave a value empty to use the Compose file's local default. Never commit `.env`; secrets are created and entered by people ([SECURITY.md](SECURITY.md#secrets)).
 
-| Group | Variables |
-|---|---|
-| Proxy and profile | `JOYRIDE_PROXY_PORT`, `JOYRIDE_PUBLIC_URL`, `SPRING_PROFILES_ACTIVE` |
-| Database | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` |
-| Keycloak | `KEYCLOAK_DB_USER`, `KEYCLOAK_DB_PASSWORD`, `KEYCLOAK_ADMIN_USER`, `KEYCLOAK_ADMIN_PASSWORD` |
-| JoyRide accounts | `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD`, `JOYRIDE_OPERATOR_EMAIL`, `JOYRIDE_OPERATOR_PASSWORD`, `JOYRIDE_TOURIST_EMAIL`, `JOYRIDE_TOURIST_PASSWORD`, `JOYRIDE_BACKEND_CLIENT_SECRET` |
-| Monitoring | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `PROMETHEUS_PORT` |
-| Payments | `JOYRIDE_PAYMENTS_GATEWAY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLIC_KEY` |
-| SonarQube and scans | `SONAR_JDBC_URL`, `SONAR_JDBC_USERNAME`, `SONAR_JDBC_PASSWORD`, `SONAR_HOST_URL`, `SONAR_TOKEN`, `NVD_API_KEY` |
-| Fleet telemetry | `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_MQTT_PORT`, `RABBITMQ_MANAGEMENT_PORT`, `JOYRIDE_TELEMETRY_ENABLED` |
-| Receipt emails | `JOYRIDE_EMAIL_GATEWAY`, `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` |
-| Web UI | `VITE_API_URL`, `VITE_KEYCLOAK_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID`, `VITE_GEOCODING_URL`, `VITE_CONTACT_EMAIL` |
+| Group | Variable | What it is | Empty means |
+|---|---|---|---|
+| App | `JOYRIDE_PROXY_PORT` | Port of the reverse proxy, the browser's entry point | `80` |
+| | `JOYRIDE_PUBLIC_URL` | The app's address as the browser sees it. Set it when the proxy's port or host changes (e.g. `http://localhost:8081`): Keycloak, the tokens' issuer and the web UI's client use it | `http://localhost` |
+| | `SPRING_PROFILES_ACTIVE` | `dev` loads the development data; never `dev` in CI or production | No data |
+| Database | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | The application's database | `joyride` for all three |
+| Keycloak | `KEYCLOAK_DB_USER`, `KEYCLOAK_DB_PASSWORD` | Keycloak's own database on the same server. Only read on the first start of `db` | `keycloak` / `keycloak` |
+| | `KEYCLOAK_ADMIN_USER`, `KEYCLOAK_ADMIN_PASSWORD` | Keycloak's admin console (`/auth/admin`). Only read on Keycloak's first start; `keycloak-init` logs in with them | `admin` / `admin` |
+| | `JOYRIDE_BACKEND_CLIENT_SECRET` | Secret of the `joyride-backend` client, for the admin pages. A long random value (e.g. `openssl rand -hex 32`); `keycloak-init` sets it in Keycloak | Admin pages answer 502 |
+| JoyRide accounts | `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD` | The first platform admin, created by `keycloak-init` | No admin |
+| | `JOYRIDE_OPERATOR_EMAIL`, `JOYRIDE_OPERATOR_PASSWORD` | Optional development operator, with no company until an admin sets one | None |
+| | `JOYRIDE_TOURIST_EMAIL`, `JOYRIDE_TOURIST_PASSWORD` | Optional development tourist (an adult); tourists can also sign up | None |
+| Fleet telemetry | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | The broker's user, shared by the simulator and the backend. Only read on RabbitMQ's first start ([Fleet telemetry](#fleet-telemetry)) | `joyride` / `joyride` |
+| | `RABBITMQ_MQTT_PORT`, `RABBITMQ_MANAGEMENT_PORT` | Ports of MQTT and of RabbitMQ's management UI | `1883` / `15672` |
+| | `JOYRIDE_TELEMETRY_ENABLED` | `false` runs the backend without telemetry | `true` |
+| Payments | `JOYRIDE_PAYMENTS_GATEWAY` | `fake` (no Stripe) or `stripe` (test mode) ([Payments](#payments)) | `fake` |
+| | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLIC_KEY` | Stripe test-mode keys (`sk_test_...`, `whsec_...`, `pk_test_...`); live keys are refused | No card payments |
+| Receipt emails | `JOYRIDE_EMAIL_GATEWAY` | `fake` (nothing is sent) or `emailjs` ([Receipt emails](#receipt-emails)) | `fake` |
+| | `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` | The EmailJS account's ids and keys | No emails |
+| Monitoring | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | Grafana's admin (`/grafana`). Only read on Grafana's first start | Required: set both |
+| | `PROMETHEUS_PORT` | Port of Prometheus' UI | Required: `9090` |
+| SonarQube and scans | `SONAR_JDBC_URL`, `SONAR_JDBC_USERNAME`, `SONAR_JDBC_PASSWORD` | Local SonarQube's database | `sonar` |
+| | `SONAR_HOST_URL`, `SONAR_TOKEN`, `NVD_API_KEY` | SonarQube server and token; NVD key for Dependency-Check | No analysis |
+| Web UI | `VITE_API_URL` | The API for `npm run dev` (the Docker image calls `/api` on its own origin) | `http://localhost:8080` |
+| | `VITE_KEYCLOAK_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID` | Keycloak for the login | `/auth` on the app's origin, `joyride`, `joyride-frontend` |
+| | `VITE_GEOCODING_URL` | Nominatim, which suggests a hub's address. The Docker image allows it through `JOYRIDE_GEOCODING_URL`; keep them equal | `https://nominatim.openstreetmap.org` |
+| | `VITE_CONTACT_EMAIL` | Where the contact page sends companies that want to join | `contact@joyride.com` (an example) |
 
 ## Keycloak
 
