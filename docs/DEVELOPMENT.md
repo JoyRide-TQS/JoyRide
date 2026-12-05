@@ -30,6 +30,7 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | `frontend` | Through the proxy | Not published on its own |
 | `keycloak-init` | | Runs once on each `up` to create the first users |
 | `stripe-cli` | | Only with `--profile stripe` |
+| `k6` | | Only with `--profile loadtest`: runs a load test and stops ([TESTING.md](TESTING.md#load-tests)) |
 
 ### Reverse proxy
 
@@ -51,7 +52,7 @@ The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at 
 
 ## Configuration
 
-- Backend settings go in `application.properties`, with one file per Spring profile (today `application-dev.properties`).
+- Backend settings go in `application.properties`, with one file per Spring profile (`application-dev.properties`, `application-demo.properties`, `application-loadtest.properties` and `application-prod.properties`).
 - Never hardcode URLs, ports or credentials. Pass environment-specific values as properties or environment variables.
 - Pin container image versions, never `latest`, so that builds are reproducible.
 
@@ -66,6 +67,7 @@ The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at 
 | Keycloak | `KEYCLOAK_DB_USER`, `KEYCLOAK_DB_PASSWORD`, `KEYCLOAK_ADMIN_USER`, `KEYCLOAK_ADMIN_PASSWORD` |
 | JoyRide accounts | `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD`, `JOYRIDE_OPERATOR_EMAIL`, `JOYRIDE_OPERATOR_PASSWORD`, `JOYRIDE_TOURIST_EMAIL`, `JOYRIDE_TOURIST_PASSWORD`, `JOYRIDE_BACKEND_CLIENT_SECRET` |
 | Monitoring | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `PROMETHEUS_PORT` |
+| Load tests | `K6_USER_PASSWORD` |
 | Payments | `JOYRIDE_PAYMENTS_GATEWAY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLIC_KEY` |
 | SonarQube and scans | `SONAR_JDBC_URL`, `SONAR_JDBC_USERNAME`, `SONAR_JDBC_PASSWORD`, `SONAR_HOST_URL`, `SONAR_TOKEN`, `NVD_API_KEY` |
 | Receipt emails | `JOYRIDE_EMAIL_GATEWAY`, `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` |
@@ -138,6 +140,17 @@ The `demo` profile runs `db/demo/R__demo_data.sql`: synthetic companies, hubs, v
 - `DemoDataIT` checks that it loads, fits the assignment and itinerary rules, and never loads again.
 - Never use `dev` and `demo` together. The deployed platform does not use `demo`.
 - Development and test data never run in CI or production.
+
+## Load test data
+
+The `loadtest` profile runs `db/loadtest/R__loadtest_data.sql`, the data of the k6 load tests ([TESTING.md](TESTING.md#load-tests)): the company "Load Test Tours" with one hub, 10 tourist trains of 100 seats and their drivers.
+
+- 280 trips for booking: each train at 10:00 and 15:00 on each of the next 14 days, with 100 free seats.
+- 20 trips "Load test last seats" in 15 and 16 days, with 30 seats of which 20 are paid by bookings without a tourist, for the overbooking race (SLO5).
+- The company gives tourists 1 minute to pay (its rules of use, BR15), so the unpaid k6 bookings give their seats back quickly.
+- Enable it with `SPRING_PROFILES_ACTIVE=loadtest` in `projI/.env`. Never with `dev` or `demo`, in CI or in production. It ignores the repeatable migrations of those profiles left in the database (`spring.flyway.ignore-migration-patterns`), so a database used with them starts too.
+- Like the development data, it is applied again on every start with fixed ids, and keeps trip times relative to today. `LoadTestDataIT` checks that it loads, has these trips and seats, and loads again without duplicating anything.
+- It has no users: the k6 scripts create theirs in Keycloak.
 
 ## Deployed platform
 

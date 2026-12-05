@@ -31,7 +31,7 @@ Implementation details are in [FEATURES.md](FEATURES.md#system-health-scrum-46).
 
 ## Service level objectives
 
-Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 tests are *(planned)*, so the performance targets are not verified yet. On the running platform, SLO1, SLO3, SLO4, SLO7 and SLO8 each have a dashboard panel and an alert ([Monitoring and alerts](#monitoring-and-alerts)); the others are verified by tests or CI, and SLO2 and SLO6 have no metric yet *(planned)*.
+Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 load tests of SLO1, SLO3, SLO4, SLO5 and SLO8 are in [TESTING.md](TESTING.md#load-tests); SLO2's needs the simulator *(planned)*. On the running platform, SLO1, SLO3, SLO4, SLO7 and SLO8 each have a dashboard panel and an alert ([Monitoring and alerts](#monitoring-and-alerts)); the others are verified by tests or CI, and SLO2 and SLO6 have no metric yet *(planned)*.
 
 | ID | Objective | Target | Verified by |
 |---|---|---|---|

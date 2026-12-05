@@ -2,7 +2,7 @@
 
 Rules here must stay consistent with the QA Manual. Items marked *(planned)* do not exist yet.
 
-**On this page:** [Test levels](#test-levels) · [Writing tests](#writing-and-designing-tests) · [Quality and exploratory](#quality-gate-failures-and-exploratory-testing) · [Commands](#commands) · [Test doubles](#test-doubles) · [Coverage](#coverage-and-quality-gate) · [Flaky tests](#flaky-tests) · [SLOs](#service-level-objectives-and-telemetry) · [Rule coverage](#test-coverage-of-business-rules) · [CI](#ci) · [Cucumber and Xray](#cucumber-and-xray)
+**On this page:** [Test levels](#test-levels) · [Writing tests](#writing-and-designing-tests) · [Quality and exploratory](#quality-gate-failures-and-exploratory-testing) · [Commands](#commands) · [Test doubles](#test-doubles) · [Coverage](#coverage-and-quality-gate) · [Flaky tests](#flaky-tests) · [SLOs](#service-level-objectives-and-telemetry) · [Load tests](#load-tests) · [Rule coverage](#test-coverage-of-business-rules) · [CI](#ci) · [Cucumber and Xray](#cucumber-and-xray)
 
 The rules that always apply to tests are in [AGENTS.md](../AGENTS.md#tests). Fix failing tests and quality gate issues until the whole suite is green.
 
@@ -16,7 +16,7 @@ Paths are relative to `projI/backend/` unless they start with `projI/`.
 | Integration | Spring Boot Test, Testcontainers (PostgreSQL), REST Assured | `src/test/java`, `*IT.java` (like `BookingRepositoryIT`) |
 | BDD | Cucumber 8 (`cucumber-java`, `cucumber-spring`, `cucumber-junit-platform-engine`) | Features in `src/test/resources/features`, steps in `ua.tqs.joyride.bdd`, runner `CucumberIT` |
 | End-to-end | Playwright for Java (`e2e` profile) | `src/e2e/java`, `*E2EIT.java`; none yet *(planned)* |
-| Load | k6 | `src/test/k6` *(planned)* |
+| Load | k6 (`grafana/k6` image, Docker Compose profile `loadtest`) | `src/test/k6`, `slo<N>-<name>.js`; shared code in `lib/` |
 | Web UI | Vitest, Testing Library, jsdom | `projI/frontend/src/**/*.test.ts(x)`, set up in `vitest.config.ts` and `src/test/` |
 
 Any test that starts a Spring context or Testcontainers is an integration test and must be named `*IT.java`. Surefire runs `*Test.java` without Docker.
@@ -48,7 +48,7 @@ Run Maven from `projI/backend/`. Integration tests need Docker.
 - End-to-end tests use `http://localhost` by default (override with `-De2e.baseUrl=...`). They do not count towards coverage. Install the browser once:
   `./mvnw -Pe2e test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`
 - Web UI, from `projI/frontend/`: `npm run lint`, `npm run typecheck` and `npm test`. CI does not run them yet *(planned)*.
-- Load tests: `k6 run projI/backend/src/test/k6/<script>.js` against a running instance; thresholds encode the SLOs *(planned)*.
+- Load tests: `docker compose --profile loadtest run --rm k6 run <script>.js` in `projI/`; see [Load tests](#load-tests).
 
 ## Test doubles
 
@@ -96,6 +96,43 @@ CI runs a failing test up to 2 more times (`-Dsurefire.rerunFailingTestsCount=2`
 ## Service level objectives and telemetry
 
 The SLOs, how each is verified and the rules for testing telemetry are in [OBSERVABILITY.md](OBSERVABILITY.md#service-level-objectives).
+
+## Load tests
+
+The k6 scripts in `projI/backend/src/test/k6` check the SLOs that the specification gives to k6. Each script's thresholds encode its SLO: k6 exits with an error when one is not met. They run by hand against the local Docker Compose stack; CI does not run them *(planned)*.
+
+| Script | SLO | Load | Thresholds |
+|---|---|---|---|
+| `slo1-booking.js` | SLO1 | 50 tourists book 1 seat after another, 3 minutes after 30 s of ramp-up | p95 of `POST /api/v1/bookings` under 500 ms; over 99% of the bookings accepted |
+| `slo3-trip-search.js` | SLO3 | 100 tourists search a random day and company, 3 minutes after 30 s of ramp-up | p95 of `GET /api/v1/trips?date=…&companyId=…` under 300 ms; over 99% answered |
+| `slo4-booking-flow.js` | SLO4 | 50 tourists search, book 1 seat and start paying by card, for 5 minutes | `http_req_failed` (5xx and network errors only) under 1%; over 99% of each step succeeds |
+| `slo5-overbooking.js` | SLO5 | 100 tourists ask at once for 1 of the last 10 seats of a trip | Exactly 10 bookings accepted and 90 refused (422), no 5xx, and the trip has 0 seats left |
+| `slo8-operator-dashboard.js` | SLO8 | 20 operators load `GET /api/v1/company/dashboard`, 3 minutes after 30 s of ramp-up | p95 under 800 ms; over 99% loaded |
+
+SLO2 needs the fleet simulator *(planned)*. The other SLOs are checked by integration tests, Prometheus or CI ([OBSERVABILITY.md](OBSERVABILITY.md#service-level-objectives)).
+
+### Running them
+
+1. In `projI/.env`, set `SPRING_PROFILES_ACTIVE=loadtest`, `K6_USER_PASSWORD` (any value) and, for SLO8, the platform admin (`JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD`) and `JOYRIDE_BACKEND_CLIENT_SECRET`.
+2. In `projI/`, run `docker compose up -d` (recreate the backend if it was running with another profile).
+3. Run one script at a time: `docker compose --profile loadtest run --rm k6 run slo1-booking.js`. For a quick try, `--vus 5 --duration 20s` replaces the script's load (the thresholds then say nothing about the SLO).
+
+- The `loadtest` profile loads the [load test data](DEVELOPMENT.md#load-test-data). Never use it with `dev` or `demo`, in CI or in production.
+- The scripts reach the backend (`http://backend:8080`) and Keycloak (`http://keycloak:8080/auth`) inside the Docker network, not through the proxy. Outside Docker, set `JOYRIDE_API_URL` and `JOYRIDE_KEYCLOAK_URL` with `-e`.
+- k6 cannot log in through Keycloak's login page. As Keycloak's administrator, `setup()` adds the client `joyride-loadtest` (password login) and the synthetic users `k6-tourist-NNN@example.test` and `k6-operator-NN@example.test`, when they are missing ([SECURITY.md](SECURITY.md#keycloak-administration)). For SLO8, the platform admin gives the operators the company "Load Test Tours" through `PUT /api/v1/accounts/{id}/roles`.
+- The bookings are never paid: the fake payment gateway waits for a webhook that k6 does not send. "Load Test Tours" gives 1 minute to pay (BR15), so their seats come back a minute later and the scripts can run again. Wait that minute between SLO1 and SLO4: a tourist cannot book a trip on which they still hold an unpaid booking. Each run of SLO5 takes one of the 20 "last seats" trips that still has its 10 seats; a minute later it has them again.
+- The run also shows in Grafana's *JoyRide overview* (`/grafana`): the backend's p95 and 5xx panels and the SLO alerts.
+- The database check of SLO5 (`docker compose exec db psql -U joyride -d joyride`), which lists no trip:
+
+  ```sql
+  SELECT t.title, t.capacity, sum(b.seats) AS taken
+  FROM trip t JOIN booking b ON b.trip_id = t.id JOIN booking_status s ON s.id = b.status_id
+  WHERE t.title LIKE 'Load test last seats%'
+    AND (s.status IN ('CONFIRMED', 'COMPLETED') OR (s.status = 'PENDING_PAYMENT' AND b.expires_at > now()))
+  GROUP BY t.id HAVING sum(b.seats) > t.capacity;
+  ```
+
+  Run it within a minute of the race, while its bookings still hold their seats. BR11 is also covered by integration tests.
 
 ## Test coverage of business rules
 
