@@ -69,7 +69,7 @@ The fleet telemetry simulator runs in its own container (Group 11's image), conf
 
 ## Stack
 
-- Backend: Spring Boot 4.1.x, Java 21, Maven (wrapper), Spring Data JPA, PostgreSQL, Flyway, Bean Validation, springdoc-openapi (Swagger UI at `/swagger-ui.html`).
+- Backend: Spring Boot 4.1.x, Java 21, Maven (wrapper), Spring Data JPA, PostgreSQL, Flyway, Bean Validation, springdoc-openapi (OpenAPI at `/v3/api-docs`; Swagger UI in its own container, `http://localhost/swagger/`).
 - Authentication: Keycloak (OIDC), realm `joyride`.
 - Fleet telemetry: RabbitMQ with the MQTT plugin, Eclipse Paho MQTT client, Group 11's fleet simulator image.
 - Monitoring: Micrometer, Prometheus, Grafana, Loki and Grafana Alloy (`projI/monitoring/`).

@@ -19,7 +19,8 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | Service | Address | Notes |
 |---|---|---|
 | `proxy` (nginx) | `http://localhost` | The browser's entry point; port set by `JOYRIDE_PROXY_PORT` (default 80) |
-| `backend` | `http://localhost:8080` | Published only for development tools (`npm run dev`, Swagger UI, curl) |
+| `backend` | `http://localhost:8080` | Published only for development tools (`npm run dev`, curl) |
+| `swagger-ui` | `http://localhost/swagger/` | Swagger UI, through the proxy, on the backend's `/v3/api-docs` |
 | `keycloak` | `http://localhost/auth` | Through the proxy; admin console at `/auth/admin` |
 | `db` (PostgreSQL) | `localhost:5432` | Also holds the `keycloak` database |
 | `rabbitmq` | MQTT on `localhost:1883`; management UI at `http://localhost:15672` | Message broker of the fleet telemetry; ports set by `RABBITMQ_MQTT_PORT` and `RABBITMQ_MANAGEMENT_PORT`, published on localhost only (not reachable from the network). See [Fleet telemetry](#fleet-telemetry) |
@@ -35,7 +36,7 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 
 ### Reverse proxy
 
-- `projI/proxy/nginx.conf` sends `/api/` to the backend, `/auth/` to Keycloak, `/grafana/` to Grafana and everything else to the frontend.
+- `projI/proxy/nginx.conf` sends `/api/` and `/v3/api-docs` to the backend, `/auth/` to Keycloak, `/grafana/` to Grafana, `/swagger/` to Swagger UI and everything else to the frontend.
 - The backend trusts the proxy's `X-Forwarded-*` headers (`SERVER_FORWARD_HEADERS_STRATEGY=native`), and so does Keycloak (`KC_PROXY_HEADERS=xforwarded`).
 - Keycloak is served under `/auth` behind the proxy (`KC_HTTP_RELATIVE_PATH=/auth`, `KC_HOSTNAME=<public URL>/auth`), locally and deployed alike. The tokens' issuer is `<public URL>/auth/realms/joyride`; the backend fetches the keys and calls the admin API at `keycloak:8080/auth` inside Docker.
 - The web UI finds Keycloak on its own origin (`services/keycloak.ts`: `/auth`, or `http://localhost/auth` under `npm run dev`).
@@ -49,7 +50,7 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | Backend with development data | `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` | `projI/backend/` |
 | Web UI | `npm run dev` (port 3000) | `projI/frontend/` |
 
-The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at `/v3/api-docs`).
+The API documentation is at `http://localhost/swagger/` (the `swagger-ui` container of Docker Compose; OpenAPI at `/v3/api-docs`). Swagger UI is not part of the backend, so its JavaScript never ships with the production image. With `./mvnw spring-boot:run`, only `http://localhost:8080/v3/api-docs` is there.
 
 ## Configuration
 

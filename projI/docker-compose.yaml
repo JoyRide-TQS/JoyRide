@@ -63,8 +63,8 @@ services:
       LOGGING_LOGBACK_ROLLINGPOLICY_TOTAL_SIZE_CAP: 100MB
     volumes:
       - backend-logs:/app/logs
-    # The browser reaches the API through the proxy (/api). This port is only for development tools: `npm run dev`,
-    # Swagger UI and curl.
+    # The browser reaches the API through the proxy (/api). This port is only for development tools: `npm run dev` and
+    # curl.
     ports:
       - "8080:8080"
     depends_on:
@@ -120,6 +120,17 @@ services:
       rabbitmq:
         condition: service_healthy
     restart: unless-stopped
+
+  # Swagger UI, through the proxy at http://localhost/swagger/, on the backend's OpenAPI document (/v3/api-docs, also
+  # through the proxy, so "Try it out" calls /api on the same origin). Kept out of the backend so its JavaScript never
+  # ships with the production image; local only.
+  swagger-ui:
+    image: swaggerapi/swagger-ui:v5.36.0
+    environment:
+      BASE_URL: /swagger
+      URL: /v3/api-docs
+    depends_on:
+      - backend
 
   # Forwards Stripe test-mode webhooks to the backend, as Stripe cannot reach a local machine. Only with the "stripe"
   # profile: docker compose --profile stripe up -d (needs STRIPE_SECRET_KEY and JOYRIDE_PAYMENTS_GATEWAY=stripe).
@@ -210,7 +221,7 @@ services:
       - backend
 
   # Reverse proxy, the browser's single entry point (http://localhost): / to the frontend, /api to the backend, /auth to
-  # Keycloak, /grafana to Grafana.
+  # Keycloak, /grafana to Grafana, /swagger to Swagger UI and /v3/api-docs to the backend.
   proxy:
     image: nginxinc/nginx-unprivileged:1.30-alpine
     ports:
@@ -222,6 +233,7 @@ services:
       - backend
       - keycloak
       - grafana
+      - swagger-ui
 
   # Metrics (docs/OBSERVABILITY.md): scrapes the backend's /actuator/prometheus inside the Docker network and evaluates
   # the SLO alert rules (monitoring/prometheus). Its UI, for PromQL and alerts: http://localhost:9090
