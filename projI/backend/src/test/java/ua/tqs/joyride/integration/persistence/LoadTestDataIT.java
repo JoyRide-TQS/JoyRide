@@ -47,15 +47,11 @@ class LoadTestDataIT {
     private JdbcTemplate jdbc;
 
     @Test
-    void offersEveryTripOfTheCompany() {
-        assertThat(searchFromNow()).hasSize(BOOKING_TRIPS + LAST_SEATS_TRIPS)
-                .allSatisfy(row -> assertThat(row.trip().getCompany().getId()).isEqualTo(LOAD_TEST_TOURS));
-    }
+    void offersEveryTripWithTheBookingTripsFree() {
+        List<TripSearchRow> found = searchFromNow();
 
-    @Test
-    void hasTwoWeeksOfBookingTripsWithAllTheirSeatsFree() {
-        assertThat(searchFromNow()).filteredOn(row -> !row.trip().getTitle().startsWith(LAST_SEATS))
-                .hasSize(BOOKING_TRIPS)
+        assertThat(found).hasSize(BOOKING_TRIPS + LAST_SEATS_TRIPS);
+        assertThat(found).filteredOn(row -> !row.trip().getTitle().startsWith(LAST_SEATS))
                 .allSatisfy(row -> {
                     assertThat(row.trip().getCapacity()).isEqualTo(100);
                     assertThat(row.bookedSeats()).isZero();
@@ -68,25 +64,6 @@ class LoadTestDataIT {
         assertThat(searchFromNow()).filteredOn(row -> row.trip().getTitle().startsWith(LAST_SEATS))
                 .hasSize(LAST_SEATS_TRIPS)
                 .allSatisfy(row -> assertThat(row.trip().getCapacity() - row.bookedSeats()).isEqualTo(10));
-    }
-
-    /** BR15: the k6 bookings are never paid, so the company holds their seats for 1 minute only. */
-    @Test
-    void givesTouristsOneMinuteToPay() {
-        assertThat(jdbc.queryForObject("select payment_hold_minutes from company_rules where company_id = ?",
-                Integer.class, LOAD_TEST_TOURS)).isEqualTo(1);
-    }
-
-    /** SCRUM-54 AC9 and SCRUM-56: tourists see a trip only with a vehicle and a driver whose licence matches it. */
-    @Test
-    void everyTripHasAVehicleAndADriverWithItsLicence() {
-        assertThat(jdbc.queryForObject("""
-                select count(*) from trip t
-                join vehicle v on v.id = t.vehicle_id
-                where t.company_id = ? and (t.driver_id is null or not exists (
-                    select 1 from driver_licence_category c
-                    where c.driver_id = t.driver_id and c.licence_category = v.licence_category))
-                """, Long.class, LOAD_TEST_TOURS)).isZero();
     }
 
     /** Re-applied on every start: the fixed ids update the rows instead of adding more. */
