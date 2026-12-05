@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.support.ApiFixtures;
 import ua.tqs.joyride.support.ApiIntegrationTest;
@@ -20,6 +21,7 @@ import ua.tqs.joyride.support.ApiIntegrationTest;
  * image.
  */
 @ApiIntegrationTest
+@Transactional
 class OpenApiIT {
 
     @Autowired
