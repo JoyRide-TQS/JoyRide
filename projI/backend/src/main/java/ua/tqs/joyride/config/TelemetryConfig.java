@@ -8,12 +8,12 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import io.micrometer.core.instrument.MeterRegistry;
 import tools.jackson.databind.json.JsonMapper;
 
 import ua.tqs.joyride.adapter.health.FleetSimulatorProbe;
 import ua.tqs.joyride.adapter.telemetry.MqttTelemetryAdapter;
 import ua.tqs.joyride.adapter.telemetry.SimulatorMessages;
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryPort;
 
 /**
@@ -31,14 +31,14 @@ public class TelemetryConfig {
 
     @Bean
     public MqttTelemetryAdapter mqttTelemetryAdapter(TelemetryProperties properties, TelemetryPort port,
-            MeterRegistry meters, Clock clock) {
+            TelemetryMessageCounters counters, Clock clock) {
         require(properties.brokerUrl(), "joyride.telemetry.broker-url");
         require(properties.clientId(), "joyride.telemetry.client-id");
         if (properties.fleetId() == null || !FLEET_ID.matcher(properties.fleetId()).matches()) {
             throw new IllegalStateException("joyride.telemetry.fleet-id must be 1 to 64 letters, digits, - or _.");
         }
         return new MqttTelemetryAdapter(properties,
-                new SimulatorMessages(JsonMapper.builder().build(), properties.fleetId()), port, meters, clock);
+                new SimulatorMessages(JsonMapper.builder().build(), properties.fleetId()), port, counters, clock);
     }
 
     @Bean

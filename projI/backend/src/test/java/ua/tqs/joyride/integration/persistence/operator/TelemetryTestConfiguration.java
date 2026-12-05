@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Import;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryService;
 
 /**
@@ -18,7 +19,7 @@ import ua.tqs.joyride.service.telemetry.TelemetryService;
  * {@link #READ_AT}. Shared by the telemetry persistence tests, so they share one Spring context.
  */
 @TestConfiguration(proxyBeanMethods = false)
-@Import(TelemetryService.class)
+@Import({TelemetryService.class, TelemetryMessageCounters.class})
 public class TelemetryTestConfiguration {
 
     public static final Instant READ_AT = Instant.parse("2026-12-05T10:00:00Z");

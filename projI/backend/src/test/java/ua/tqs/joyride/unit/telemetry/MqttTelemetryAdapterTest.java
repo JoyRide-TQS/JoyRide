@@ -29,6 +29,7 @@ import ua.tqs.joyride.adapter.telemetry.SimulatorMessages;
 import ua.tqs.joyride.config.TelemetryProperties;
 import ua.tqs.joyride.entity.operator.FaultSeverity;
 import ua.tqs.joyride.service.telemetry.FaultChange;
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryPort;
 import ua.tqs.joyride.service.telemetry.VehicleFaultEvent;
 import ua.tqs.joyride.service.telemetry.VehicleReading;
@@ -55,8 +56,8 @@ class MqttTelemetryAdapterTest {
         TelemetryProperties properties = new TelemetryProperties(true, "tcp://localhost:1883", null, null,
                 "joyride-test", "joyride", null, null);
         adapter = new MqttTelemetryAdapter(properties,
-                new SimulatorMessages(JsonMapper.builder().build(), "joyride"), port, meters,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                new SimulatorMessages(JsonMapper.builder().build(), "joyride"), port,
+                new TelemetryMessageCounters(meters), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test

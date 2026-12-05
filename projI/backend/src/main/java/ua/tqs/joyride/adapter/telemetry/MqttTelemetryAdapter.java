@@ -21,12 +21,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.MeterRegistry;
-
 import ua.tqs.joyride.config.TelemetryProperties;
 import ua.tqs.joyride.service.telemetry.TelemetryPort;
-import ua.tqs.joyride.service.telemetry.TelemetryService;
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters.Kind;
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters.Outcome;
 
 /**
  * The telemetry adapter (SCRUM-264): subscribes to the fleet simulator's telemetry and events on the MQTT broker
@@ -50,7 +49,7 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
     private final TelemetryProperties properties;
     private final SimulatorMessages messages;
     private final TelemetryPort port;
-    private final MeterRegistry meters;
+    private final TelemetryMessageCounters counters;
     private final Clock clock;
     private final ScheduledExecutorService retries = Executors.newSingleThreadScheduledExecutor(
             Thread.ofVirtual().name("telemetry-connect").factory());
@@ -61,11 +60,11 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
     private volatile Instant lastActivityAt;
 
     public MqttTelemetryAdapter(TelemetryProperties properties, SimulatorMessages messages, TelemetryPort port,
-            MeterRegistry meters, Clock clock) {
+            TelemetryMessageCounters counters, Clock clock) {
         this.properties = properties;
         this.messages = messages;
         this.port = port;
-        this.meters = meters;
+        this.counters = counters;
         this.clock = clock;
     }
 
@@ -200,33 +199,24 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
     void handle(String topic, byte[] payload) {
         Optional<String> kind = messages.kindOf(topic);
         if (kind.isEmpty()) {
-            count("unknown", "invalid");
+            counters.increment(Kind.UNKNOWN, Outcome.INVALID);
             log.warn("Telemetry message on unexpected topic {} dropped", printable(topic));
             return;
         }
-        String metricKind = SimulatorMessages.TELEMETRY.equals(kind.get()) ? "reading" : "fault_event";
+        Kind metricKind = SimulatorMessages.TELEMETRY.equals(kind.get()) ? Kind.READING : Kind.FAULT_EVENT;
         try {
             if (SimulatorMessages.TELEMETRY.equals(kind.get())) {
                 port.record(messages.reading(topic, payload));
             } else if (messages.faultEvent(topic, payload).map(port::record).isEmpty()) {
-                count(metricKind, "ignored");
+                counters.increment(metricKind, Outcome.IGNORED);
             }
         } catch (InvalidTelemetryMessageException e) {
-            count(metricKind, "invalid");
+            counters.increment(metricKind, Outcome.INVALID);
             log.warn("Telemetry message on {} dropped: {}", printable(topic), e.getMessage());
         } catch (RuntimeException e) {
-            count(metricKind, "failed");
+            counters.increment(metricKind, Outcome.FAILED);
             log.error("Telemetry message on {} could not be recorded", printable(topic), e);
         }
-    }
-
-    private void count(String kind, String outcome) {
-        Counter.builder(TelemetryService.MESSAGES_METRIC)
-                .description("Telemetry messages received, by kind and outcome")
-                .tag("kind", kind)
-                .tag("outcome", outcome)
-                .register(meters)
-                .increment();
     }
 
     /** A topic comes from outside: only its safe characters, and not too many, go into a log line. */

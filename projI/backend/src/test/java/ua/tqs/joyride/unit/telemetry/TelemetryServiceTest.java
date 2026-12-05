@@ -25,6 +25,7 @@ import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.service.telemetry.FaultChange;
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryOutcome;
 import ua.tqs.joyride.service.telemetry.TelemetryService;
 import ua.tqs.joyride.service.telemetry.VehicleFaultEvent;
@@ -51,7 +52,7 @@ class TelemetryServiceTest {
     @BeforeEach
     void setUp() {
         meters = new SimpleMeterRegistry();
-        service = new TelemetryService(vehicles, CLOCK, meters);
+        service = new TelemetryService(vehicles, CLOCK, meters, new TelemetryMessageCounters(meters));
         tukTuk = vehicle("RT-TUK-01", VehicleState.AVAILABLE);
     }
 

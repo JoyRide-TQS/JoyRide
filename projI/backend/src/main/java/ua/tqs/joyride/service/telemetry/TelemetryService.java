@@ -3,7 +3,6 @@ package ua.tqs.joyride.service.telemetry;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 
 import org.slf4j.Logger;
@@ -11,39 +10,39 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters.Kind;
 
 /**
  * Updates each vehicle from its telemetry (SCRUM-264): energy level, lock state, position, time of the last reading and
  * current fault. A fault is only recorded, for the operator to see: the vehicle keeps its state and no maintenance
  * ticket is opened. The vehicle's hub is the operator's choice and never changes here.
  *
- * <p>Metrics (docs/OBSERVABILITY.md): {@code joyride.telemetry.messages} counts the messages by {@code kind}
- * ({@code reading}, {@code fault_event}) and {@code outcome}; {@code joyride.telemetry.delay} times how long a reading
- * took from the vehicle to its state on the platform (SLO2: under 5 s).
+ * <p>Metrics (docs/OBSERVABILITY.md): {@link TelemetryMessageCounters} counts the messages;
+ * {@code joyride.telemetry.delay} times how long a reading took from the vehicle to its state on the platform (SLO2:
+ * under 5 s).
  */
 @Service
 public class TelemetryService implements TelemetryPort {
 
-    public static final String MESSAGES_METRIC = "joyride.telemetry.messages";
     public static final String DELAY_METRIC = "joyride.telemetry.delay";
 
     private static final Logger log = LoggerFactory.getLogger(TelemetryService.class);
 
     private final VehicleRepository vehicles;
     private final Clock clock;
-    private final MeterRegistry meters;
+    private final TelemetryMessageCounters counters;
     private final Timer delay;
 
-    public TelemetryService(VehicleRepository vehicles, Clock clock, MeterRegistry meters) {
+    public TelemetryService(VehicleRepository vehicles, Clock clock, MeterRegistry meters,
+            TelemetryMessageCounters counters) {
         this.vehicles = vehicles;
         this.clock = clock;
-        this.meters = meters;
+        this.counters = counters;
         this.delay = Timer.builder(DELAY_METRIC)
                 .description("Time from a vehicle's reading to its state on the platform (SLO2)")
                 .publishPercentileHistogram()
@@ -56,11 +55,11 @@ public class TelemetryService implements TelemetryPort {
     public TelemetryOutcome record(VehicleReading reading) {
         Optional<Vehicle> found = vehicleWithCode(reading.vehicleCode());
         if (found.isEmpty()) {
-            return counted("reading", TelemetryOutcome.UNKNOWN_VEHICLE, reading.vehicleCode());
+            return counted(Kind.READING, TelemetryOutcome.UNKNOWN_VEHICLE, reading.vehicleCode());
         }
         Vehicle vehicle = found.get();
         if (!TelemetryRules.isNewer(vehicle.getLastTelemetryAt(), reading.at())) {
-            return counted("reading", TelemetryOutcome.STALE, reading.vehicleCode());
+            return counted(Kind.READING, TelemetryOutcome.STALE, reading.vehicleCode());
         }
         vehicle.setEnergyLevel(reading.energyLevel());
         vehicle.setLocked(reading.locked());
@@ -75,7 +74,7 @@ public class TelemetryService implements TelemetryPort {
         if (!sinceReading.isNegative()) {
             delay.record(sinceReading);
         }
-        return counted("reading", TelemetryOutcome.APPLIED, reading.vehicleCode());
+        return counted(Kind.READING, TelemetryOutcome.APPLIED, reading.vehicleCode());
     }
 
     @Override
@@ -83,13 +82,13 @@ public class TelemetryService implements TelemetryPort {
     public TelemetryOutcome record(VehicleFaultEvent event) {
         Optional<Vehicle> found = vehicleWithCode(event.vehicleCode());
         if (found.isEmpty()) {
-            return counted("fault_event", TelemetryOutcome.UNKNOWN_VEHICLE, event.vehicleCode());
+            return counted(Kind.FAULT_EVENT, TelemetryOutcome.UNKNOWN_VEHICLE, event.vehicleCode());
         }
         Vehicle vehicle = found.get();
         FaultState before = faultOf(vehicle);
         FaultState after = TelemetryRules.afterEvent(before, event, vehicle.getLastTelemetryAt());
         if (after.equals(before)) {
-            return counted("fault_event", TelemetryOutcome.STALE, event.vehicleCode());
+            return counted(Kind.FAULT_EVENT, TelemetryOutcome.STALE, event.vehicleCode());
         }
         apply(vehicle, after);
         if (after.isNone()) {
@@ -97,7 +96,7 @@ public class TelemetryService implements TelemetryPort {
         } else if (!after.code().equals(before.code())) {
             log.info("Vehicle {} reported fault {} ({})", vehicle.getCode(), after.code(), after.severity());
         }
-        return counted("fault_event", TelemetryOutcome.APPLIED, event.vehicleCode());
+        return counted(Kind.FAULT_EVENT, TelemetryOutcome.APPLIED, event.vehicleCode());
     }
 
     /** No vehicle when two have the code (only the service keeps it unique): which one is meant is unknown. */
@@ -118,16 +117,11 @@ public class TelemetryService implements TelemetryPort {
         vehicle.setFault(fault.code(), fault.severity(), fault.since());
     }
 
-    private TelemetryOutcome counted(String kind, TelemetryOutcome outcome, String vehicleCode) {
+    private TelemetryOutcome counted(Kind kind, TelemetryOutcome outcome, String vehicleCode) {
         if (outcome != TelemetryOutcome.APPLIED) {
             log.debug("Telemetry {} of vehicle {} ignored: {}", kind, vehicleCode, outcome);
         }
-        Counter.builder(MESSAGES_METRIC)
-                .description("Telemetry messages received, by kind and outcome")
-                .tag("kind", kind)
-                .tag("outcome", outcome.name().toLowerCase(Locale.ROOT))
-                .register(meters)
-                .increment();
+        counters.increment(kind, outcome);
         return outcome;
     }
 }

@@ -17,6 +17,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import ua.tqs.joyride.adapter.telemetry.MqttTelemetryAdapter;
 import ua.tqs.joyride.config.TelemetryConfig;
 import ua.tqs.joyride.config.TelemetryProperties;
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryPort;
 
 /** SCRUM-264: with the telemetry on, a missing or bad broker setting stops the application from starting. */
@@ -84,7 +85,8 @@ class TelemetryConfigTest {
     }
 
     private MqttTelemetryAdapter adapter(TelemetryProperties properties) {
-        return config.mqttTelemetryAdapter(properties, port, new SimpleMeterRegistry(), Clock.systemUTC());
+        return config.mqttTelemetryAdapter(properties, port, new TelemetryMessageCounters(new SimpleMeterRegistry()),
+                Clock.systemUTC());
     }
 
     private static TelemetryProperties properties(String broker, String clientId, String fleet) {
