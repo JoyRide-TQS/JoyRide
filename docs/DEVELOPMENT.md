@@ -22,7 +22,7 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | `backend` | `http://localhost:8080` | Published only for development tools (`npm run dev`, Swagger UI, curl) |
 | `keycloak` | `http://localhost/auth` | Through the proxy; admin console at `/auth/admin` |
 | `db` (PostgreSQL) | `localhost:5432` | Also holds the `keycloak` database |
-| `rabbitmq` | MQTT on `localhost:1883`; management UI at `http://localhost:15672` | Message broker of the fleet telemetry; ports set by `RABBITMQ_MQTT_PORT` and `RABBITMQ_MANAGEMENT_PORT`. See [Fleet telemetry](#fleet-telemetry) |
+| `rabbitmq` | MQTT on `localhost:1883`; management UI at `http://localhost:15672` | Message broker of the fleet telemetry; ports set by `RABBITMQ_MQTT_PORT` and `RABBITMQ_MANAGEMENT_PORT`, published on localhost only (not reachable from the network). See [Fleet telemetry](#fleet-telemetry) |
 | `simulator` | Inside Docker only | The fleet simulator; publishes to `rabbitmq` |
 | `grafana` | `http://localhost/grafana` | Through the proxy; `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (default `admin`/`admin`, set on the first start) |
 | `prometheus` | `http://localhost:9090` | Port set by `PROMETHEUS_PORT`; scrapes the backend inside Docker |

@@ -79,16 +79,17 @@ services:
       start_period: 30s
 
   # Message broker of the fleet telemetry (SCRUM-264): RabbitMQ with its MQTT plugin (rabbitmq/). The simulator
-  # publishes, the backend subscribes. MQTT on localhost:1883 (e.g. to watch with an MQTT client); management UI at
-  # http://localhost:15672 (RABBITMQ_USER / RABBITMQ_PASSWORD).
+  # publishes, the backend subscribes. Both ports are published on this machine's loopback only, never to the network:
+  # MQTT on localhost:1883 (e.g. to watch with an MQTT client) and the management UI at http://localhost:15672
+  # (RABBITMQ_USER / RABBITMQ_PASSWORD).
   rabbitmq:
     image: rabbitmq:4.4.1-management-alpine
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-joyride}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-joyride}
     ports:
-      - "${RABBITMQ_MQTT_PORT:-1883}:1883"
-      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+      - "127.0.0.1:${RABBITMQ_MQTT_PORT:-1883}:1883"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
       - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
       - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-joyride.conf:ro
