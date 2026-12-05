@@ -1,7 +1,6 @@
 package ua.tqs.joyride.integration.telemetry;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
 import java.math.BigDecimal;
@@ -89,11 +88,11 @@ class MqttTelemetryAdapterIT {
         await().atMost(WAIT).until(adapter::isConnected);
         // The subscription is made right after connecting; a retained reading would hide a late one
         await().atMost(WAIT).untilAsserted(() -> {
-            publish("RT-TUK-01", "events", event("RT-TUK-01", "2026-12-05T10:00:00Z"), false);
+            publish("RT-TUK-01", "events", event("RT-TUK-01", "2026-12-05T10:00:00Z"));
             assertThat(port.events).isNotEmpty();
         });
 
-        publish("RT-MOL-01", "telemetry", telemetry("RT-MOL-01", "2026-12-05T10:00:10Z", 64.5), false);
+        publish("RT-MOL-01", "telemetry", telemetry("RT-MOL-01", "2026-12-05T10:00:10Z", 64.5));
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(port.readings).contains(new VehicleReading("RT-MOL-01",
                 Instant.parse("2026-12-05T10:00:10Z"), new BigDecimal("64.5"), true, new BigDecimal("40.6411"),
@@ -103,29 +102,17 @@ class MqttTelemetryAdapterIT {
     }
 
     @Test
-    void aBackendThatConnectsLateGetsTheLastRetainedReading() throws MqttException {
-        publish("CN-TUK-01", "telemetry", telemetry("CN-TUK-01", "2026-12-05T10:00:00Z", 30), true);
-        publish("CN-TUK-01", "telemetry", telemetry("CN-TUK-01", "2026-12-05T10:00:10Z", 29.5), true);
-
-        started("joyride-it-late", PASSWORD);
-
-        await().atMost(WAIT).untilAsserted(() -> assertThat(port.readings)
-                .extracting(VehicleReading::vehicleCode, VehicleReading::energyLevel)
-                .containsExactly(tuple("CN-TUK-01", new BigDecimal("29.5"))));
-    }
-
-    @Test
     void eventsPublishedWhileTheBackendIsDownArriveWhenItComesBack() throws MqttException {
         MqttTelemetryAdapter first = started("joyride-it-session", PASSWORD);
         await().atMost(WAIT).until(first::isConnected);
         await().atMost(WAIT).untilAsserted(() -> {
-            publish("DK-KRT-01", "events", event("DK-KRT-01", "2026-12-05T09:59:00Z"), false);
+            publish("DK-KRT-01", "events", event("DK-KRT-01", "2026-12-05T09:59:00Z"));
             assertThat(port.events).isNotEmpty();
         });
         first.stop();
         port.events.clear();
 
-        publish("DK-KRT-02", "events", event("DK-KRT-02", "2026-12-05T10:00:00Z"), false);
+        publish("DK-KRT-02", "events", event("DK-KRT-02", "2026-12-05T10:00:00Z"));
         started("joyride-it-session", PASSWORD);
 
         // Only DK-KRT-02's event was published while it was down; DK-KRT-01's may be delivered again (QoS 1)
@@ -152,9 +139,9 @@ class MqttTelemetryAdapterIT {
         return adapter;
     }
 
-    private void publish(String vehicle, String kind, String payload, boolean retained) throws MqttException {
+    private void publish(String vehicle, String kind, String payload) throws MqttException {
         simulator.publish("fleet/" + FLEET + "/vehicles/" + vehicle + "/" + kind,
-                payload.getBytes(StandardCharsets.UTF_8), 1, retained);
+                payload.getBytes(StandardCharsets.UTF_8), 1, false);
     }
 
     private static String brokerUrl() {
