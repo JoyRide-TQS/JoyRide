@@ -237,6 +237,16 @@ On trip cards they sit at the top left of the image (12px inset). The seats line
 | Inactive       | `bg-gray-200 text-gray-700`          |
 | Retired        | `bg-gray-800 text-white`             |
 
+### Vehicle fault
+
+Under the vehicle's state on the operator's Vehicles page, compact (`px-2 py-0.5`), with "Reported … ago" below in `text-xs text-gray-500`. The fault is only shown: the vehicle keeps its state badge.
+
+| Severity                   | Text                       | Classes                                       |
+|----------------------------|----------------------------|-----------------------------------------------|
+| Critical                   | "Critical fault: <name>"   | `border border-red-300 bg-red-50 text-red-800` |
+| Warning, or not known yet  | "Fault: <name>"            | `border border-brand-orange text-brand-navy`  |
+| Info                       | "Fault: <name>"            | `border border-gray-300 bg-gray-50 text-gray-700` |
+
 ### Other statuses
 
 | Badge                     | Classes                              |

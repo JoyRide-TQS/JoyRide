@@ -23,6 +23,12 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     /** Vehicle codes are unique on the platform, in every company, ignoring case (SCRUM-52). */
     boolean existsByCodeIgnoreCase(String code);
 
+    /**
+     * The vehicles with this code, ignoring case: how the fleet telemetry names a vehicle (SCRUM-264). The code is
+     * unique, but only the service checks it, so the list may hold more than one.
+     */
+    List<Vehicle> findAllByCodeIgnoreCase(String code);
+
     /** The fleet of a company, with each vehicle's status and type loaded in the same query. */
     @EntityGraph(attributePaths = {"status", "type"})
     List<Vehicle> findByCompanyIdOrderByCodeAsc(UUID companyId);

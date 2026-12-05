@@ -22,6 +22,8 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | `backend` | `http://localhost:8080` | Published only for development tools (`npm run dev`, Swagger UI, curl) |
 | `keycloak` | `http://localhost/auth` | Through the proxy; admin console at `/auth/admin` |
 | `db` (PostgreSQL) | `localhost:5432` | Also holds the `keycloak` database |
+| `rabbitmq` | MQTT on `localhost:1883`; management UI at `http://localhost:15672` | Message broker of the fleet telemetry; ports set by `RABBITMQ_MQTT_PORT` and `RABBITMQ_MANAGEMENT_PORT`. See [Fleet telemetry](#fleet-telemetry) |
+| `simulator` | Inside Docker only | The fleet simulator; publishes to `rabbitmq` |
 | `grafana` | `http://localhost/grafana` | Through the proxy; `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (default `admin`/`admin`, set on the first start) |
 | `prometheus` | `http://localhost:9090` | Port set by `PROMETHEUS_PORT`; scrapes the backend inside Docker |
 | `loki` | Inside Docker only | Stores the logs; query them in Grafana |
@@ -68,6 +70,7 @@ The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at 
 | Monitoring | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `PROMETHEUS_PORT` |
 | Payments | `JOYRIDE_PAYMENTS_GATEWAY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLIC_KEY` |
 | SonarQube and scans | `SONAR_JDBC_URL`, `SONAR_JDBC_USERNAME`, `SONAR_JDBC_PASSWORD`, `SONAR_HOST_URL`, `SONAR_TOKEN`, `NVD_API_KEY` |
+| Fleet telemetry | `RABBITMQ_USER`, `RABBITMQ_PASSWORD`, `RABBITMQ_MQTT_PORT`, `RABBITMQ_MANAGEMENT_PORT`, `JOYRIDE_TELEMETRY_ENABLED` |
 | Receipt emails | `JOYRIDE_EMAIL_GATEWAY`, `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` |
 | Web UI | `VITE_API_URL`, `VITE_KEYCLOAK_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID`, `VITE_GEOCODING_URL`, `VITE_CONTACT_EMAIL` |
 
@@ -109,6 +112,17 @@ To set up EmailJS (a person does this; the keys go only in `projI/.env`, or `pro
 4. Set `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` and `JOYRIDE_EMAIL_GATEWAY=emailjs`, then recreate the backend (`docker compose up -d --build backend`).
 
 With `emailjs`, real emails are sent to the account's address: use only addresses of your own with development data. A failure is logged as "The receipt of payment ... was not sent".
+
+## Fleet telemetry
+
+The fleet simulator is the image the course's Group 11 publishes (`ghcr.io/o-reis/tqs-telemetry-simulator`, [documentation](https://github.com/o-reis/tqs-telemetry-simulator), message contract 1.0.0). JoyRide does not change it. Only its scenario, `projI/simulator/scenario.yml`, adapts it to JoyRide. How the backend uses the messages is in [FEATURES.md](FEATURES.md#fleet-telemetry-scrum-264).
+
+- `docker compose up -d` also starts `rabbitmq` (RabbitMQ with the MQTT plugin, configured by `projI/rabbitmq/`) and `simulator`. The simulator and the backend log in to the broker as `RABBITMQ_USER` (default `joyride`/`joyride`, local only). RabbitMQ creates that user on its first start only. To change the user later, run `docker compose down` and remove the `rabbitmq-data` volume.
+- The scenario's vehicle ids are the vehicle codes of the development and demonstration data. The backend ignores the readings of codes it does not have, so with no data nothing changes. Its `fleetId` (`joyride`) must equal the backend's `joyride.telemetry.fleet-id` (`JOYRIDE_TELEMETRY_FLEETID`).
+- Every 10 s each vehicle reports its level and its lock state. The scripted faults appear 1 to 3 minutes after the simulator starts: `RT-TUK-01` (flat tyre, cleared after 5 minutes), `DK-KRT-01` (brake wear, stays) and `CN-TUK-01` (battery overheat, critical, cleared after 2 minutes). The operator sees them on the Vehicles page.
+- To watch the messages, use any MQTT client on `localhost:1883` with that user, subscribed to `fleet/joyride/#`. You can also use the management UI.
+- `JOYRIDE_TELEMETRY_ENABLED=false` runs the backend without it. `./mvnw spring-boot:run` leaves it off (`joyride.telemetry.enabled=false`). To read the Compose broker from there, set it to `true` and pass `RABBITMQ_USER` and `RABBITMQ_PASSWORD`.
+- The backend starts even when the broker is down, and keeps trying to connect every 5 s. The admin's system health shows the fleet simulator as down while it is unreachable, or when no message arrived for a minute.
 
 ## Development data
 
@@ -172,7 +186,7 @@ The Product Specification report (version 2026-11-03, section 4) describes more 
 
 | Topic | Still planned |
 |---|---|
-| Telemetry | A fleet simulator in its own container publishes over MQTT to RabbitMQ; the backend reads it only through a replaceable adapter |
+| Telemetry | The fleet simulator and RabbitMQ on the deployed platform (`projI/deploy`); today they run only with the local Compose file |
 | Monitoring | Alert notifications (Alertmanager or Grafana contact points) and a probe of `/actuator/health` |
 | Delivery | CI pushes images to GHCR and a self-hosted runner deploys them automatically |
 | Environments | A staging environment, with the verified image promoted to production |

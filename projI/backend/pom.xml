@@ -39,6 +39,8 @@
     <springdoc.version>3.2.0</springdoc.version>
     <!-- Stripe's Java SDK (SCRUM-62): PaymentIntents, refunds and webhook signatures -->
     <stripe-java.version>34.1.0</stripe-java.version>
+    <!-- MQTT client of the telemetry adapter (SCRUM-264): reads the fleet simulator's messages from RabbitMQ -->
+    <paho-mqtt.version>1.2.5</paho-mqtt.version>
     <!-- Stands in for Stripe's API in the adapter's integration tests -->
     <wiremock.version>3.13.2</wiremock.version>
     <!-- Overrides the Swagger UI bundled by springdoc (5.34.0). 5.34.1 ships DOMPurify 3.4.17, which fixes
@@ -130,6 +132,11 @@
       <optional>true</optional>
     </dependency>
     <dependency>
+      <groupId>org.eclipse.paho</groupId>
+      <artifactId>org.eclipse.paho.client.mqttv3</artifactId>
+      <version>${paho-mqtt.version}</version>
+    </dependency>
+    <dependency>
       <groupId>org.postgresql</groupId>
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
@@ -199,6 +206,13 @@
     <dependency>
       <groupId>org.junit.platform</groupId>
       <artifactId>junit-platform-suite</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <!-- Waits for messages handled on another thread (the telemetry adapter's integration test) -->
+    <dependency>
+      <groupId>org.awaitility</groupId>
+      <artifactId>awaitility</artifactId>
       <scope>test</scope>
     </dependency>
 

@@ -49,6 +49,13 @@ services:
       # the joyride-backend client (its secret is set in Keycloak by keycloak-init)
       JOYRIDE_KEYCLOAK_ADMIN_BASEURL: http://keycloak:8080/auth
       JOYRIDE_BACKEND_CLIENT_SECRET: ${JOYRIDE_BACKEND_CLIENT_SECRET:-}
+      # Fleet telemetry (SCRUM-264): reads the fleet simulator's messages from RabbitMQ (MQTT). The fleet is the
+      # scenario's fleetId (simulator/scenario.yml). Set JOYRIDE_TELEMETRY_ENABLED=false to run without it.
+      JOYRIDE_TELEMETRY_ENABLED: ${JOYRIDE_TELEMETRY_ENABLED:-true}
+      JOYRIDE_TELEMETRY_BROKERURL: tcp://rabbitmq:1883
+      JOYRIDE_TELEMETRY_FLEETID: joyride
+      RABBITMQ_USER: ${RABBITMQ_USER:-joyride}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-joyride}
       # JSON logs (docs/OBSERVABILITY.md), also written to a file on a volume that Grafana Alloy reads; the console
       # stays plain text. The file is rotated, and the old ones are limited to 100 MB
       LOGGING_FILE_NAME: /app/logs/joyride.log
@@ -70,6 +77,48 @@ services:
       timeout: 5s
       retries: 12
       start_period: 30s
+
+  # Message broker of the fleet telemetry (SCRUM-264): RabbitMQ with its MQTT plugin (rabbitmq/). The simulator
+  # publishes, the backend subscribes. MQTT on localhost:1883 (e.g. to watch with an MQTT client); management UI at
+  # http://localhost:15672 (RABBITMQ_USER / RABBITMQ_PASSWORD).
+  rabbitmq:
+    image: rabbitmq:4.4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-joyride}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-joyride}
+    ports:
+      - "${RABBITMQ_MQTT_PORT:-1883}:1883"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-joyride.conf:ro
+      # Users, the backend's session and the retained readings survive a restart
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_listener", "1883"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # Fleet simulator (SCRUM-264): the image the course's Group 11 publishes (github.com/o-reis/tqs-telemetry-simulator,
+  # contract 1.0.0), adapted to JoyRide only by its scenario (simulator/scenario.yml): JoyRide's hubs and vehicle codes.
+  # Every 10 s it publishes each vehicle's energy, position, lock state and faults to RabbitMQ.
+  simulator:
+    image: ghcr.io/o-reis/tqs-telemetry-simulator:1.0.1
+    environment:
+      SIMULATOR_MQTT_HOST: rabbitmq
+      SIMULATOR_MQTT_PORT: "1883"
+      SIMULATOR_MQTT_USERNAME: ${RABBITMQ_USER:-joyride}
+      SIMULATOR_MQTT_PASSWORD: ${RABBITMQ_PASSWORD:-joyride}
+      SIMULATOR_MQTT_CLIENT_ID: joyride-simulator
+      SIMULATOR_SCENARIO_FILE: file:/config/scenario.yml
+    volumes:
+      - ./simulator/scenario.yml:/config/scenario.yml:ro
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
 
   # Forwards Stripe test-mode webhooks to the backend, as Stripe cannot reach a local machine. Only with the "stripe"
   # profile: docker compose --profile stripe up -d (needs STRIPE_SECRET_KEY and JOYRIDE_PAYMENTS_GATEWAY=stripe).
@@ -269,6 +318,7 @@ services:
 
 volumes:
   db-data:
+  rabbitmq-data:
   prometheus-data:
   grafana-data:
   loki-data:
