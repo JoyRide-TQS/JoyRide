@@ -2,9 +2,10 @@
 // at the same time.
 //
 // 100 tourists each ask for 1 seat of one trip that has exactly 10 seats left (the "Load test last seats" trips of the
-// load test data), all at once. BR11 allows exactly 10 bookings; the others are refused (422), never failed (5xx).
-// Afterwards the trip must have 0 seats left. Each run takes a trip that still has 10 seats; their unpaid bookings
-// expire a minute later (BR15). The database check is in docs/TESTING.md ("Load tests").
+// load test data), all at once. SLO5: at most 10 bookings are accepted (BR11); the others are refused (422), never
+// failed (5xx). Afterwards the trip must have 0 seats left, so the race sold every seat. Each run takes a trip that
+// still has 10 seats; their unpaid bookings expire a minute later (BR15). The database check is in docs/TESTING.md
+// ("Load tests").
 
 import { check } from 'k6';
 import exec from 'k6/execution';
@@ -29,9 +30,9 @@ export const options = {
         },
     },
     thresholds: {
-        // SLO5: never more bookings than seats (each booking is 1 seat)
-        bookings_accepted: [`count<=${LAST_SEATS}`, `count>=${LAST_SEATS}`],
-        bookings_refused: [`count==${TOURISTS - LAST_SEATS}`],
+        // SLO5: never more bookings than seats (each booking is 1 seat). That every seat was sold is checked in
+        // teardown(); bookings_refused is only shown in the summary.
+        bookings_accepted: [`count<=${LAST_SEATS}`],
         // No booking fails: the ones too late are refused by the rule
         http_req_failed: ['rate==0'],
     },
