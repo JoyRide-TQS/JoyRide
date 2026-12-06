@@ -281,6 +281,7 @@ jobs:
     name: End-to-end tests (Playwright)
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: ${{ env.BACKEND_DIR }}
@@ -317,6 +318,9 @@ jobs:
             echo "STRIPE_WEBHOOK_SECRET=$(openssl rand -hex 32)"
             echo "JOYRIDE_PAYMENTS_GATEWAY=fake"
             echo "JOYRIDE_EMAIL_GATEWAY=fake"
+            echo "PROMETHEUS_PORT=9090"
+            echo "GRAFANA_ADMIN_USER=admin"
+            echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)"
           } >> "$GITHUB_ENV"
 
       # Docker Compose: database, Keycloak (plus keycloak-init), backend, frontend and the reverse proxy in front of them.
