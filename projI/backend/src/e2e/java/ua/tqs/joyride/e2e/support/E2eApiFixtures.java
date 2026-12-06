@@ -25,6 +25,7 @@ import com.microsoft.playwright.Page;
 
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 
 import ua.tqs.joyride.e2e.pages.KeycloakAuthPage;
 import ua.tqs.joyride.support.StripeWebhooks;
@@ -41,11 +42,29 @@ public final class E2eApiFixtures {
 
     private final Browser browser;
     private final String baseUrl;
+    private final int port;
+    private final String hostHeader;
     private String cachedAdminToken;
 
     public E2eApiFixtures(Browser browser, String baseUrl) {
         this.browser = browser;
         this.baseUrl = baseUrl;
+        URI parsed = URI.create(baseUrl);
+        this.port = parsed.getPort() != -1
+                ? parsed.getPort()
+                : ("https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80);
+        this.hostHeader = parsed.getAuthority();
+    }
+
+    /**
+     * Request targeting {@code baseUrl} on its actual HTTP(S) port instead of REST Assured's default {@code 8080} for
+     * {@code http://localhost}.
+     */
+    private RequestSpecification request() {
+        return given()
+                .baseUri(baseUrl)
+                .port(port)
+                .header("Host", hostHeader);
     }
 
     /** A newly registered company and its operator with a permanent password ready for browser login. */
@@ -105,8 +124,7 @@ public final class E2eApiFixtures {
         String temporaryPassword = randomPassword();
         String permanentPassword = randomPassword();
 
-        Response response = given()
-                .baseUri(baseUrl)
+        Response response = request()
                 .auth().oauth2(adminToken())
                 .contentType(ContentType.JSON)
                 .body(Map.of(
@@ -132,8 +150,7 @@ public final class E2eApiFixtures {
     /** Registers a hub open from 08:00 to 22:00 Lisbon time with room for 10 vehicles. */
     public SeededHub createHub(String operatorToken, String namePrefix) {
         String name = namePrefix + " " + shortId();
-        Response response = given()
-                .baseUri(baseUrl)
+        Response response = request()
                 .auth().oauth2(operatorToken)
                 .contentType(ContentType.JSON)
                 .body(Map.of(
@@ -157,8 +174,7 @@ public final class E2eApiFixtures {
      */
     public SeededVehicle createAvailableVehicle(String operatorToken, UUID hubId, String codePrefix, int seats) {
         String code = (codePrefix + "-" + shortId()).toUpperCase();
-        Response created = given()
-                .baseUri(baseUrl)
+        Response created = request()
                 .auth().oauth2(operatorToken)
                 .contentType(ContentType.JSON)
                 .body(Map.of(
@@ -176,8 +192,7 @@ public final class E2eApiFixtures {
                 .response();
         UUID vehicleId = UUID.fromString(created.path("id"));
 
-        given()
-                .baseUri(baseUrl)
+        request()
                 .auth().oauth2(operatorToken)
                 .contentType(ContentType.JSON)
                 .body(Map.of("state", "AVAILABLE"))
@@ -192,8 +207,7 @@ public final class E2eApiFixtures {
     public SeededDriver registerDriver(String operatorToken, String firstName, String lastName) {
         String licenceNumber = "LIC-" + shortId().toUpperCase();
         LocalDate expiry = LocalDate.now(LISBON).plusYears(3);
-        Response response = given()
-                .baseUri(baseUrl)
+        Response response = request()
                 .auth().oauth2(operatorToken)
                 .contentType(ContentType.JSON)
                 .body(Map.of(
@@ -226,8 +240,7 @@ public final class E2eApiFixtures {
         Instant start = startLisbon.toInstant();
         Instant end = startLisbon.plusHours(1).toInstant();
 
-        Response response = given()
-                .baseUri(baseUrl)
+        Response response = request()
                 .auth().oauth2(operatorToken)
                 .contentType(ContentType.JSON)
                 .body(Map.of(
@@ -256,8 +269,7 @@ public final class E2eApiFixtures {
 
     /** Assigns both vehicle and driver to a scheduled trip so tourists can find and book it (SCRUM-54 AC9). */
     public void assignTrip(String operatorToken, UUID tripId, UUID vehicleId, UUID driverId) {
-        given()
-                .baseUri(baseUrl)
+        request()
                 .auth().oauth2(operatorToken)
                 .contentType(ContentType.JSON)
                 .body(Map.of(
@@ -277,8 +289,7 @@ public final class E2eApiFixtures {
                 StripeWebhooks.PAYMENT_SUCCEEDED, paymentId.toString(), amountCents);
         String signature = StripeWebhooks.signature(payload, E2eEnvironment.stripeWebhookSecret());
 
-        given()
-                .baseUri(baseUrl)
+        request()
                 .contentType(ContentType.JSON)
                 .header("Stripe-Signature", signature)
                 .body(payload)
@@ -327,8 +338,7 @@ public final class E2eApiFixtures {
             authorizationCode = extractQueryParam(URI.create(authPage.url()).getRawQuery(), "code");
         }
 
-        Response tokenResponse = given()
-                .baseUri(baseUrl)
+        Response tokenResponse = request()
                 .contentType(ContentType.URLENC)
                 .formParam("grant_type", "authorization_code")
                 .formParam("client_id", "joyride-frontend")
