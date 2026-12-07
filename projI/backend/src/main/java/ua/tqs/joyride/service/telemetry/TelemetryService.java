@@ -99,9 +99,12 @@ public class TelemetryService implements TelemetryPort {
         return counted(Kind.FAULT_EVENT, TelemetryOutcome.APPLIED, event.vehicleCode());
     }
 
-    /** No vehicle when two have the code (only the service keeps it unique): which one is meant is unknown. */
+    /**
+     * The vehicle, locked until the end of the transaction, so messages of the same vehicle never interleave. No
+     * vehicle when two have the code (only the service keeps it unique): which one is meant is unknown.
+     */
     private Optional<Vehicle> vehicleWithCode(String code) {
-        List<Vehicle> found = vehicles.findAllByCodeIgnoreCase(code);
+        List<Vehicle> found = vehicles.findAllByCodeForUpdate(code);
         if (found.size() > 1) {
             log.warn("Telemetry of vehicle {} ignored: {} vehicles have that code", code, found.size());
         }

@@ -25,9 +25,13 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
 
     /**
      * The vehicles with this code, ignoring case: how the fleet telemetry names a vehicle (SCRUM-264). The code is
-     * unique, but only the service checks it, so the list may hold more than one.
+     * unique, but only the service checks it, so the list may hold more than one. Locked until the end of the
+     * transaction ({@code SELECT ... FOR UPDATE}): two messages of the same vehicle are applied one after the other, so
+     * an older one never overwrites a newer one and the fault columns are always written together.
      */
-    List<Vehicle> findAllByCodeIgnoreCase(String code);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select v from Vehicle v where upper(v.code) = upper(:code)")
+    List<Vehicle> findAllByCodeForUpdate(@Param("code") String code);
 
     /** The fleet of a company, with each vehicle's status and type loaded in the same query. */
     @EntityGraph(attributePaths = {"status", "type"})

@@ -58,7 +58,7 @@ class TelemetryServiceTest {
 
     @Test
     void aNewerReadingUpdatesTheVehiclesEnergyLockPositionAndTime() {
-        when(vehicles.findAllByCodeIgnoreCase("rt-tuk-01")).thenReturn(List.of(tukTuk));
+        when(vehicles.findAllByCodeForUpdate("rt-tuk-01")).thenReturn(List.of(tukTuk));
 
         TelemetryOutcome outcome = service.record(reading("rt-tuk-01", READ_AT, "78.5", "40.6405", "-8.6538", null));
 
@@ -75,7 +75,7 @@ class TelemetryServiceTest {
     void aReadingWithoutPositionKeepsTheLastKnownOne() {
         tukTuk.setLatitude(new BigDecimal("40.641100"));
         tukTuk.setLongitude(new BigDecimal("-8.653600"));
-        when(vehicles.findAllByCodeIgnoreCase("RT-TUK-01")).thenReturn(List.of(tukTuk));
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk));
 
         service.record(reading("RT-TUK-01", READ_AT, "50", null, null, null));
 
@@ -88,7 +88,7 @@ class TelemetryServiceTest {
     void aReadingNotNewerThanTheLastOneChangesNothing() {
         tukTuk.setLastTelemetryAt(READ_AT);
         tukTuk.setEnergyLevel(new BigDecimal("90"));
-        when(vehicles.findAllByCodeIgnoreCase("RT-TUK-01")).thenReturn(List.of(tukTuk));
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk));
 
         TelemetryOutcome outcome = service.record(reading("RT-TUK-01", READ_AT, "10", null, null, null));
 
@@ -99,7 +99,7 @@ class TelemetryServiceTest {
 
     @Test
     void aReadingOfAnUnknownVehicleChangesNothing() {
-        when(vehicles.findAllByCodeIgnoreCase("XX-000")).thenReturn(List.of());
+        when(vehicles.findAllByCodeForUpdate("XX-000")).thenReturn(List.of());
 
         assertThat(service.record(reading("XX-000", READ_AT, "10", null, null, null)))
                 .isEqualTo(TelemetryOutcome.UNKNOWN_VEHICLE);
@@ -108,7 +108,7 @@ class TelemetryServiceTest {
     @Test
     void aReadingOfACodeTwoVehiclesHaveChangesNeither() {
         Vehicle other = vehicle("rt-tuk-01", VehicleState.AVAILABLE);
-        when(vehicles.findAllByCodeIgnoreCase("RT-TUK-01")).thenReturn(List.of(tukTuk, other));
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk, other));
 
         TelemetryOutcome outcome = service.record(reading("RT-TUK-01", READ_AT, "10", null, null, null));
 
@@ -119,7 +119,7 @@ class TelemetryServiceTest {
 
     @Test
     void aFaultInAReadingIsRecordedAndTheVehicleKeepsItsState() {
-        when(vehicles.findAllByCodeIgnoreCase("RT-TUK-01")).thenReturn(List.of(tukTuk));
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk));
 
         service.record(reading("RT-TUK-01", READ_AT, "60", null, null, "FLAT_TIRE"));
 
@@ -132,7 +132,7 @@ class TelemetryServiceTest {
     @Test
     void aReadingWithoutFaultClearsTheRecordedOne() {
         tukTuk.setFault("FLAT_TIRE", FaultSeverity.WARNING, READ_AT.minusSeconds(60));
-        when(vehicles.findAllByCodeIgnoreCase("RT-TUK-01")).thenReturn(List.of(tukTuk));
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk));
 
         service.record(reading("RT-TUK-01", READ_AT, "60", null, null, null));
 
@@ -144,7 +144,7 @@ class TelemetryServiceTest {
     @Test
     void aRaisedFaultIsRecordedWithItsSeverityAndTheVehicleKeepsItsState() {
         tukTuk.setStatus(vehicleStatus(VehicleState.RESERVED));
-        when(vehicles.findAllByCodeIgnoreCase("RT-TUK-01")).thenReturn(List.of(tukTuk));
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk));
 
         TelemetryOutcome outcome = service.record(event("RT-TUK-01", "BATTERY_OVERHEAT", FaultSeverity.CRITICAL,
                 FaultChange.RAISED));
@@ -160,7 +160,7 @@ class TelemetryServiceTest {
     @Test
     void aClearedFaultIsRemoved() {
         tukTuk.setFault("BRAKE_WEAR", FaultSeverity.WARNING, READ_AT.minusSeconds(60));
-        when(vehicles.findAllByCodeIgnoreCase("RT-TUK-01")).thenReturn(List.of(tukTuk));
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk));
 
         TelemetryOutcome outcome = service.record(event("RT-TUK-01", "BRAKE_WEAR", FaultSeverity.WARNING,
                 FaultChange.CLEARED));
@@ -171,7 +171,7 @@ class TelemetryServiceTest {
 
     @Test
     void aFaultEventThatChangesNothingIsStale() {
-        when(vehicles.findAllByCodeIgnoreCase("RT-TUK-01")).thenReturn(List.of(tukTuk));
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk));
 
         TelemetryOutcome outcome = service.record(event("RT-TUK-01", "BRAKE_WEAR", FaultSeverity.WARNING,
                 FaultChange.CLEARED));
@@ -182,7 +182,7 @@ class TelemetryServiceTest {
 
     @Test
     void aFaultEventOfAnUnknownVehicleChangesNothing() {
-        when(vehicles.findAllByCodeIgnoreCase("XX-000")).thenReturn(List.of());
+        when(vehicles.findAllByCodeForUpdate("XX-000")).thenReturn(List.of());
 
         assertThat(service.record(event("XX-000", "BRAKE_WEAR", FaultSeverity.WARNING, FaultChange.RAISED)))
                 .isEqualTo(TelemetryOutcome.UNKNOWN_VEHICLE);
@@ -191,8 +191,8 @@ class TelemetryServiceTest {
     /** SLO2: the time from the reading to the vehicle's state, and every message counted by kind and outcome. */
     @Test
     void appliedReadingsRecordTheirDelayAndEveryMessageIsCounted() {
-        when(vehicles.findAllByCodeIgnoreCase("RT-TUK-01")).thenReturn(List.of(tukTuk));
-        when(vehicles.findAllByCodeIgnoreCase("XX-000")).thenReturn(List.of());
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk));
+        when(vehicles.findAllByCodeForUpdate("XX-000")).thenReturn(List.of());
 
         service.record(reading("RT-TUK-01", READ_AT, "60", null, null, null));
         service.record(reading("RT-TUK-01", READ_AT, "60", null, null, null));
@@ -209,7 +209,7 @@ class TelemetryServiceTest {
 
     @Test
     void aReadingStampedAfterNowRecordsNoDelay() {
-        when(vehicles.findAllByCodeIgnoreCase("RT-TUK-01")).thenReturn(List.of(tukTuk));
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk));
 
         TelemetryOutcome outcome = service.record(
                 reading("RT-TUK-01", Instant.parse("2026-12-05T10:00:02Z"), "60", null, null, null));

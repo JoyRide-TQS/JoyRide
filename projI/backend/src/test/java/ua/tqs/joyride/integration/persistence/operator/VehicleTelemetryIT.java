@@ -49,7 +49,7 @@ class VehicleTelemetryIT {
         em.persist(vehicleWithCode(company, "RT-TUK-011"));
         em.flush();
 
-        assertThat(vehicles.findAllByCodeIgnoreCase("rt-tuk-01")).containsExactly(tukTuk);
+        assertThat(vehicles.findAllByCodeForUpdate("rt-tuk-01")).containsExactly(tukTuk);
     }
 
     @Test
