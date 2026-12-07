@@ -54,8 +54,8 @@ services:
       JOYRIDE_TELEMETRY_ENABLED: ${JOYRIDE_TELEMETRY_ENABLED:-true}
       JOYRIDE_TELEMETRY_BROKERURL: tcp://rabbitmq:1883
       JOYRIDE_TELEMETRY_FLEETID: joyride
-      RABBITMQ_USER: ${RABBITMQ_USER:-joyride}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-joyride}
+      RABBITMQ_USER: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
       # JSON logs (docs/OBSERVABILITY.md), also written to a file on a volume that Grafana Alloy reads; the console
       # stays plain text. The file is rotated, and the old ones are limited to 100 MB
       LOGGING_FILE_NAME: /app/logs/joyride.log
@@ -85,8 +85,8 @@ services:
   rabbitmq:
     image: rabbitmq:4.4.1-management-alpine
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-joyride}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-joyride}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
     ports:
       - "127.0.0.1:${RABBITMQ_MQTT_PORT:-1883}:1883"
       - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
@@ -106,12 +106,13 @@ services:
   # contract 1.0.0), adapted to JoyRide only by its scenario (simulator/scenario.yml): JoyRide's hubs and vehicle codes.
   # Every 10 s it publishes each vehicle's energy, position, lock state and faults to RabbitMQ.
   simulator:
-    image: ghcr.io/o-reis/tqs-telemetry-simulator:1.0.1
+    # Pinned by digest too: a third-party tag can be moved.
+    image: ghcr.io/o-reis/tqs-telemetry-simulator:1.0.1@sha256:e5ab76aeddb6410dbc81d087d2e217b7956ea5d5f2920ddd17d606322c11440b
     environment:
       SIMULATOR_MQTT_HOST: rabbitmq
       SIMULATOR_MQTT_PORT: "1883"
-      SIMULATOR_MQTT_USERNAME: ${RABBITMQ_USER:-joyride}
-      SIMULATOR_MQTT_PASSWORD: ${RABBITMQ_PASSWORD:-joyride}
+      SIMULATOR_MQTT_USERNAME: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
+      SIMULATOR_MQTT_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
       SIMULATOR_MQTT_CLIENT_ID: joyride-simulator
       SIMULATOR_SCENARIO_FILE: file:/config/scenario.yml
     volumes:
