@@ -33,8 +33,10 @@ export const options = {
         // SLO5: never more bookings than seats (each booking is 1 seat). That every seat was sold is checked in
         // teardown(); bookings_refused is only shown in the summary.
         bookings_accepted: [`count<=${LAST_SEATS}`],
-        // No booking fails: the ones too late are refused by the rule
+        // No booking fails: the ones too late are refused by the rule (422). Any other answer (401, 403, 404, 400...)
+        // means the race did not really run, and only 5xx count in http_req_failed (lib/joyride.js)
         http_req_failed: ['rate==0'],
+        'checks{check:accepted or refused by BR11}': ['rate==1'],
     },
 };
 
@@ -70,6 +72,10 @@ export default function (data) {
 
 export function teardown(data) {
     const trip = getTrip(data.tokens[0], data.trip);
+    if (trip.status !== 200) {
+        exec.test.fail(`GET /api/v1/trips/${data.trip} after the race: HTTP ${trip.status}, not 200.`);
+        return;
+    }
     const seatsLeft = trip.json('seatsLeft');
     check(trip, { 'the trip has 0 seats left': () => seatsLeft === 0 });
     if (seatsLeft !== 0) {

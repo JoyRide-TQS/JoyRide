@@ -1,7 +1,9 @@
 -- LOAD TEST DATA ONLY: loaded by the "loadtest" profile (application-loadtest.properties), never in CI or production.
 -- The data the k6 load tests (projI/backend/src/test/k6) need to check the SLOs (docs/OBSERVABILITY.md): one company,
--- "Load Test Tours", with enough trips and seats for thousands of bookings, and trips with exactly 10 seats left for
--- the overbooking race (SLO5). The accounts (k6 tourists and operators) live in Keycloak: the k6 scripts create them.
+-- "Load Test Tours", with enough trips and seats for thousands of bookings, trips with exactly 10 seats left for the
+-- overbooking race (SLO5), and today's trips, vehicles in maintenance with open tickets and a retired vehicle, so that
+-- every section of the operator dashboard has data (SLO8). The accounts (k6 tourists and operators) live in Keycloak:
+-- the k6 scripts create them.
 --
 -- Re-applied on every start, like the development data: Flyway re-runs a repeatable migration whenever its checksum
 -- changes, and the placeholder below changes on every run (applied at ${flyway:timestamp}). Rows have fixed ids, so
@@ -34,9 +36,9 @@ ON CONFLICT (company_id) DO UPDATE SET payment_hold_minutes = EXCLUDED.payment_h
     booking_cutoff_minutes = EXCLUDED.booking_cutoff_minutes;
 
 INSERT INTO hub (id, name, address, latitude, longitude, max_vehicles, opening_hours, closing_hours, company_id) VALUES
-    ('f1000000-0000-4000-8000-00000000a001', 'Hub Load Test', 'Rua de Exemplo, Aveiro', 40.640500, -8.645000, 12,
+    ('f1000000-0000-4000-8000-00000000a001', 'Hub Load Test', 'Rua de Exemplo, Aveiro', 40.640500, -8.645000, 15,
         '08:00', '20:00', 'f1000000-0000-4000-8000-00000000c001')
-ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, address = EXCLUDED.address,
+ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, address = EXCLUDED.address, max_vehicles = EXCLUDED.max_vehicles,
     opening_hours = EXCLUDED.opening_hours, closing_hours = EXCLUDED.closing_hours;
 
 -- ---------------------------------------------------------------------------
@@ -113,3 +115,67 @@ CROSS JOIN generate_series(1, 2) AS half
 JOIN booking_status s ON s.status = 'CONFIRMED'
 ON CONFLICT (id) DO UPDATE SET seats = EXCLUDED.seats, status_id = EXCLUDED.status_id, trip_id = EXCLUDED.trip_id,
     code = EXCLUDED.code;
+
+-- ---------------------------------------------------------------------------
+-- The operator dashboard (SLO8: "fleet, today's trips, tickets"). The booking tests never see these: they search from
+-- tomorrow on.
+-- ---------------------------------------------------------------------------
+
+-- Today's trips: each train once, hourly from 08:00 (COMPLETED once over, SCHEDULED before), each with a paid booking
+-- of 8 seats; and 2 trips this evening on trains 1 and 2, still without a driver (flagged missingDriver). Re-applied on
+-- every start, so they are always today's.
+INSERT INTO trip (id, title, scheduled_start, scheduled_end, capacity, price, status_id, actual_start, actual_end,
+    hub_id, vehicle_id, driver_id, company_id)
+SELECT pg_temp.loadtest_id('6', v), 'Load test today ' || v, t.start_at, t.start_at + INTERVAL '1 hour', 100, 10.00,
+    s.id, CASE WHEN s.status = 'COMPLETED' THEN t.start_at END,
+    CASE WHEN s.status = 'COMPLETED' THEN t.start_at + INTERVAL '1 hour' END,
+    'f1000000-0000-4000-8000-00000000a001', pg_temp.loadtest_id('b', CASE WHEN v <= 10 THEN v ELSE v - 10 END),
+    CASE WHEN v <= 10 THEN pg_temp.loadtest_id('e', v) END, 'f1000000-0000-4000-8000-00000000c001'
+FROM generate_series(1, 12) AS v
+CROSS JOIN LATERAL (SELECT CASE WHEN v <= 10 THEN pg_temp.loadtest_lisbon(0, TIME '07:00' + v * INTERVAL '1 hour')
+    ELSE pg_temp.loadtest_lisbon(0, TIME '19:00' + (v - 11) * INTERVAL '1 hour') END AS start_at) AS t
+JOIN trip_status s ON s.status = CASE WHEN t.start_at + INTERVAL '1 hour' <= now() THEN 'COMPLETED' ELSE 'SCHEDULED' END
+ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, scheduled_start = EXCLUDED.scheduled_start,
+    scheduled_end = EXCLUDED.scheduled_end, capacity = EXCLUDED.capacity, status_id = EXCLUDED.status_id,
+    actual_start = EXCLUDED.actual_start, actual_end = EXCLUDED.actual_end, vehicle_id = EXCLUDED.vehicle_id,
+    driver_id = EXCLUDED.driver_id;
+
+INSERT INTO booking (id, seats, price, status_id, trip_id, code, created_at, expires_at)
+SELECT pg_temp.loadtest_id('4', v), 8, 80.00, s.id, pg_temp.loadtest_id('6', v), 'LT-T' || lpad(v::text, 3, '0'),
+    now(), now() + INTERVAL '15 minutes'
+FROM generate_series(1, 10) AS v
+JOIN booking_status s ON s.status = 'CONFIRMED'
+ON CONFLICT (id) DO UPDATE SET seats = EXCLUDED.seats, status_id = EXCLUDED.status_id, trip_id = EXCLUDED.trip_id,
+    code = EXCLUDED.code;
+
+-- Two trains in maintenance (LT-TRN-11 and 12) and a retired one (LT-TRN-13, hidden unless includeRetired=true)
+INSERT INTO vehicle (id, code, energy_type, licence_category, seat_capacity, description, hub_id, type_id, status_id,
+    company_id, energy_level, repairable)
+SELECT pg_temp.loadtest_id('b', v.n), 'LT-TRN-' || v.n, 'ELECTRIC', 'D', 100, v.description,
+    'f1000000-0000-4000-8000-00000000a001', t.id, s.id, 'f1000000-0000-4000-8000-00000000c001', v.energy,
+    v.repairable
+FROM (VALUES
+    (11, 'Load test train 11 (brakes)', 'UNDER_MAINTENANCE', 70.00, TRUE),
+    (12, 'Load test train 12 (doors)',  'UNDER_MAINTENANCE', 55.00, TRUE),
+    (13, 'Load test train 13 (old)',    'RETIRED',           20.00, FALSE)
+) AS v(n, description, status, energy, repairable)
+JOIN type t ON t.type = 'TOURIST_TRAIN'
+JOIN vehicle_status s ON s.status = v.status
+ON CONFLICT (id) DO UPDATE SET code = EXCLUDED.code, status_id = EXCLUDED.status_id,
+    energy_level = EXCLUDED.energy_level, repairable = EXCLUDED.repairable;
+
+-- Their open tickets, one in each state the dashboard lists: OPEN and past its SLA deadline (overdue), ASSIGNED, and
+-- IN_PROGRESS. The deadlines are set again on every start, relative to now.
+INSERT INTO maintenance_ticket (id, vehicle_id, company_id, title, description, status_id, priority, opened_at,
+    sla_deadline)
+SELECT pg_temp.loadtest_id('5', v.n), pg_temp.loadtest_id('b', v.vehicle), 'f1000000-0000-4000-8000-00000000c001',
+    v.title, NULL, s.id, v.priority, now() - v.opened_hours_ago * INTERVAL '1 hour',
+    now() - v.opened_hours_ago * INTERVAL '1 hour' + v.sla_hours * INTERVAL '1 hour'
+FROM (VALUES
+    (1, 11, 'Brakes squeal',      'OPEN',        'HIGH',   6, 4),
+    (2, 11, 'Seat belt loose',    'ASSIGNED',    'MEDIUM', 4, 24),
+    (3, 12, 'Door does not shut', 'IN_PROGRESS', 'LOW',    2, 72)
+) AS v(n, vehicle, title, status, priority, opened_hours_ago, sla_hours)
+JOIN maintenance_ticket_status s ON s.status = v.status
+ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, status_id = EXCLUDED.status_id, priority = EXCLUDED.priority,
+    opened_at = EXCLUDED.opened_at, sla_deadline = EXCLUDED.sla_deadline, closed_at = NULL;

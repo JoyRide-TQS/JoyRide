@@ -25,8 +25,8 @@ export const options = {
         },
     },
     thresholds: {
-        // SLO4: only 5xx and network errors count as failed (lib/joyride.js)
-        http_req_failed: ['rate<0.01'],
+        // SLO4: only 5xx and network errors count as failed (lib/joyride.js); only the flow's requests, not setup()'s
+        'http_req_failed{scenario:flow}': ['rate<0.01'],
         // Each step must succeed, so the flow really runs (a run where everything is refused would have no 5xx)
         'checks{check:search answered}': ['rate>0.99'],
         'checks{check:booking accepted}': ['rate>0.99'],
