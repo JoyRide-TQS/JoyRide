@@ -78,13 +78,18 @@ function findUser(admin, email) {
 
 /**
  * Creates the user if it does not exist and returns its Keycloak id. A tourist keeps the realm's default roles
- * (TOURIST) and gets an adult's birth date; an operator gets OPERATOR instead of them.
+ * (TOURIST) and gets an adult's birth date, in the same request that creates it. An operator gets OPERATOR instead of
+ * them on every run, even if it exists: a run that failed after creating it may have left it a tourist.
  */
 export function ensureUser(admin, email, role) {
-    const existing = findUser(admin, email);
-    if (existing) {
-        return existing;
+    const id = findUser(admin, email) || createUser(admin, email, role);
+    if (role === 'OPERATOR') {
+        makeOperator(admin, email, id);
     }
+    return id;
+}
+
+function createUser(admin, email, role) {
     const user = {
         username: email,
         email,
@@ -97,19 +102,23 @@ export function ensureUser(admin, email, role) {
     };
     const created = http.post(adminUrl('/users'), JSON.stringify(user), { headers: admin });
     expectStatus(created, [201], `Create ${email}`);
-    const id = findUser(admin, email);
-    if (role === 'OPERATOR') {
-        const operatorRole = expectStatus(http.get(adminUrl('/roles/OPERATOR'), { headers: admin }), [200],
-            'Find the OPERATOR role').json();
-        const defaults = expectStatus(http.get(adminUrl(`/roles/default-roles-${config.realm}`), { headers: admin }),
-            [200], 'Find the default roles').json();
-        const mappings = adminUrl(`/users/${id}/role-mappings/realm`);
-        expectStatus(http.post(mappings, JSON.stringify([operatorRole]), { headers: admin }), [204],
-            `Give ${email} the OPERATOR role`);
-        expectStatus(http.del(mappings, JSON.stringify([defaults]), { headers: admin }), [204],
-            `Take the default roles from ${email}`);
-    }
-    return id;
+    return findUser(admin, email);
+}
+
+/**
+ * Gives the user OPERATOR and takes the realm's default roles (TOURIST) from them. Safe to repeat: Keycloak accepts
+ * adding a role the user has and removing one they do not.
+ */
+function makeOperator(admin, email, id) {
+    const operatorRole = expectStatus(http.get(adminUrl('/roles/OPERATOR'), { headers: admin }), [200],
+        'Find the OPERATOR role').json();
+    const defaults = expectStatus(http.get(adminUrl(`/roles/default-roles-${config.realm}`), { headers: admin }),
+        [200], 'Find the default roles').json();
+    const mappings = adminUrl(`/users/${id}/role-mappings/realm`);
+    expectStatus(http.post(mappings, JSON.stringify([operatorRole]), { headers: admin }), [204],
+        `Give ${email} the OPERATOR role`);
+    expectStatus(http.del(mappings, JSON.stringify([defaults]), { headers: admin }), [204],
+        `Take the default roles from ${email}`);
 }
 
 /**
