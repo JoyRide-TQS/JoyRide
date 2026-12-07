@@ -42,7 +42,8 @@ import ua.tqs.joyride.service.telemetry.VehicleReading;
  * refuses (SUBACK 0x80), is also tried again every {@code reconnect-interval}.</li>
  * <li>A message is never allowed to break the connection: one that breaks the contract, or that cannot be recorded,
  * is logged, counted and dropped. Recording is tried {@value #RECORD_ATTEMPTS} times, a little apart, to ride out a
- * short failure (a lock timeout, a database restart). Paho acknowledges the message all the same, so one the backend
+ * short failure (a lock timeout, a database restart); after a message fails every attempt, the next ones are tried
+ * once until one is recorded, so a long outage does not hold up Paho's thread. Paho acknowledges the message all the same, so one the backend
  * still fails to record is lost, not delivered again: the vehicle's next reading (every 10 s) brings its state and
  * its current fault back, but a fault from a reading has no severity until another event says.</li>
  * </ul>
@@ -67,6 +68,8 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
 
     private MqttAsyncClient client;
     private volatile boolean running;
+    /** Whether the last message the port was given failed every attempt: retries wait until one is recorded. */
+    private volatile boolean portFailing;
     /** When the last valid message arrived, or the first connection was made if none has since. */
     private volatile Instant lastActivityAt;
 
@@ -278,14 +281,20 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
         }
     }
 
-    /** Hands the message to the port, again after a short wait when it fails; throws the last failure. */
+    /**
+     * Hands the message to the port, again after a short wait when it fails (only once while the port keeps failing);
+     * throws the last failure.
+     */
     private void recordWithRetries(Runnable record, String topic) {
+        int attempts = portFailing ? 1 : RECORD_ATTEMPTS;
         for (int attempt = 1; ; attempt++) {
             try {
                 record.run();
+                portFailing = false;
                 return;
             } catch (RuntimeException e) {
-                if (attempt == RECORD_ATTEMPTS) {
+                if (attempt == attempts) {
+                    portFailing = true;
                     throw e;
                 }
                 log.warn("Telemetry message on {} not recorded (attempt {} of {}); trying again", printable(topic),

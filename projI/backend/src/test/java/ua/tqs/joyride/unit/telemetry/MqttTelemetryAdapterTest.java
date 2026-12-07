@@ -148,6 +148,33 @@ class MqttTelemetryAdapterTest {
         assertThat(count("fault_event", "failed")).as("the event was not lost").isZero();
     }
 
+    /** A long outage: one message pays for the retries, the next ones fail at once until the port records again. */
+    @Test
+    void whileThePortKeepsFailingMessagesAreNotTriedAgain() {
+        when(port.record(any(VehicleReading.class)))
+                .thenThrow(new IllegalStateException("database down"))
+                .thenThrow(new IllegalStateException("database down"))
+                .thenThrow(new IllegalStateException("database down"))
+                .thenThrow(new IllegalStateException("database down"))
+                .thenReturn(TelemetryOutcome.APPLIED)
+                .thenThrow(new IllegalStateException("lock timeout"))
+                .thenReturn(TelemetryOutcome.APPLIED);
+        MqttMessage reading = message("telemetry", "{\"batteryPercent\": 42, \"lockState\": \"locked\","
+                + " \"position\": null, \"hubId\": \"hub-01\", \"faultCode\": null}");
+
+        adapter.messageArrived("fleet/joyride/vehicles/RT-TUK-01/telemetry", reading);
+        verify(port, times(3)).record(any(VehicleReading.class));
+        adapter.messageArrived("fleet/joyride/vehicles/RT-TUK-01/telemetry", reading);
+        verify(port, times(4)).record(any(VehicleReading.class));
+        assertThat(count("reading", "failed")).isEqualTo(2.0);
+
+        adapter.messageArrived("fleet/joyride/vehicles/RT-TUK-01/telemetry", reading);
+        adapter.messageArrived("fleet/joyride/vehicles/RT-TUK-01/telemetry", reading);
+
+        verify(port, times(7)).record(any(VehicleReading.class));
+        assertThat(count("reading", "failed")).as("recorded again, so the next failure was retried").isEqualTo(2.0);
+    }
+
     @Test
     void aMessageThePortCannotRecordIsDroppedAndCounted() {
         when(port.record(any(VehicleReading.class))).thenThrow(new IllegalStateException("database down"));
