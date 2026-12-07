@@ -238,6 +238,12 @@ class MqttTelemetryAdapterTest {
     }
 
     @Test
+    void itCanBeStoppedBeforeItStarts() {
+        assertThatCode(adapter::stop).doesNotThrowAnyException();
+        assertThat(adapter.isRunning()).isFalse();
+    }
+
+    @Test
     void itIsNeitherConnectedNorRunningBeforeItStarts() {
         assertThat(adapter.isConnected()).isFalse();
         assertThat(adapter.isRunning()).isFalse();
