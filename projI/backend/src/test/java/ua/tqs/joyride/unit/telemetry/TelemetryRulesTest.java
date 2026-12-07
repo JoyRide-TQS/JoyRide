@@ -64,6 +64,26 @@ class TelemetryRulesTest {
         }
 
         @Test
+        void aReadingOlderThanTheCurrentFaultDoesNotClearIt() {
+            FaultState overheatAtT20 = new FaultState("BATTERY_OVERHEAT", FaultSeverity.CRITICAL, T20);
+
+            assertThat(TelemetryRules.afterReading(overheatAtT20, null, T10))
+                    .as("the fault's event came after the reading").isEqualTo(overheatAtT20);
+        }
+
+        @Test
+        void aReadingOlderThanTheCurrentFaultDoesNotReplaceIt() {
+            FaultState overheatAtT20 = new FaultState("BATTERY_OVERHEAT", FaultSeverity.CRITICAL, T20);
+
+            assertThat(TelemetryRules.afterReading(overheatAtT20, "FLAT_TIRE", T10)).isEqualTo(overheatAtT20);
+        }
+
+        @Test
+        void aReadingAtTheMomentTheFaultStartedClearsIt() {
+            assertThat(TelemetryRules.afterReading(FLAT_TIRE_AT_T10, null, T10)).isEqualTo(FaultState.NONE);
+        }
+
+        @Test
         void aReadingWithAnotherFaultReplacesTheCurrentOne() {
             assertThat(TelemetryRules.afterReading(FLAT_TIRE_AT_T10, "BATTERY_OVERHEAT", T20))
                     .isEqualTo(new FaultState("BATTERY_OVERHEAT", null, T20));

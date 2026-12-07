@@ -19,9 +19,13 @@ public final class TelemetryRules {
 
     /**
      * The fault after a newer reading that reports {@code code} (null: none). A reading carries the current fault, so
-     * it also catches a fault event that was lost. A new fault from a reading has no severity until its event says.
+     * it also catches a fault event that was lost. A new fault from a reading has no severity until its event says. A
+     * reading older than the current fault (raised by an event, which does not move {@code lastReadingAt}) leaves it.
      */
     public static FaultState afterReading(FaultState current, String code, Instant at) {
+        if (!current.isNone() && at.isBefore(current.since())) {
+            return current;
+        }
         if (code == null) {
             return FaultState.NONE;
         }
