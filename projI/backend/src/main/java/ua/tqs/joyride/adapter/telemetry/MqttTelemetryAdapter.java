@@ -36,12 +36,14 @@ import ua.tqs.joyride.service.telemetry.VehicleReading;
  *
  * <ul>
  * <li>QoS 1 and a persistent session (same client id, no clean session): the broker keeps the events that arrive
- * while the backend is down. Repeated messages are harmless: the port ignores what is not newer.</li>
+ * while the backend is stopped. Repeated messages are harmless: the port ignores what is not newer.</li>
  * <li>The application starts even when the broker is down: the first connection is tried again every
  * {@code reconnect-interval}, and Paho reconnects by itself after that. A subscription that fails, or that the broker
  * refuses (SUBACK 0x80), is also tried again every {@code reconnect-interval}.</li>
  * <li>A message is never allowed to break the connection: one that breaks the contract, or that cannot be recorded,
- * is logged, counted and dropped.</li>
+ * is logged, counted and dropped. Paho acknowledges it all the same, so a message the backend fails to record (e.g.
+ * the database is down) is lost, not delivered again: the vehicle's next reading (every 10 s) brings its state and
+ * its current fault back, but a fault from a reading has no severity until another event says.</li>
  * </ul>
  */
 public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtended {
@@ -56,8 +58,8 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
     private final TelemetryPort port;
     private final TelemetryMessageCounters counters;
     private final Clock clock;
-    private final ScheduledExecutorService retries = Executors.newSingleThreadScheduledExecutor(
-            Thread.ofVirtual().name("telemetry-connect").factory());
+    /** Created on each start, so the adapter can be stopped and started again. */
+    private volatile ScheduledExecutorService retries;
 
     private MqttAsyncClient client;
     private volatile boolean running;
@@ -81,6 +83,7 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
             throw new IllegalStateException("joyride.telemetry.broker-url is not a valid MQTT address", e);
         }
         client.setCallback(this);
+        retries = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("telemetry-connect").factory());
         running = true;
         connect();
     }
@@ -93,7 +96,9 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
     @Override
     public synchronized void stop() {
         running = false;
-        retries.shutdownNow();
+        if (retries != null) {
+            retries.shutdownNow();
+        }
         if (client == null) {
             return;
         }

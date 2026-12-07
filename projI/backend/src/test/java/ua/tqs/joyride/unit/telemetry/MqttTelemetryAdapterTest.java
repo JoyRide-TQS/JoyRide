@@ -22,6 +22,7 @@ import java.time.ZoneOffset;
 import org.eclipse.paho.client.mqttv3.IMqttActionListener;
 import org.eclipse.paho.client.mqttv3.IMqttToken;
 import org.eclipse.paho.client.mqttv3.MqttAsyncClient;
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttException;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
 import org.junit.jupiter.api.AfterEach;
@@ -208,6 +209,25 @@ class MqttTelemetryAdapterTest {
                 + " \"messageId\": \"0b8e5a62-5d6e-4c0a-8d11-2f6c0b9f4a02\", \"type\": \"" + type + "\","
                 + " \"timestamp\": \"2026-12-05T10:00:00Z\", \"fleetId\": \"joyride\","
                 + " \"vehicleId\": \"RT-TUK-01\", \"data\": " + data + "}").getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Spring may stop the adapter and start it again: it then keeps trying to reach the broker. */
+    @Test
+    void afterARestartItStillTriesToConnectAgain() throws MqttException {
+        MqttAsyncClient unreachable = mock(MqttAsyncClient.class);
+        when(unreachable.connect(any(MqttConnectOptions.class), isNull(), any(IMqttActionListener.class)))
+                .thenThrow(new MqttException(MqttException.REASON_CODE_SERVER_CONNECT_ERROR));
+        MqttTelemetryAdapter restarted = adapterWith(unreachable);
+        restarted.start();
+        restarted.stop();
+
+        assertThatCode(restarted::start).doesNotThrowAnyException();
+        try {
+            verify(unreachable, timeout(2000).atLeast(3)).connect(any(MqttConnectOptions.class), isNull(),
+                    any(IMqttActionListener.class));
+        } finally {
+            restarted.stop();
+        }
     }
 
     /** The subscription made on each connection, against a mocked client: it must not fail silently. */
