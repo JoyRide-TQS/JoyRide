@@ -74,7 +74,7 @@ The API documentation is at `http://localhost/swagger/` (the `swagger-ui` contai
 | JoyRide accounts | `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD` | The first platform admin, created by `keycloak-init` | No admin |
 | | `JOYRIDE_OPERATOR_EMAIL`, `JOYRIDE_OPERATOR_PASSWORD` | Optional development operator, with no company until an admin sets one | None |
 | | `JOYRIDE_TOURIST_EMAIL`, `JOYRIDE_TOURIST_PASSWORD` | Optional development tourist (an adult); tourists can also sign up | None |
-| Fleet telemetry | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | The broker's user, shared by the simulator and the backend. Only read on RabbitMQ's first start ([Fleet telemetry](#fleet-telemetry)) | `joyride` / `joyride` |
+| Fleet telemetry | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | The broker's user, shared by the simulator and the backend. Only read on RabbitMQ's first start ([Fleet telemetry](#fleet-telemetry)) | Required: set both |
 | | `RABBITMQ_MQTT_PORT`, `RABBITMQ_MANAGEMENT_PORT` | Ports of MQTT and of RabbitMQ's management UI | `1883` / `15672` |
 | | `JOYRIDE_TELEMETRY_ENABLED` | `false` runs the backend without telemetry | `true` |
 | Payments | `JOYRIDE_PAYMENTS_GATEWAY` | `fake` (no Stripe) or `stripe` (test mode) ([Payments](#payments)) | `fake` |
@@ -133,7 +133,7 @@ With `emailjs`, real emails are sent to the account's address: use only addresse
 
 The fleet simulator is the image the course's Group 11 publishes (`ghcr.io/o-reis/tqs-telemetry-simulator`, [documentation](https://github.com/o-reis/tqs-telemetry-simulator), message contract 1.0.0). JoyRide does not change it. Only its scenario, `projI/simulator/scenario.yml`, adapts it to JoyRide. How the backend uses the messages is in [FEATURES.md](FEATURES.md#fleet-telemetry-scrum-264).
 
-- `docker compose up -d` also starts `rabbitmq` (RabbitMQ with the MQTT plugin, configured by `projI/rabbitmq/`) and `simulator`. The simulator and the backend log in to the broker as `RABBITMQ_USER` (default `joyride`/`joyride`, local only). RabbitMQ creates that user on its first start only. To change the user later, run `docker compose down` and remove the `rabbitmq-data` volume.
+- `docker compose up -d` also starts `rabbitmq` (RabbitMQ with the MQTT plugin, configured by `projI/rabbitmq/`) and `simulator`. The simulator and the backend log in to the broker as `RABBITMQ_USER` with `RABBITMQ_PASSWORD` (both required in `.env`). RabbitMQ creates that user on its first start only. To change the user later, run `docker compose down` and remove the `rabbitmq-data` volume.
 - The scenario's vehicle ids are the vehicle codes of the development and demonstration data. The backend ignores the readings of codes it does not have, so with no data nothing changes. Its `fleetId` (`joyride`) must equal the backend's `joyride.telemetry.fleet-id` (`JOYRIDE_TELEMETRY_FLEETID`).
 - Every 10 s each vehicle reports its level and its lock state. The scripted faults appear 1 to 3 minutes after the simulator starts: `RT-TUK-01` (flat tyre, cleared after 5 minutes), `DK-KRT-01` (brake wear, stays) and `CN-TUK-01` (battery overheat, critical, cleared after 2 minutes). The operator sees them on the Vehicles page.
 - To watch the messages, use any MQTT client on `localhost:1883` with that user, subscribed to `fleet/joyride/#`. You can also use the management UI.
