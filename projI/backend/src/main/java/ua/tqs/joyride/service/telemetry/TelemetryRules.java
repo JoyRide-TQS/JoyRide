@@ -36,7 +36,8 @@ public final class TelemetryRules {
      * <ul>
      * <li>Raised, the current fault: adds the severity, and the start becomes the earlier of the two.</li>
      * <li>Raised, another fault: becomes the current fault, unless something later already replaced it: the event is
-     * older than {@code lastReadingAt}, or than the current fault (fault events do not move {@code lastReadingAt}).</li>
+     * older than {@code lastReadingAt}, or than the current fault (fault events do not move
+     * {@code lastReadingAt}).</li>
      * <li>Cleared, the current fault, not before it started: no fault.</li>
      * <li>Anything else (another fault cleared, or an old clear): no change.</li>
      * </ul>
