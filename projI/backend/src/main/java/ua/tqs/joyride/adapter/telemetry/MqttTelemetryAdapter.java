@@ -41,8 +41,9 @@ import ua.tqs.joyride.service.telemetry.VehicleReading;
  * {@code reconnect-interval}, and Paho reconnects by itself after that. A subscription that fails, or that the broker
  * refuses (SUBACK 0x80), is also tried again every {@code reconnect-interval}.</li>
  * <li>A message is never allowed to break the connection: one that breaks the contract, or that cannot be recorded,
- * is logged, counted and dropped. Paho acknowledges it all the same, so a message the backend fails to record (e.g.
- * the database is down) is lost, not delivered again: the vehicle's next reading (every 10 s) brings its state and
+ * is logged, counted and dropped. Recording is tried {@value #RECORD_ATTEMPTS} times, a little apart, to ride out a
+ * short failure (a lock timeout, a database restart). Paho acknowledges the message all the same, so one the backend
+ * still fails to record is lost, not delivered again: the vehicle's next reading (every 10 s) brings its state and
  * its current fault back, but a fault from a reading has no severity until another event says.</li>
  * </ul>
  */
@@ -50,6 +51,9 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
 
     private static final Logger log = LoggerFactory.getLogger(MqttTelemetryAdapter.class);
     private static final int QOS = 1;
+    /** How many times a valid message is handed to the port before it is dropped, and the wait after each failure. */
+    static final int RECORD_ATTEMPTS = 3;
+    private static final long RECORD_BACKOFF_MILLIS = 100;
     /** The granted QoS of a refused subscription, in MQTT 3.1.1's SUBACK. */
     private static final int REFUSED = 0x80;
 
@@ -255,12 +259,14 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
             if (SimulatorMessages.TELEMETRY.equals(kind.get())) {
                 VehicleReading reading = messages.reading(topic, payload);
                 lastActivityAt = clock.instant();
-                port.record(reading);
+                recordWithRetries(() -> port.record(reading), topic);
             } else {
                 Optional<VehicleFaultEvent> event = messages.faultEvent(topic, payload);
                 lastActivityAt = clock.instant();
-                if (event.map(port::record).isEmpty()) {
+                if (event.isEmpty()) {
                     counters.increment(metricKind, Outcome.IGNORED);
+                } else {
+                    recordWithRetries(() -> port.record(event.get()), topic);
                 }
             }
         } catch (InvalidTelemetryMessageException e) {
@@ -269,6 +275,32 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
         } catch (RuntimeException e) {
             counters.increment(metricKind, Outcome.FAILED);
             log.error("Telemetry message on {} could not be recorded", printable(topic), e);
+        }
+    }
+
+    /** Hands the message to the port, again after a short wait when it fails; throws the last failure. */
+    private void recordWithRetries(Runnable record, String topic) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                record.run();
+                return;
+            } catch (RuntimeException e) {
+                if (attempt == RECORD_ATTEMPTS) {
+                    throw e;
+                }
+                log.warn("Telemetry message on {} not recorded (attempt {} of {}); trying again", printable(topic),
+                        attempt, RECORD_ATTEMPTS);
+                pause(RECORD_BACKOFF_MILLIS * attempt, e);
+            }
+        }
+    }
+
+    private static void pause(long millis, RuntimeException failure) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw failure;
         }
     }
 

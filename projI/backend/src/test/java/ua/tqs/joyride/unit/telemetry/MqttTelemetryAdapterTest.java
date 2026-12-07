@@ -43,6 +43,7 @@ import ua.tqs.joyride.config.TelemetryProperties;
 import ua.tqs.joyride.entity.operator.FaultSeverity;
 import ua.tqs.joyride.service.telemetry.FaultChange;
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
+import ua.tqs.joyride.service.telemetry.TelemetryOutcome;
 import ua.tqs.joyride.service.telemetry.TelemetryPort;
 import ua.tqs.joyride.service.telemetry.VehicleFaultEvent;
 import ua.tqs.joyride.service.telemetry.VehicleReading;
@@ -134,6 +135,20 @@ class MqttTelemetryAdapterTest {
     }
 
     @Test
+    void aMessageThePortFailsToRecordOnceIsRecordedOnTheNextAttempt() {
+        when(port.record(any(VehicleFaultEvent.class)))
+                .thenThrow(new IllegalStateException("lock timeout"))
+                .thenReturn(TelemetryOutcome.APPLIED);
+
+        adapter.messageArrived("fleet/joyride/vehicles/RT-TUK-01/events", message("event",
+                "{\"eventType\": \"FAULT_RAISED\", \"severity\": \"CRITICAL\", \"faultCode\": \"BATTERY_OVERHEAT\","
+                        + " \"lockState\": null}"));
+
+        verify(port, times(2)).record(any(VehicleFaultEvent.class));
+        assertThat(count("fault_event", "failed")).as("the event was not lost").isZero();
+    }
+
+    @Test
     void aMessageThePortCannotRecordIsDroppedAndCounted() {
         when(port.record(any(VehicleReading.class))).thenThrow(new IllegalStateException("database down"));
 
@@ -143,6 +158,7 @@ class MqttTelemetryAdapterTest {
                 .as("an exception would make Paho drop the connection").doesNotThrowAnyException();
 
         assertThat(count("reading", "failed")).isEqualTo(1.0);
+        verify(port, times(3)).record(any(VehicleReading.class));
     }
 
     @Test
