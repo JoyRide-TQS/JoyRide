@@ -252,7 +252,7 @@ services:
 
   # Dashboards on Prometheus' data, through the proxy at http://localhost/grafana, like the deployed platform. The
   # data source and dashboards come from monitoring/grafana (kept in Git). Log in with GRAFANA_ADMIN_USER and
-  # GRAFANA_ADMIN_PASSWORD (default admin/admin, local only).
+  # GRAFANA_ADMIN_PASSWORD (required in .env).
   grafana:
     image: grafana/grafana:13.3.2
     environment:

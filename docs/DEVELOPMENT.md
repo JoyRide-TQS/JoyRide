@@ -25,7 +25,7 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | `db` (PostgreSQL) | `localhost:5432` | Also holds the `keycloak` database |
 | `rabbitmq` | MQTT on `localhost:1883`; management UI at `http://localhost:15672` | Message broker of the fleet telemetry; ports set by `RABBITMQ_MQTT_PORT` and `RABBITMQ_MANAGEMENT_PORT`, published on localhost only (not reachable from the network). See [Fleet telemetry](#fleet-telemetry) |
 | `simulator` | Inside Docker only | The fleet simulator; publishes to `rabbitmq` |
-| `grafana` | `http://localhost/grafana` | Through the proxy; `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (default `admin`/`admin`, set on the first start) |
+| `grafana` | `http://localhost/grafana` | Through the proxy; `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (required in `.env`, read on the first start) |
 | `prometheus` | `http://localhost:9090` | Port set by `PROMETHEUS_PORT`; scrapes the backend inside Docker |
 | `loki` | Inside Docker only | Stores the logs; query them in Grafana |
 | `alloy` | Inside Docker only | Sends the backend's log file to Loki |
@@ -138,7 +138,7 @@ The fleet simulator is the image the course's Group 11 publishes (`ghcr.io/o-rei
 - Every 10 s each vehicle reports its level and its lock state. The scripted faults appear 1 to 3 minutes after the simulator starts: `RT-TUK-01` (flat tyre, cleared after 5 minutes), `DK-KRT-01` (brake wear, stays) and `CN-TUK-01` (battery overheat, critical, cleared after 2 minutes). The operator sees them on the Vehicles page.
 - To watch the messages, use any MQTT client on `localhost:1883` with that user, subscribed to `fleet/joyride/#`. You can also use the management UI.
 - `JOYRIDE_TELEMETRY_ENABLED=false` runs the backend without it. `./mvnw spring-boot:run` leaves it off (`joyride.telemetry.enabled=false`). To read the Compose broker from there, set it to `true` and pass `RABBITMQ_USER` and `RABBITMQ_PASSWORD`.
-- The backend starts even when the broker is down, and keeps trying to connect every 5 s. The admin's system health shows the fleet simulator as down while it is unreachable, or when no message arrived for a minute.
+- The backend starts even when the broker is down, and keeps trying to connect every 5 s. The admin's system health shows the fleet simulator as down while it is unreachable, or when no valid message arrived for a minute (reconnecting to the broker does not count).
 
 ## Development data
 

@@ -19,7 +19,7 @@ The only custom metrics are the fleet telemetry's ([Metrics](#metrics)). There a
 
 ### System health
 
-- Components: backend, database, Keycloak and payment gateway, plus the fleet simulator when the telemetry is on (`joyride.telemetry.enabled`). The simulator is DOWN when the backend cannot reach the message broker, or when no message arrived for over a minute.
+- Components: backend, database, Keycloak and payment gateway, plus the fleet simulator when the telemetry is on (`joyride.telemetry.enabled`). The simulator is DOWN when the backend cannot reach the message broker, or when no valid message from it arrived for over a minute.
 - Statuses: `UP`, `DEGRADED` (slower than 2 s; exactly 2 s is up), `UNKNOWN` (could not be checked) and `DOWN` (failed, or no answer within 5 s). The overall status is the worst one.
 - Checks run every 30 s. The times are the `joyride.health.*` settings in `application.properties`.
 - A component that goes down gets one open outage, which ends when it answers again. Admins who have opened JoyRide at least once are notified.
