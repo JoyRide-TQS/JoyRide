@@ -35,8 +35,8 @@ public final class TelemetryRules {
      * The fault after an event.
      * <ul>
      * <li>Raised, the current fault: adds the severity, and the start becomes the earlier of the two.</li>
-     * <li>Raised, another fault: becomes the current fault, unless a later reading already replaced it (the event is
-     * older than {@code lastReadingAt}).</li>
+     * <li>Raised, another fault: becomes the current fault, unless something later already replaced it: the event is
+     * older than {@code lastReadingAt}, or than the current fault (fault events do not move {@code lastReadingAt}).</li>
      * <li>Cleared, the current fault, not before it started: no fault.</li>
      * <li>Anything else (another fault cleared, or an old clear): no change.</li>
      * </ul>
@@ -50,7 +50,9 @@ public final class TelemetryRules {
                         event.at().isBefore(current.since()) ? event.at() : current.since());
             }
             boolean replacedByLaterReading = lastReadingAt != null && event.at().isBefore(lastReadingAt);
-            return replacedByLaterReading ? current : new FaultState(event.faultCode(), event.severity(), event.at());
+            boolean olderThanCurrentFault = !current.isNone() && event.at().isBefore(current.since());
+            return replacedByLaterReading || olderThanCurrentFault ? current
+                    : new FaultState(event.faultCode(), event.severity(), event.at());
         }
         boolean clearsIt = currentFault && !event.at().isBefore(current.since());
         return clearsIt ? FaultState.NONE : current;

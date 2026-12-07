@@ -107,6 +107,33 @@ class TelemetryRulesTest {
         }
 
         @Test
+        void aRaisedFaultOlderThanTheCurrentFaultIsIgnored() {
+            FaultState overheatAtT20 = new FaultState("BATTERY_OVERHEAT", FaultSeverity.CRITICAL, T20);
+
+            FaultState after = TelemetryRules.afterEvent(overheatAtT20,
+                    raised("FLAT_TIRE", FaultSeverity.WARNING, T10), T0);
+
+            assertThat(after).as("the event arrived late: the vehicle's fault never moves back in time")
+                    .isEqualTo(overheatAtT20);
+        }
+
+        @Test
+        void aRaisedFaultOlderThanTheCurrentFaultOfAVehicleWithoutReadingsIsIgnored() {
+            FaultState overheatAtT20 = new FaultState("BATTERY_OVERHEAT", FaultSeverity.CRITICAL, T20);
+
+            assertThat(TelemetryRules.afterEvent(overheatAtT20, raised("FLAT_TIRE", FaultSeverity.WARNING, T10), null))
+                    .isEqualTo(overheatAtT20);
+        }
+
+        @Test
+        void aRaisedFaultNewerThanTheCurrentFaultReplacesIt() {
+            FaultState after = TelemetryRules.afterEvent(FLAT_TIRE_AT_T10,
+                    raised("BATTERY_OVERHEAT", FaultSeverity.CRITICAL, T20), T10);
+
+            assertThat(after).isEqualTo(new FaultState("BATTERY_OVERHEAT", FaultSeverity.CRITICAL, T20));
+        }
+
+        @Test
         void theEventOfTheCurrentFaultAddsItsSeverityAndEarlierStart() {
             FaultState fromReading = new FaultState("FLAT_TIRE", null, T10);
 
