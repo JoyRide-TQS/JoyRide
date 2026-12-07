@@ -1,4 +1,5 @@
 import type { Vehicle } from '../../../types/operator'
+import { fullTime } from '../../../utils/healthFormat'
 import { faultBadge, faultName } from '../../../utils/vehicleFaults'
 import { formatRelative } from '../../../utils/relativeTime'
 
@@ -13,7 +14,7 @@ export function VehicleFault({ vehicle, now }: { vehicle: Vehicle; now: Date }) 
     <span className="mt-1 block">
       <span
         className={`inline-block px-2 py-0.5 text-xs font-semibold ${faultBadge(vehicle.faultSeverity)}`}
-        title={vehicle.faultSince ? new Date(vehicle.faultSince).toLocaleString('en-GB') : undefined}
+        title={vehicle.faultSince ? fullTime(vehicle.faultSince) : undefined}
       >
         {severity}: {faultName(vehicle.faultCode)}
       </span>

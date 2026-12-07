@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { faultBadge, faultName, hasFault } from './vehicleFaults'
+import { faultBadge, faultName } from './vehicleFaults'
 
 describe('faultName', () => {
   it.each([
@@ -26,12 +26,5 @@ describe('faultBadge', () => {
 
   it('shows an informative fault as neutral', () => {
     expect(faultBadge('INFO')).toContain('bg-gray-50')
-  })
-})
-
-describe('hasFault', () => {
-  it('is true only when the vehicle reports a fault', () => {
-    expect(hasFault({ faultCode: 'FLAT_TIRE' })).toBe(true)
-    expect(hasFault({ faultCode: null })).toBe(false)
   })
 })

@@ -1,4 +1,4 @@
-import type { FaultSeverity, Vehicle } from '../types/operator'
+import type { FaultSeverity } from '../types/operator'
 
 /** The names of the fleet simulator's fault codes (SCRUM-264); another code is shown from its own words. */
 const FAULT_NAMES: Record<string, string> = {
@@ -25,9 +25,4 @@ export function faultBadge(severity: FaultSeverity | null): string {
     default:
       return 'border border-brand-orange text-brand-navy'
   }
-}
-
-/** Whether the vehicle reports a fault the operator should see. */
-export function hasFault(vehicle: Pick<Vehicle, 'faultCode'>): boolean {
-  return vehicle.faultCode !== null && vehicle.faultCode !== undefined
 }
