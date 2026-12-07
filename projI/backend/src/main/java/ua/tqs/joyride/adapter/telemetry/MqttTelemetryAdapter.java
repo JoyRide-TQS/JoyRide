@@ -26,6 +26,8 @@ import ua.tqs.joyride.service.telemetry.TelemetryPort;
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters.Kind;
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters.Outcome;
+import ua.tqs.joyride.service.telemetry.VehicleFaultEvent;
+import ua.tqs.joyride.service.telemetry.VehicleReading;
 
 /**
  * The telemetry adapter (SCRUM-264): subscribes to the fleet simulator's telemetry and events on the MQTT broker
@@ -36,7 +38,8 @@ import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters.Outcome;
  * <li>QoS 1 and a persistent session (same client id, no clean session): the broker keeps the events that arrive
  * while the backend is down. Repeated messages are harmless: the port ignores what is not newer.</li>
  * <li>The application starts even when the broker is down: the first connection is tried again every
- * {@code reconnect-interval}, and Paho reconnects by itself after that.</li>
+ * {@code reconnect-interval}, and Paho reconnects by itself after that. A subscription that fails, or that the broker
+ * refuses (SUBACK 0x80), is also tried again every {@code reconnect-interval}.</li>
  * <li>A message is never allowed to break the connection: one that breaks the contract, or that cannot be recorded,
  * is logged, counted and dropped.</li>
  * </ul>
@@ -45,6 +48,8 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
 
     private static final Logger log = LoggerFactory.getLogger(MqttTelemetryAdapter.class);
     private static final int QOS = 1;
+    /** The granted QoS of a refused subscription, in MQTT 3.1.1's SUBACK. */
+    private static final int REFUSED = 0x80;
 
     private final TelemetryProperties properties;
     private final SimulatorMessages messages;
@@ -56,7 +61,7 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
 
     private MqttAsyncClient client;
     private volatile boolean running;
-    /** When the last message arrived, or the connection was made if none has since. */
+    /** When the last valid message arrived, or the first connection was made if none has since. */
     private volatile Instant lastActivityAt;
 
     public MqttTelemetryAdapter(TelemetryProperties properties, SimulatorMessages messages, TelemetryPort port,
@@ -71,13 +76,18 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
     @Override
     public synchronized void start() {
         try {
-            client = new MqttAsyncClient(properties.brokerUrl(), properties.clientId(), new MemoryPersistence());
+            client = newClient(properties.brokerUrl(), properties.clientId());
         } catch (MqttException e) {
             throw new IllegalStateException("joyride.telemetry.broker-url is not a valid MQTT address", e);
         }
         client.setCallback(this);
         running = true;
         connect();
+    }
+
+    /** The MQTT client; a test can hand over its own. */
+    protected MqttAsyncClient newClient(String brokerUrl, String clientId) throws MqttException {
+        return new MqttAsyncClient(brokerUrl, clientId, new MemoryPersistence());
     }
 
     @Override
@@ -106,7 +116,10 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
         return client != null && client.isConnected();
     }
 
-    /** When the last message arrived, or the connection was made if none has since; empty before the first. */
+    /**
+     * When the last valid message from the simulator arrived, or the first connection was made if none has since;
+     * empty before the first connection. Reconnecting to the broker does not count: it says nothing of the simulator.
+     */
     public Optional<Instant> lastActivityAt() {
         return Optional.ofNullable(lastActivityAt);
     }
@@ -157,8 +170,17 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
 
     @Override
     public void connectComplete(boolean reconnect, String serverUri) {
-        lastActivityAt = clock.instant();
+        if (lastActivityAt == null) {
+            lastActivityAt = clock.instant();
+        }
         log.info("Connected to the message broker{}", reconnect ? " again" : "");
+        subscribe();
+    }
+
+    private void subscribe() {
+        if (!running || !client.isConnected()) {
+            return;
+        }
         String[] topics = messages.subscriptions();
         int[] qos = new int[topics.length];
         Arrays.fill(qos, QOS);
@@ -166,17 +188,35 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
             client.subscribe(topics, qos, null, new IMqttActionListener() {
                 @Override
                 public void onSuccess(IMqttToken token) {
-                    log.info("Subscribed to the fleet's telemetry and events");
+                    if (Arrays.stream(token.getGrantedQos()).anyMatch(granted -> granted == REFUSED)) {
+                        subscribeLater("the broker refused it");
+                    } else {
+                        log.info("Subscribed to the fleet's telemetry and events");
+                    }
                 }
 
                 @Override
                 public void onFailure(IMqttToken token, Throwable cause) {
-                    log.error("Could not subscribe to the fleet's telemetry: no vehicle will be updated");
+                    subscribeLater(reasonOf(cause));
                 }
             });
         } catch (MqttException e) {
-            log.error("Could not subscribe to the fleet's telemetry (reason code {})", e.getReasonCode());
+            subscribeLater(reasonOf(e));
         }
+    }
+
+    /** Until it subscribes, no vehicle is updated and the simulator is shown as down once it falls silent. */
+    private void subscribeLater(String reason) {
+        if (!running) {
+            return;
+        }
+        log.error("Could not subscribe to the fleet's telemetry ({}); trying again in {}", reason,
+                properties.reconnectInterval());
+        retries.schedule(this::subscribe, properties.reconnectInterval().toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    private static String reasonOf(Throwable cause) {
+        return cause instanceof MqttException mqtt ? "reason code " + mqtt.getReasonCode() : "no reason given";
     }
 
     @Override
@@ -186,7 +226,6 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
 
     @Override
     public void messageArrived(String topic, MqttMessage message) {
-        lastActivityAt = clock.instant();
         handle(topic, message.getPayload());
     }
 
@@ -195,7 +234,10 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
         // the backend publishes nothing
     }
 
-    /** Reads one message and hands it to the port; never throws, so the connection survives any message. */
+    /**
+     * Reads one message and hands it to the port; never throws, so the connection survives any message. Only a message
+     * that keeps the contract shows that the simulator is working, even if the port then cannot record it.
+     */
     void handle(String topic, byte[] payload) {
         Optional<String> kind = messages.kindOf(topic);
         if (kind.isEmpty()) {
@@ -206,9 +248,15 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
         Kind metricKind = SimulatorMessages.TELEMETRY.equals(kind.get()) ? Kind.READING : Kind.FAULT_EVENT;
         try {
             if (SimulatorMessages.TELEMETRY.equals(kind.get())) {
-                port.record(messages.reading(topic, payload));
-            } else if (messages.faultEvent(topic, payload).map(port::record).isEmpty()) {
-                counters.increment(metricKind, Outcome.IGNORED);
+                VehicleReading reading = messages.reading(topic, payload);
+                lastActivityAt = clock.instant();
+                port.record(reading);
+            } else {
+                Optional<VehicleFaultEvent> event = messages.faultEvent(topic, payload);
+                lastActivityAt = clock.instant();
+                if (event.map(port::record).isEmpty()) {
+                    counters.increment(metricKind, Outcome.IGNORED);
+                }
             }
         } catch (InvalidTelemetryMessageException e) {
             counters.increment(metricKind, Outcome.INVALID);

@@ -3,21 +3,33 @@ package ua.tqs.joyride.unit.telemetry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.after;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 
+import org.eclipse.paho.client.mqttv3.IMqttActionListener;
+import org.eclipse.paho.client.mqttv3.IMqttToken;
+import org.eclipse.paho.client.mqttv3.MqttAsyncClient;
+import org.eclipse.paho.client.mqttv3.MqttException;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -33,6 +45,7 @@ import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryPort;
 import ua.tqs.joyride.service.telemetry.VehicleFaultEvent;
 import ua.tqs.joyride.service.telemetry.VehicleReading;
+import ua.tqs.joyride.support.MutableClock;
 
 /**
  * What the telemetry adapter does with each message it receives (SCRUM-264): hands it to the port, or drops and counts
@@ -48,16 +61,28 @@ class MqttTelemetryAdapterTest {
     private TelemetryPort port;
 
     private SimpleMeterRegistry meters;
+    private MutableClock clock;
     private MqttTelemetryAdapter adapter;
 
     @BeforeEach
     void setUp() {
         meters = new SimpleMeterRegistry();
+        clock = new MutableClock(NOW, ZoneOffset.UTC);
+        adapter = adapterWith(null);
+    }
+
+    /** The adapter; with {@code client}, start() uses it instead of connecting to a broker. */
+    private MqttTelemetryAdapter adapterWith(MqttAsyncClient client) {
         TelemetryProperties properties = new TelemetryProperties(true, "tcp://localhost:1883", null, null,
-                "joyride-test", "joyride", null, null);
-        adapter = new MqttTelemetryAdapter(properties,
+                "joyride-test", "joyride", Duration.ofMillis(50), null);
+        return new MqttTelemetryAdapter(properties,
                 new SimulatorMessages(JsonMapper.builder().build(), "joyride"), port,
-                new TelemetryMessageCounters(meters), Clock.fixed(NOW, ZoneOffset.UTC));
+                new TelemetryMessageCounters(meters), clock) {
+            @Override
+            protected MqttAsyncClient newClient(String brokerUrl, String clientId) throws MqttException {
+                return client == null ? super.newClient(brokerUrl, clientId) : client;
+            }
+        };
     }
 
     @Test
@@ -120,13 +145,52 @@ class MqttTelemetryAdapterTest {
     }
 
     @Test
-    void everyMessageCountsAsActivity() {
+    void aValidMessageCountsAsActivity() {
         assertThat(adapter.lastActivityAt()).isEmpty();
 
-        adapter.messageArrived("fleet/joyride/vehicles/RT-TUK-01/telemetry", new MqttMessage(new byte[0]));
+        adapter.messageArrived("fleet/joyride/vehicles/RT-TUK-01/events", message("event",
+                "{\"eventType\": \"LOCK_CHANGED\", \"severity\": \"INFO\", \"faultCode\": null,"
+                        + " \"lockState\": \"locked\"}"));
 
         assertThat(adapter.lastActivityAt()).contains(NOW);
+    }
+
+    @Test
+    void aValidMessageThePortCannotRecordStillCountsAsActivity() {
+        when(port.record(any(VehicleReading.class))).thenThrow(new IllegalStateException("database down"));
+
+        adapter.messageArrived("fleet/joyride/vehicles/RT-TUK-01/telemetry", message("telemetry",
+                "{\"batteryPercent\": 42, \"lockState\": \"locked\", \"position\": null,"
+                        + " \"hubId\": \"hub-01\", \"faultCode\": null}"));
+
+        assertThat(adapter.lastActivityAt()).as("the simulator works; the database does not").contains(NOW);
+    }
+
+    @Test
+    void aMessageThatBreaksTheContractIsNotActivity() {
+        adapter.messageArrived("fleet/joyride/vehicles/RT-TUK-01/telemetry", new MqttMessage(new byte[0]));
+        adapter.messageArrived("fleet/joyride/vehicles/RT-TUK-01/responses", message("response", "{}"));
+
+        assertThat(adapter.lastActivityAt()).as("it does not show that the simulator works").isEmpty();
         verify(port, never()).record(any(VehicleReading.class));
+    }
+
+    @Test
+    void theFirstConnectionCountsAsActivity() {
+        adapter.connectComplete(false, "tcp://localhost:1883");
+
+        assertThat(adapter.lastActivityAt()).contains(NOW);
+    }
+
+    @Test
+    void reconnectingToTheBrokerIsNotActivity() {
+        adapter.connectComplete(false, "tcp://localhost:1883");
+        clock.setInstant(NOW.plusSeconds(300));
+
+        adapter.connectComplete(true, "tcp://localhost:1883");
+
+        assertThat(adapter.lastActivityAt()).as("it says nothing of the simulator, which may still be silent")
+                .contains(NOW);
     }
 
     @Test
@@ -144,5 +208,69 @@ class MqttTelemetryAdapterTest {
                 + " \"messageId\": \"0b8e5a62-5d6e-4c0a-8d11-2f6c0b9f4a02\", \"type\": \"" + type + "\","
                 + " \"timestamp\": \"2026-12-05T10:00:00Z\", \"fleetId\": \"joyride\","
                 + " \"vehicleId\": \"RT-TUK-01\", \"data\": " + data + "}").getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The subscription made on each connection, against a mocked client: it must not fail silently. */
+    @Nested
+    class Subscription {
+
+        private final MqttAsyncClient client = mock(MqttAsyncClient.class);
+        private MqttTelemetryAdapter connected;
+
+        @BeforeEach
+        void connect() {
+            when(client.isConnected()).thenReturn(true);
+            connected = adapterWith(client);
+            connected.start();
+        }
+
+        @AfterEach
+        void stop() throws MqttException {
+            when(client.disconnect()).thenReturn(mock(IMqttToken.class));
+            connected.stop();
+        }
+
+        @Test
+        void aGrantedSubscriptionIsNotTriedAgain() throws MqttException {
+            connected.connectComplete(false, "tcp://localhost:1883");
+
+            subscriptionListener(1).onSuccess(granted(1, 1));
+
+            verify(client, after(200).times(1)).subscribe(any(String[].class), any(int[].class), isNull(),
+                    any(IMqttActionListener.class));
+        }
+
+        @Test
+        void aSubscriptionTheBrokerRefusesIsTriedAgain() throws MqttException {
+            connected.connectComplete(false, "tcp://localhost:1883");
+
+            subscriptionListener(1).onSuccess(granted(1, 0x80));
+
+            subscriptionListener(2);
+        }
+
+        @Test
+        void aSubscriptionThatFailsIsTriedAgain() throws MqttException {
+            connected.connectComplete(false, "tcp://localhost:1883");
+
+            subscriptionListener(1).onFailure(mock(IMqttToken.class),
+                    new MqttException(MqttException.REASON_CODE_CLIENT_TIMEOUT));
+
+            subscriptionListener(2);
+        }
+
+        /** The listener of the last of the {@code times} subscriptions, waiting for it. */
+        private IMqttActionListener subscriptionListener(int times) throws MqttException {
+            ArgumentCaptor<IMqttActionListener> listener = ArgumentCaptor.forClass(IMqttActionListener.class);
+            verify(client, timeout(2000).times(times)).subscribe(any(String[].class), any(int[].class), isNull(),
+                    listener.capture());
+            return listener.getValue();
+        }
+
+        private static IMqttToken granted(int... qos) {
+            IMqttToken token = mock(IMqttToken.class);
+            when(token.getGrantedQos()).thenReturn(qos);
+            return token;
+        }
     }
 }
