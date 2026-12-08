@@ -31,6 +31,12 @@ public final class OperatorPages {
         return page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("At a glance"));
     }
 
+    public Locator atAGlanceCard(String label) {
+        return atAGlanceList()
+                .getByRole(AriaRole.LINK)
+                .filter(new Locator.FilterOptions().setHasText(label));
+    }
+
     public Locator upcomingTripsSection() {
         return page.locator("#future-trips");
     }

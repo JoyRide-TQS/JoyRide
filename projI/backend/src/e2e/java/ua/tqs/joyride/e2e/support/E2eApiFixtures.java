@@ -18,10 +18,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
-import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Route;
 
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
@@ -40,14 +42,14 @@ public final class E2eApiFixtures {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final AtomicInteger SEQUENCE = new AtomicInteger(100_000_000 + RANDOM.nextInt(700_000_000));
 
-    private final Browser browser;
+    private final Supplier<BrowserContext> authContextFactory;
     private final String baseUrl;
     private final int port;
     private final String hostHeader;
     private String cachedAdminToken;
 
-    public E2eApiFixtures(Browser browser, String baseUrl) {
-        this.browser = browser;
+    public E2eApiFixtures(Supplier<BrowserContext> authContextFactory, String baseUrl) {
+        this.authContextFactory = authContextFactory;
         this.baseUrl = baseUrl;
         URI parsed = URI.create(baseUrl);
         this.port = parsed.getPort() != -1
@@ -323,9 +325,23 @@ public final class E2eApiFixtures {
                 + "&code_challenge=" + codeChallenge
                 + "&code_challenge_method=S256";
 
-        String authorizationCode;
-        try (BrowserContext authContext = browser.newContext()) {
+        URI expectedRedirect = URI.create(redirectUri);
+        AtomicReference<String> capturedCode = new AtomicReference<>();
+        try (BrowserContext authContext = authContextFactory.get()) {
             Page authPage = authContext.newPage();
+            // Intercept the OIDC redirect before the React SPA loads and runs check-sso, which would strip or consume code=
+            authPage.route(
+                    url -> isPkceCallback(url, expectedRedirect),
+                    route -> {
+                        capturedCode.compareAndSet(
+                                null,
+                                extractQueryParam(URI.create(route.request().url()).getRawQuery(), "code"));
+                        route.fulfill(new Route.FulfillOptions()
+                                .setStatus(200)
+                                .setContentType("text/plain")
+                                .setBody("OK"));
+                    });
+
             KeycloakAuthPage keycloakAuth = new KeycloakAuthPage(authPage, baseUrl);
             authPage.navigate(authUrl);
             keycloakAuth.submitCredentials(email, currentPassword);
@@ -334,8 +350,12 @@ public final class E2eApiFixtures {
                 keycloakAuth.updateTemporaryPassword(newPasswordIfTemporary);
             }
 
-            authPage.waitForURL(url -> url.startsWith(redirectUri) && url.contains("code="));
-            authorizationCode = extractQueryParam(URI.create(authPage.url()).getRawQuery(), "code");
+            authPage.waitForURL(url -> isPkceCallback(url, expectedRedirect));
+        }
+
+        String authorizationCode = capturedCode.get();
+        if (authorizationCode == null) {
+            throw new IllegalStateException("PKCE callback did not provide an authorization code");
         }
 
         Response tokenResponse = request()
@@ -353,7 +373,23 @@ public final class E2eApiFixtures {
         return tokenResponse.path("access_token");
     }
 
+    private static boolean isPkceCallback(String url, URI expectedRedirect) {
+        URI candidate = URI.create(url);
+        return expectedRedirect.getScheme().equalsIgnoreCase(candidate.getScheme())
+                && expectedRedirect.getAuthority().equalsIgnoreCase(candidate.getAuthority())
+                && expectedRedirect.getPath().equals(candidate.getPath())
+                && findQueryParam(candidate.getRawQuery(), "code") != null;
+    }
+
     private static String extractQueryParam(String rawQuery, String key) {
+        String value = findQueryParam(rawQuery, key);
+        if (value != null) {
+            return value;
+        }
+        throw new IllegalStateException("Missing '" + key + "' query parameter in redirect query: " + rawQuery);
+    }
+
+    private static String findQueryParam(String rawQuery, String key) {
         if (rawQuery != null) {
             for (String pair : rawQuery.split("&")) {
                 int eq = pair.indexOf('=');
@@ -362,7 +398,7 @@ public final class E2eApiFixtures {
                 }
             }
         }
-        throw new IllegalStateException("Missing '" + key + "' query parameter in redirect query: " + rawQuery);
+        return null;
     }
 
     private static String generateCodeVerifier() {

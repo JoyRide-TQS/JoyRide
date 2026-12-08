@@ -3,6 +3,7 @@ package ua.tqs.joyride.e2e;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 import java.math.BigDecimal;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,9 @@ class OperatorOperationsJourneyE2EIT extends BaseE2EIT {
         auth.openLoginFromHome();
         auth.submitCredentials(company.operatorEmail(), company.operatorPassword());
 
-        assertThat(operator.atAGlanceList()).containsText("Without vehicle or driver");
+        assertThat(operator.atAGlanceCard("Without vehicle or driver")).containsText("1");
+        assertThat(operator.atAGlanceCard("Without vehicle or driver"))
+                .hasClass(Pattern.compile(".*\\bborder-brand-yellow\\b.*"));
         assertThat(operator.upcomingTripsSection()).containsText(unassignedTrip.title());
 
         // 2. Open the unassigned trip, verify it is hidden from tourists, assign vehicle + driver, and verify visibility

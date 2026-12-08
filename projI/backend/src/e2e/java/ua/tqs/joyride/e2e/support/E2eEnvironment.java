@@ -68,7 +68,7 @@ public final class E2eEnvironment {
         return Collections.emptyMap();
     }
 
-    private static Map<String, String> parseDotEnv(Path file) {
+    static Map<String, String> parseDotEnv(Path file) {
         Map<String, String> values = new HashMap<>();
         try {
             for (String rawLine : Files.readAllLines(file)) {
@@ -81,7 +81,7 @@ public final class E2eEnvironment {
                     continue;
                 }
                 String key = line.substring(0, separator).trim();
-                String value = unquote(line.substring(separator + 1).trim());
+                String value = parseValue(line.substring(separator + 1).trim());
                 if (!value.isEmpty()) {
                     values.put(key, value);
                 }
@@ -92,12 +92,43 @@ public final class E2eEnvironment {
         return Collections.unmodifiableMap(values);
     }
 
-    private static String unquote(String value) {
-        if (value.length() >= 2
-                && ((value.startsWith("\"") && value.endsWith("\""))
-                        || (value.startsWith("'") && value.endsWith("'")))) {
-            return value.substring(1, value.length() - 1);
+    /**
+     * Parses a {@code .env} value following Docker Compose rules: quoted values preserve {@code #} and ignore any
+     * trailing inline comment after the closing quote; unquoted values treat {@code #} at the start or after whitespace
+     * as an inline comment.
+     */
+    static String parseValue(String rawValue) {
+        if (rawValue.isEmpty() || rawValue.startsWith("#")) {
+            return "";
         }
-        return value;
+        if (rawValue.startsWith("'")) {
+            int closing = rawValue.indexOf('\'', 1);
+            if (closing > 0) {
+                return rawValue.substring(1, closing);
+            }
+        }
+        if (rawValue.startsWith("\"")) {
+            StringBuilder unescaped = new StringBuilder();
+            boolean escaped = false;
+            for (int i = 1; i < rawValue.length(); i++) {
+                char c = rawValue.charAt(i);
+                if (escaped) {
+                    unescaped.append(c);
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == '"') {
+                    return unescaped.toString();
+                } else {
+                    unescaped.append(c);
+                }
+            }
+        }
+        for (int i = 1; i < rawValue.length(); i++) {
+            if (rawValue.charAt(i) == '#' && Character.isWhitespace(rawValue.charAt(i - 1))) {
+                return rawValue.substring(0, i).trim();
+            }
+        }
+        return rawValue;
     }
 }

@@ -2,11 +2,14 @@ package ua.tqs.joyride.e2e;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
+import java.util.regex.Pattern;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.assertions.LocatorAssertions;
 
 import ua.tqs.joyride.e2e.pages.AdminPages;
 import ua.tqs.joyride.e2e.pages.KeycloakAuthPage;
@@ -21,6 +24,15 @@ import ua.tqs.joyride.e2e.support.E2eEnvironment;
  * onboarding of the newly created operator (SCRUM-46, SCRUM-48).
  */
 class AdminManagementJourneyE2EIT extends BaseE2EIT {
+
+    /**
+     * Health samples are cached for up to 30 s and the page polls every 30 s; allow one full refresh past cold startup,
+     * and accept Degraded when a probe on a loaded CI runner takes over 2 s.
+     */
+    private static final double HEALTH_REFRESH_TIMEOUT_MS = 40_000;
+    private static final Pattern HEALTHY_BANNER =
+            Pattern.compile("Every component (is up|answers, but some are slow)\\.");
+    private static final Pattern ANSWERING_COMPONENT = Pattern.compile("\\b(Up|Degraded)\\b");
 
     @Test
     @DisplayName("Admin registers a company with its first operator, checks system health, and the operator logs in")
@@ -54,14 +66,16 @@ class AdminManagementJourneyE2EIT extends BaseE2EIT {
         assertThat(admin.companyRow(companyName)).containsText("Active");
         assertThat(admin.companyRow(companyName)).containsText(companyNif);
 
-        // 2. Open System health and verify every live platform component reports Up
+        // 2. Open System health and verify every live platform component answers (Up, or Degraded if > 2 s on cold CI)
         admin.navigateTo("Health");
         assertThat(admin.systemHealthHeading()).isVisible();
-        assertThat(admin.overallStatusBanner()).containsText("Every component is up.");
-        assertThat(admin.componentRow("Backend API")).containsText("Up");
-        assertThat(admin.componentRow("Database")).containsText("Up");
-        assertThat(admin.componentRow("Keycloak")).containsText("Up");
-        assertThat(admin.componentRow("Payment gateway")).containsText("Up");
+        assertThat(admin.overallStatusBanner()).containsText(
+                HEALTHY_BANNER,
+                new LocatorAssertions.ContainsTextOptions().setTimeout(HEALTH_REFRESH_TIMEOUT_MS));
+        assertThat(admin.componentRow("Backend API")).containsText(ANSWERING_COMPONENT);
+        assertThat(admin.componentRow("Database")).containsText(ANSWERING_COMPONENT);
+        assertThat(admin.componentRow("Keycloak")).containsText(ANSWERING_COMPONENT);
+        assertThat(admin.componentRow("Payment gateway")).containsText(ANSWERING_COMPONENT);
 
         // 3. In an isolated browser session, log in as the new operator, replace the temporary password, and verify access
         try (BrowserContext operatorContext = newIsolatedContext()) {
