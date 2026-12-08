@@ -13,6 +13,7 @@ import ua.tqs.joyride.entity.TripStatus;
 import ua.tqs.joyride.entity.User;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.operator.Hub;
+import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.entity.operator.VehicleStatus;
@@ -114,6 +115,14 @@ public final class TestEntities {
         TripStatus status = new TripStatus();
         status.setStatus(state);
         return status;
+    }
+
+    /** A vehicle with an id, a code and a state, of no company. */
+    public static Vehicle vehicle(String code, VehicleState state) {
+        Vehicle vehicle = withId(new Vehicle());
+        vehicle.setCode(code);
+        vehicle.setStatus(vehicleStatus(state));
+        return vehicle;
     }
 
     public static VehicleStatus vehicleStatus(VehicleState state) {

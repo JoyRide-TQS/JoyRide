@@ -311,6 +311,8 @@ jobs:
         if: steps.tests.outputs.present == 'true'
         working-directory: projI
         run: |
+          # The broker is not started, but Compose requires its user; a throwaway one, and no telemetry
+          export RABBITMQ_USER=e2e RABBITMQ_PASSWORD="$(openssl rand -hex 16)" JOYRIDE_TELEMETRY_ENABLED=false
           docker compose up -d --build --wait db backend frontend proxy
           for i in $(seq 1 60); do
             curl -sf http://localhost:8080/actuator/health > /dev/null && curl -sf http://localhost > /dev/null && exit 0

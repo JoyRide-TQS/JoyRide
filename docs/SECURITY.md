@@ -34,7 +34,7 @@ For the planned deployment (only nginx exposed, separate networks, secrets per e
 
 | Endpoint | Protection |
 |---|---|
-| `/v3/api-docs/**`, `/swagger-ui.html`, `/swagger-ui/**` | None: API documentation |
+| `/v3/api-docs/**` | None: the OpenAPI document (Swagger UI runs in its own local container, not in the backend) |
 | `/actuator/health` | Only says up or down, with no component details |
 | `/actuator/prometheus` | Metrics only, with no personal data in tags; scraped by Prometheus inside the Docker network and never forwarded by the deployed proxy |
 | `/error` | None: error responses |
@@ -80,7 +80,7 @@ From the TQS observability lecture (TP10). How to write logs is in [OBSERVABILIT
 
 | Where | Secrets |
 |---|---|
-| `projI/.env` (never in Git) | Database and Keycloak passwords, `JOYRIDE_BACKEND_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `EMAILJS_PRIVATE_KEY` (with the other `EMAILJS_*` values), `SONAR_TOKEN`, `NVD_API_KEY`, `GRAFANA_ADMIN_PASSWORD` |
+| `projI/.env` (never in Git) | Database and Keycloak passwords, `JOYRIDE_BACKEND_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `EMAILJS_PRIVATE_KEY` (with the other `EMAILJS_*` values), `SONAR_TOKEN`, `NVD_API_KEY`, `GRAFANA_ADMIN_PASSWORD`, `RABBITMQ_PASSWORD` (the message broker's user, shared by the fleet simulator and the backend) |
 | GitHub Actions secrets | `SONAR_TOKEN`, `SONAR_HOST_URL`, `NVD_API_KEY`, `XRAY_CLIENT_ID`, `XRAY_CLIENT_SECRET`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` |
 
 - Secrets are created and entered by people. AI agents do not ask for, read or write them.

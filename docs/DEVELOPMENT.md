@@ -19,10 +19,13 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | Service | Address | Notes |
 |---|---|---|
 | `proxy` (nginx) | `http://localhost` | The browser's entry point; port set by `JOYRIDE_PROXY_PORT` (default 80) |
-| `backend` | `http://localhost:8080` | Published only for development tools (`npm run dev`, Swagger UI, curl) |
+| `backend` | `http://localhost:8080` | Published only for development tools (`npm run dev`, curl) |
+| `swagger-ui` | `http://localhost/swagger/` | Swagger UI, through the proxy, on the backend's `/v3/api-docs` |
 | `keycloak` | `http://localhost/auth` | Through the proxy; admin console at `/auth/admin` |
 | `db` (PostgreSQL) | `localhost:5432` | Also holds the `keycloak` database |
-| `grafana` | `http://localhost/grafana` | Through the proxy; `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (default `admin`/`admin`, set on the first start) |
+| `rabbitmq` | MQTT on `localhost:1883`; management UI at `http://localhost:15672` | Message broker of the fleet telemetry; ports set by `RABBITMQ_MQTT_PORT` and `RABBITMQ_MANAGEMENT_PORT`, published on localhost only (not reachable from the network). See [Fleet telemetry](#fleet-telemetry) |
+| `simulator` | Inside Docker only | The fleet simulator; publishes to `rabbitmq` |
+| `grafana` | `http://localhost/grafana` | Through the proxy; `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (required in `.env`, read on the first start) |
 | `prometheus` | `http://localhost:9090` | Port set by `PROMETHEUS_PORT`; scrapes the backend inside Docker |
 | `loki` | Inside Docker only | Stores the logs; query them in Grafana |
 | `alloy` | Inside Docker only | Sends the backend's log file to Loki |
@@ -34,7 +37,7 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 
 ### Reverse proxy
 
-- `projI/proxy/nginx.conf` sends `/api/` to the backend, `/auth/` to Keycloak, `/grafana/` to Grafana and everything else to the frontend.
+- `projI/proxy/nginx.conf` sends `/api/` and `/v3/api-docs` to the backend, `/auth/` to Keycloak, `/grafana/` to Grafana, `/swagger/` to Swagger UI and everything else to the frontend.
 - The backend trusts the proxy's `X-Forwarded-*` headers (`SERVER_FORWARD_HEADERS_STRATEGY=native`), and so does Keycloak (`KC_PROXY_HEADERS=xforwarded`).
 - Keycloak is served under `/auth` behind the proxy (`KC_HTTP_RELATIVE_PATH=/auth`, `KC_HOSTNAME=<public URL>/auth`), locally and deployed alike. The tokens' issuer is `<public URL>/auth/realms/joyride`; the backend fetches the keys and calls the admin API at `keycloak:8080/auth` inside Docker.
 - The web UI finds Keycloak on its own origin (`services/keycloak.ts`: `/auth`, or `http://localhost/auth` under `npm run dev`).
@@ -48,7 +51,7 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | Backend with development data | `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` | `projI/backend/` |
 | Web UI | `npm run dev` (port 3000) | `projI/frontend/` |
 
-The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at `/v3/api-docs`).
+The API documentation is at `http://localhost/swagger/` (the `swagger-ui` container of Docker Compose; OpenAPI at `/v3/api-docs`). Swagger UI is not part of the backend, so its JavaScript never ships with the production image. With `./mvnw spring-boot:run`, only `http://localhost:8080/v3/api-docs` is there.
 
 ## Configuration
 
@@ -60,18 +63,33 @@ The API documentation is at `http://localhost:8080/swagger-ui.html` (OpenAPI at 
 
 `projI/.env.example` explains each one.
 
-| Group | Variables |
-|---|---|
-| Proxy and profile | `JOYRIDE_PROXY_PORT`, `JOYRIDE_PUBLIC_URL`, `SPRING_PROFILES_ACTIVE` |
-| Database | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` |
-| Keycloak | `KEYCLOAK_DB_USER`, `KEYCLOAK_DB_PASSWORD`, `KEYCLOAK_ADMIN_USER`, `KEYCLOAK_ADMIN_PASSWORD` |
-| JoyRide accounts | `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD`, `JOYRIDE_OPERATOR_EMAIL`, `JOYRIDE_OPERATOR_PASSWORD`, `JOYRIDE_TOURIST_EMAIL`, `JOYRIDE_TOURIST_PASSWORD`, `JOYRIDE_BACKEND_CLIENT_SECRET` |
-| Monitoring | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `PROMETHEUS_PORT` |
-| Load tests | `K6_USER_PASSWORD` |
-| Payments | `JOYRIDE_PAYMENTS_GATEWAY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLIC_KEY` |
-| SonarQube and scans | `SONAR_JDBC_URL`, `SONAR_JDBC_USERNAME`, `SONAR_JDBC_PASSWORD`, `SONAR_HOST_URL`, `SONAR_TOKEN`, `NVD_API_KEY` |
-| Receipt emails | `JOYRIDE_EMAIL_GATEWAY`, `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` |
-| Web UI | `VITE_API_URL`, `VITE_KEYCLOAK_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID`, `VITE_GEOCODING_URL`, `VITE_CONTACT_EMAIL` |
+| Group | Variable | What it is | Empty means |
+|---|---|---|---|
+| App | `JOYRIDE_PROXY_PORT` | Port of the reverse proxy, the browser's entry point | `80` |
+| | `JOYRIDE_PUBLIC_URL` | The app's address as the browser sees it. Set it when the proxy's port or host changes (e.g. `http://localhost:8081`): Keycloak, the tokens' issuer and the web UI's client use it | `http://localhost` |
+| | `SPRING_PROFILES_ACTIVE` | `dev` loads the development data; never `dev` in CI or production | No data |
+| Database | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | The application's database | `joyride` for all three |
+| Keycloak | `KEYCLOAK_DB_USER`, `KEYCLOAK_DB_PASSWORD` | Keycloak's own database on the same server. Only read on the first start of `db` | `keycloak` / `keycloak` |
+| | `KEYCLOAK_ADMIN_USER`, `KEYCLOAK_ADMIN_PASSWORD` | Keycloak's admin console (`/auth/admin`). Only read on Keycloak's first start; `keycloak-init` logs in with them | `admin` / `admin` |
+| | `JOYRIDE_BACKEND_CLIENT_SECRET` | Secret of the `joyride-backend` client, for the admin pages. A long random value (e.g. `openssl rand -hex 32`); `keycloak-init` sets it in Keycloak | Admin pages answer 502 |
+| JoyRide accounts | `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD` | The first platform admin, created by `keycloak-init` | No admin |
+| | `JOYRIDE_OPERATOR_EMAIL`, `JOYRIDE_OPERATOR_PASSWORD` | Optional development operator, with no company until an admin sets one | None |
+| | `JOYRIDE_TOURIST_EMAIL`, `JOYRIDE_TOURIST_PASSWORD` | Optional development tourist (an adult); tourists can also sign up | None |
+| Fleet telemetry | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | The broker's user, shared by the simulator and the backend. Only read on RabbitMQ's first start ([Fleet telemetry](#fleet-telemetry)) | Required: set both |
+| | `RABBITMQ_MQTT_PORT`, `RABBITMQ_MANAGEMENT_PORT` | Ports of MQTT and of RabbitMQ's management UI | `1883` / `15672` |
+| | `JOYRIDE_TELEMETRY_ENABLED` | `false` runs the backend without telemetry | `true` |
+| Payments | `JOYRIDE_PAYMENTS_GATEWAY` | `fake` (no Stripe) or `stripe` (test mode) ([Payments](#payments)) | `fake` |
+| | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PUBLIC_KEY` | Stripe test-mode keys (`sk_test_...`, `whsec_...`, `pk_test_...`); live keys are refused | No card payments |
+| Receipt emails | `JOYRIDE_EMAIL_GATEWAY` | `fake` (nothing is sent) or `emailjs` ([Receipt emails](#receipt-emails)) | `fake` |
+| | `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` | The EmailJS account's ids and keys | No emails |
+| Monitoring | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | Grafana's admin (`/grafana`). Only read on Grafana's first start | Required: set both |
+| | `PROMETHEUS_PORT` | Port of Prometheus' UI | Required: `9090` |
+| SonarQube and scans | `SONAR_JDBC_URL`, `SONAR_JDBC_USERNAME`, `SONAR_JDBC_PASSWORD` | Local SonarQube's database | `sonar` |
+| | `SONAR_HOST_URL`, `SONAR_TOKEN`, `NVD_API_KEY` | SonarQube server and token; NVD key for Dependency-Check | No analysis |
+| Web UI | `VITE_API_URL` | The API for `npm run dev` (the Docker image calls `/api` on its own origin) | `http://localhost:8080` |
+| | `VITE_KEYCLOAK_URL`, `VITE_KEYCLOAK_REALM`, `VITE_KEYCLOAK_CLIENT_ID` | Keycloak for the login | `/auth` on the app's origin, `joyride`, `joyride-frontend` |
+| | `VITE_GEOCODING_URL` | Nominatim, which suggests a hub's address. The Docker image allows it through `JOYRIDE_GEOCODING_URL`; keep them equal | `https://nominatim.openstreetmap.org` |
+| | `VITE_CONTACT_EMAIL` | Where the contact page sends companies that want to join | `contact@joyride.com` (an example) |
 
 ## Keycloak
 
@@ -111,6 +129,17 @@ To set up EmailJS (a person does this; the keys go only in `projI/.env`, or `pro
 4. Set `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` and `JOYRIDE_EMAIL_GATEWAY=emailjs`, then recreate the backend (`docker compose up -d --build backend`).
 
 With `emailjs`, real emails are sent to the account's address: use only addresses of your own with development data. A failure is logged as "The receipt of payment ... was not sent".
+
+## Fleet telemetry
+
+The fleet simulator is the image the course's Group 11 publishes (`ghcr.io/o-reis/tqs-telemetry-simulator`, [documentation](https://github.com/o-reis/tqs-telemetry-simulator), message contract 1.0.0). JoyRide does not change it. Only its scenario, `projI/simulator/scenario.yml`, adapts it to JoyRide. How the backend uses the messages is in [FEATURES.md](FEATURES.md#fleet-telemetry-scrum-264).
+
+- `docker compose up -d` also starts `rabbitmq` (RabbitMQ with the MQTT plugin, configured by `projI/rabbitmq/`) and `simulator`. The simulator and the backend log in to the broker as `RABBITMQ_USER` with `RABBITMQ_PASSWORD` (both required in `.env`). RabbitMQ creates that user on its first start only. To change the user later, run `docker compose down` and remove the `rabbitmq-data` volume.
+- The scenario's vehicle ids are the vehicle codes of the development and demonstration data. The backend ignores the readings of codes it does not have, so with no data nothing changes. Its `fleetId` (`joyride`) must equal the backend's `joyride.telemetry.fleet-id` (`JOYRIDE_TELEMETRY_FLEETID`).
+- Every 10 s each vehicle reports its level and its lock state. The scripted faults appear 1 to 3 minutes after the simulator starts: `RT-TUK-01` (flat tyre, cleared after 5 minutes), `DK-KRT-01` (brake wear, stays) and `CN-TUK-01` (battery overheat, critical, cleared after 2 minutes). The operator sees them on the Vehicles page.
+- To watch the messages, use any MQTT client on `localhost:1883` with that user, subscribed to `fleet/joyride/#`. You can also use the management UI.
+- `JOYRIDE_TELEMETRY_ENABLED=false` runs the backend without it. `./mvnw spring-boot:run` leaves it off (`joyride.telemetry.enabled=false`). To read the Compose broker from there, set it to `true` and pass `RABBITMQ_USER` and `RABBITMQ_PASSWORD`.
+- The backend starts even when the broker is down, and keeps trying to connect every 5 s. The admin's system health shows the fleet simulator as down while it is unreachable, or when no valid message arrived for a minute (reconnecting to the broker does not count).
 
 ## Development data
 
@@ -188,7 +217,7 @@ The Product Specification report (version 2026-11-03, section 4) describes more 
 
 | Topic | Still planned |
 |---|---|
-| Telemetry | A fleet simulator in its own container publishes over MQTT to RabbitMQ; the backend reads it only through a replaceable adapter |
+| Telemetry | The fleet simulator and RabbitMQ on the deployed platform (`projI/deploy`); today they run only with the local Compose file |
 | Monitoring | Alert notifications (Alertmanager or Grafana contact points) and a probe of `/actuator/health` |
 | Delivery | CI pushes images to GHCR and a self-hosted runner deploys them automatically |
 | Environments | A staging environment, with the verified image promoted to production |

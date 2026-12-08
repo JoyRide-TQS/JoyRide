@@ -70,7 +70,23 @@ export interface Vehicle {
   /** Battery or tank level in percent, from the telemetry; null until the vehicle reports one */
   energyLevel: number | null
   repairable: boolean
+  /** When the vehicle last sent telemetry (an instant, ISO 8601); null if it never did */
+  lastTelemetryAt: string | null
+  /** Whether it is locked, from the telemetry; null until it reports */
+  locked: boolean | null
+  /**
+   * Its current fault from the telemetry, e.g. FLAT_TIRE; null when it has none (SCRUM-264). Only shown: the vehicle
+   * keeps its state, and the operator decides whether to open a maintenance ticket.
+   */
+  faultCode: string | null
+  /** Null when there is no fault, or its severity is not known yet */
+  faultSeverity: FaultSeverity | null
+  /** Since when it has the fault (an instant, ISO 8601); null when it has none */
+  faultSince: string | null
 }
+
+/** How serious a vehicle's fault is (backend: FaultSeverity). */
+export type FaultSeverity = 'INFO' | 'WARNING' | 'CRITICAL'
 
 /**
  * The new values of a vehicle to edit (backend: VehicleUpdateRequest). The code, the type, the state and the telemetry

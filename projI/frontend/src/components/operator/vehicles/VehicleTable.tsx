@@ -1,4 +1,5 @@
 import { optionLabel, useVehicleOptions } from '../../../hooks/useVehicleOptions'
+import { useNow } from '../../../hooks/useNow'
 import type { Vehicle } from '../../../types/operator'
 import type { VehicleAction } from '../../../utils/vehicleStates'
 import { VehicleRow } from './VehicleRow'
@@ -32,6 +33,7 @@ export function VehicleTable({
   onOpenTicket,
 }: VehicleTableProps) {
   const options = useVehicleOptions()
+  const now = new Date(useNow(30_000))
   return (
     <div className="mt-6 overflow-x-auto border border-gray-200 bg-white">
       <table className="w-full min-w-[60rem] text-left text-sm" aria-busy={busy}>
@@ -60,6 +62,7 @@ export function VehicleTable({
               onAction={(action) => onAction(vehicle, action)}
               onEdit={() => onEdit(vehicle)}
               onOpenTicket={() => onOpenTicket(vehicle)}
+              now={now}
             />
           ))}
         </tbody>
