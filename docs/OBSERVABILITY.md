@@ -15,11 +15,11 @@ How to know whether JoyRide works while it runs. Items marked *(planned)* do not
 | Prometheus | Scrapes the backend every 15 s and evaluates the SLO alert rules |
 | Grafana | The *JoyRide overview* dashboard, at `/grafana` |
 
-There are no custom (business) metrics, traces or alert notifications yet *(planned)*.
+The only custom metrics are the fleet telemetry's ([Metrics](#metrics)). There are no traces or alert notifications yet *(planned)*.
 
 ### System health
 
-- Components: backend, database, Keycloak and payment gateway. The simulator joins when it exists.
+- Components: backend, database, Keycloak and payment gateway, plus the fleet simulator when the telemetry is on (`joyride.telemetry.enabled`). The simulator is DOWN when the backend cannot reach the message broker, or when no valid message from it arrived for over a minute.
 - Statuses: `UP`, `DEGRADED` (slower than 2 s; exactly 2 s is up), `UNKNOWN` (could not be checked) and `DOWN` (failed, or no answer within 5 s). The overall status is the worst one.
 - Checks run every 30 s. The times are the `joyride.health.*` settings in `application.properties`.
 - A component that goes down gets one open outage, which ends when it answers again. Admins who have opened JoyRide at least once are notified.
@@ -31,12 +31,12 @@ Implementation details are in [FEATURES.md](FEATURES.md#system-health-scrum-46).
 
 ## Service level objectives
 
-Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 tests are *(planned)*, so the performance targets are not verified yet. On the running platform, SLO1, SLO3, SLO4, SLO7 and SLO8 each have a dashboard panel and an alert ([Monitoring and alerts](#monitoring-and-alerts)); the others are verified by tests or CI, and SLO2 and SLO6 have no metric yet *(planned)*.
+Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 tests are *(planned)*, so the performance targets are not verified yet. On the running platform, SLO1, SLO3, SLO4, SLO7 and SLO8 each have a dashboard panel and an alert ([Monitoring and alerts](#monitoring-and-alerts)). SLO2 has a metric and an alert, but no panel yet. The others are verified by tests or CI, and SLO6 has no metric yet *(planned)*.
 
 | ID | Objective | Target | Verified by |
 |---|---|---|---|
 | SLO1 | Fast booking | p95 of `POST /bookings` under 500 ms with 50 concurrent users | k6; watched by the alert `BookingLatencyHigh` |
-| SLO2 | Prompt telemetry | Under 5 s from reading to vehicle state at 10 readings/s | k6 or simulator run |
+| SLO2 | Prompt telemetry | Under 5 s from reading to vehicle state at 10 readings/s | Simulator run; watched by the alert `TelemetryDelayHigh` (p95 of `joyride_telemetry_delay_seconds`) |
 | SLO3 | Responsive trip search | p95 of `GET /trips?date=…&company=…` under 300 ms with 100 concurrent users | k6; watched by the alert `TripSearchLatencyHigh` |
 | SLO4 | Reliable booking flow | Under 1% of 5xx errors in search, book and pay with 50 virtual users for 5 minutes | k6 (`http_req_failed`); watched by the alert `ServerErrorRateHigh` |
 | SLO5 | No overbooking | No booking above capacity when 100 users book the last 10 seats at once | k6 plus database check, or integration test |
@@ -67,6 +67,7 @@ The backend publishes Micrometer's metrics at `/actuator/prometheus` (`micromete
 - `/actuator/prometheus` is open without a token, so Prometheus can scrape it inside the Docker network. The deployed proxy never forwards `/actuator` (see [SECURITY.md](SECURITY.md#endpoints-open-without-a-token)).
 - Every metric has the tag `application=joyride`.
 - `http_server_requests_seconds` has histogram buckets (`percentiles-histogram`), so the p95 is computed in Prometheus with `histogram_quantile`, and can be aggregated across instances.
+- Fleet telemetry (SCRUM-264): `joyride_telemetry_messages_total` (tags `kind`: `reading`, `fault_event`, `unknown`; `outcome`: `applied`, `stale`, `unknown_vehicle`, `ignored`, `invalid`, `failed`) and `joyride_telemetry_delay_seconds` (time from a reading's timestamp to the vehicle's state, with histogram buckets and a 5 s bucket for SLO2). It includes the clock difference between the simulator and the backend.
 - The ones the dashboard uses: `http_server_requests_seconds_*` (tags `method`, `uri`, `status`, `outcome`), `jvm_memory_*`, `process_cpu_usage`, `system_cpu_usage`, `system_cpu_count`, `system_load_average_1m`, `hikaricp_connections_*` and Prometheus' own `up`.
 
 ## Prometheus and Grafana
@@ -125,6 +126,7 @@ Prometheus evaluates the rules of `projI/monitoring/prometheus/rules/slo.yml`:
 | `TripSearchLatencyHigh` | SLO3 | warning | p95 of `GET /api/v1/trips` over 5 minutes is above 300 ms, for 5 minutes |
 | `ServerErrorRateHigh` | SLO4 | critical | Over 1% of API requests answer 5xx over 5 minutes, for 5 minutes |
 | `OperatorDashboardLatencyHigh` | SLO8 | warning | p95 of `GET /api/v1/company/dashboard` over 5 minutes is above 800 ms, for 5 minutes |
+| `TelemetryDelayHigh` | SLO2 | warning | p95 from a vehicle's reading to its state over 5 minutes is above 5 s, for 5 minutes (needs at least 3 readings per minute); no dashboard panel yet |
 
 - The latency and error alerts need at least 3 requests per minute on what they measure, so one slow or failed request on a quiet platform does not fire them. k6 verifies these SLOs under the load the specification names; the alerts watch the running platform.
 - The rules use the same queries as the dashboard's panels: change them together.

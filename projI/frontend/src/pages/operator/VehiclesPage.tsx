@@ -47,7 +47,12 @@ export function VehiclesPage() {
   const [editing, setEditing] = useState<Editing>({ mode: 'closed' })
   const [ticketFor, setTicketFor] = useState<Vehicle | null>(null)
 
-  const vehicles = useQuery({ queryKey: vehicleKeys.all, queryFn: ({ signal }) => listVehicles(signal) })
+  // Asked again every 30 s: the telemetry keeps changing the energy levels and faults (SCRUM-264)
+  const vehicles = useQuery({
+    queryKey: vehicleKeys.all,
+    queryFn: ({ signal }) => listVehicles(signal),
+    refetchInterval: 30_000,
+  })
   // For the hub names (without them the column shows a dash) and the form's choice of hub
   const hubs = useQuery({ queryKey: hubKeys.all, queryFn: ({ signal }) => listHubs(signal) })
   const hubNames = new Map(hubs.data?.map((hub) => [hub.id, hub.name]))

@@ -2,7 +2,7 @@
 export type ComponentStatus = 'UP' | 'DEGRADED' | 'UNKNOWN' | 'DOWN'
 
 /** A component of the platform (backend: SystemComponent). */
-type SystemComponent = 'BACKEND' | 'DATABASE' | 'KEYCLOAK' | 'PAYMENT_GATEWAY'
+type SystemComponent = 'BACKEND' | 'DATABASE' | 'KEYCLOAK' | 'PAYMENT_GATEWAY' | 'FLEET_SIMULATOR'
 
 /** One component at the last check (backend: SystemHealthResponse.Component). */
 export interface ComponentHealth {

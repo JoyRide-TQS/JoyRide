@@ -75,6 +75,8 @@ Each area has:
 - A vehicle edit is refused if its new seats do not hold every scheduled trip, or a driver of one lacks the new licence category.
 - A vehicle taken out of service leaves its scheduled trips. They keep their driver; the tourists keep their bookings and are notified.
 - Drivers have no account. A licence number is stored trimmed and in upper case.
+- The fleet telemetry (SCRUM-264) sets a vehicle's energy level, position and lock state. BR7 uses that energy level. Its hub stays the one the operator chose.
+- A fault reported by the telemetry is only recorded and shown to the operator. The vehicle keeps its state and no maintenance ticket is opened: the operator decides (team decision for SCRUM-264).
 - A licence already expired cannot be registered (expiring today is accepted). One that expires later is flagged.
 - A driver holds one or more of the platform's licence categories.
 
