@@ -9,10 +9,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.TestInfo;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
+import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ExtensionContext.Namespace;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -39,19 +41,20 @@ public abstract class BaseE2EIT {
     private static final Path TRACE_DIR = Path.of("target", "playwright-traces");
     private static final Namespace BROWSER_NAMESPACE = Namespace.create(BaseE2EIT.class);
 
-    private static Browser browser;
+    @RegisterExtension
+    static final LifecycleExtension LIFECYCLE = new LifecycleExtension();
+
+    static Supplier<SharedBrowser> browserLauncher = SharedBrowser::launch;
 
     protected BrowserContext context;
     protected Page page;
     protected E2eApiFixtures fixtures;
 
+    private Browser browser;
     private final List<TracedContext> tracedContexts = new ArrayList<>();
     private String currentTracePrefix;
     private int isolatedContextCount;
     private int authContextCount;
-
-    @RegisterExtension
-    final LifecycleExtension lifecycle = new LifecycleExtension();
 
     @BeforeEach
     void openIsolatedContext(TestInfo testInfo) {
@@ -110,6 +113,10 @@ public abstract class BaseE2EIT {
                 });
     }
 
+    Path traceDir() {
+        return TRACE_DIR;
+    }
+
     private void closeAllContexts(boolean saveTrace) {
         if (tracedContexts.isEmpty()) {
             return;
@@ -119,10 +126,11 @@ public abstract class BaseE2EIT {
         context = null;
         page = null;
 
+        Path targetTraceDir = traceDir();
         RuntimeException failure = null;
         if (saveTrace) {
             try {
-                Files.createDirectories(TRACE_DIR);
+                Files.createDirectories(targetTraceDir);
             } catch (IOException e) {
                 failure = new IllegalStateException(
                         "Could not create Playwright trace directory: " + e.getMessage(), e);
@@ -133,7 +141,7 @@ public abstract class BaseE2EIT {
             try {
                 if (saveTrace && failure == null) {
                     traced.rawContext().tracing().stop(
-                            new Tracing.StopOptions().setPath(TRACE_DIR.resolve(traced.traceFileName())));
+                            new Tracing.StopOptions().setPath(targetTraceDir.resolve(traced.traceFileName())));
                 } else {
                     traced.rawContext().tracing().stop();
                 }
@@ -164,38 +172,53 @@ public abstract class BaseE2EIT {
     private record TracedContext(BrowserContext rawContext, String traceFileName) {
     }
 
-    private final class LifecycleExtension implements BeforeAllCallback, TestWatcher {
+    private static final class LifecycleExtension implements BeforeAllCallback, BeforeEachCallback, TestWatcher {
 
         @Override
         public void beforeAll(ExtensionContext extensionContext) {
-            SharedBrowser shared = extensionContext.getRoot()
-                    .getStore(BROWSER_NAMESPACE)
-                    .computeIfAbsent(SharedBrowser.class, key -> SharedBrowser.launch(), SharedBrowser.class);
-            browser = shared.browser();
+            sharedBrowser(extensionContext);
+        }
+
+        @Override
+        public void beforeEach(ExtensionContext extensionContext) {
+            BaseE2EIT testInstance = (BaseE2EIT) extensionContext.getRequiredTestInstance();
+            testInstance.browser = sharedBrowser(extensionContext).browser();
         }
 
         @Override
         public void testSuccessful(ExtensionContext extensionContext) {
-            closeAllContexts(false);
+            closeContexts(extensionContext, false);
         }
 
         @Override
         public void testAborted(ExtensionContext extensionContext, Throwable cause) {
-            closeAllContexts(false);
+            closeContexts(extensionContext, false);
         }
 
         @Override
         public void testFailed(ExtensionContext extensionContext, Throwable cause) {
-            closeAllContexts(true);
+            closeContexts(extensionContext, true);
+        }
+
+        private static SharedBrowser sharedBrowser(ExtensionContext extensionContext) {
+            return extensionContext.getRoot()
+                    .getStore(BROWSER_NAMESPACE)
+                    .computeIfAbsent(SharedBrowser.class, key -> browserLauncher.get(), SharedBrowser.class);
+        }
+
+        private static void closeContexts(ExtensionContext extensionContext, boolean saveTrace) {
+            extensionContext.getTestInstance()
+                    .map(BaseE2EIT.class::cast)
+                    .ifPresent(instance -> instance.closeAllContexts(saveTrace));
         }
     }
 
-    private static final class SharedBrowser implements AutoCloseable {
+    static final class SharedBrowser implements AutoCloseable {
 
         private final Playwright playwright;
         private final Browser browserInstance;
 
-        private SharedBrowser(Playwright playwright, Browser browserInstance) {
+        SharedBrowser(Playwright playwright, Browser browserInstance) {
             this.playwright = playwright;
             this.browserInstance = browserInstance;
         }
