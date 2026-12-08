@@ -15,7 +15,7 @@ Paths are relative to `projI/backend/` unless they start with `projI/`.
 | Unit | JUnit 5, Mockito, AssertJ | `src/test/java`, `*Test.java` |
 | Integration | Spring Boot Test, Testcontainers (PostgreSQL), REST Assured | `src/test/java`, `*IT.java` (like `BookingRepositoryIT`) |
 | BDD | Cucumber 8 (`cucumber-java`, `cucumber-spring`, `cucumber-junit-platform-engine`) | Features in `src/test/resources/features`, steps in `ua.tqs.joyride.bdd`, runner `CucumberIT` |
-| End-to-end | Playwright for Java (`e2e` profile) | `src/e2e/java`, `*E2EIT.java`; none yet *(planned)* |
+| End-to-end | Playwright for Java (`e2e` profile) | `src/e2e/java/ua/tqs/joyride/e2e`, `*E2EIT.java` |
 | Load | k6 (`grafana/k6` image, Docker Compose profile `loadtest`) | `src/test/k6`, `slo<N>-<name>.js`; shared code in `lib/` |
 | Web UI | Vitest, Testing Library, jsdom | `projI/frontend/src/**/*.test.ts(x)`, set up in `vitest.config.ts` and `src/test/` |
 
@@ -45,7 +45,7 @@ Run Maven from `projI/backend/`. Integration tests need Docker.
 | `./mvnw verify -Pe2e` | End-to-end tests, after `docker compose up -d` in `projI/` |
 
 - `./mvnw verify` without `clean` can pick up stale files left in `target/` by another branch (for example, a feature file that no longer exists, which fails with undefined steps). Use `./mvnw clean verify` after switching branches.
-- End-to-end tests use `http://localhost` by default (override with `-De2e.baseUrl=...`). They do not count towards coverage. Install the browser once:
+- End-to-end tests use `http://localhost` by default (override with `-De2e.baseUrl=...`, or `-De2e.headless=false` to watch the browser) and read `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD` and `STRIPE_WEBHOOK_SECRET` from the environment or `projI/.env` (with `JOYRIDE_BACKEND_CLIENT_SECRET` set for Compose). Failing runs save Playwright traces to `target/playwright-traces/`. They do not count towards coverage. Install the browser once:
   `./mvnw -Pe2e test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`
 - Web UI, from `projI/frontend/`: `npm run lint`, `npm run typecheck` and `npm test`. CI does not run them yet *(planned)*.
 - Load tests: `docker compose --profile loadtest run --rm k6 run <script>.js` in `projI/`; see [Load tests](#load-tests).
@@ -159,7 +159,7 @@ Do not rename the workflow: `ai-triage.yml` depends on its name.
 | `container-scan` | Builds `projI/backend/Dockerfile` and scans the image with Trivy | PRs and pushes to `dev` or `main` |
 | `xray-script-test` | Tests of the Xray import script | PRs and pushes to `dev` or `main` |
 | `xray-import` | Cucumber results into Xray; only warns when Xray or Jira are down | Pushes to `dev` or `main` (a manual run is a dry run) |
-| `e2e` | Playwright against Docker Compose; skips while there are no tests | Pushes to `main` and manual runs |
+| `e2e` | Playwright against Docker Compose; publishes `e2e-reports` (Failsafe reports and failure traces) | PRs and pushes to `dev` or `main`, and manual runs |
 | `publish-images` | Builds and pushes `backend`, `frontend` and `keycloak` images to GHCR (`sha-<commit>`, `latest`) | Pushes to `main` after all quality and security checks pass |
 
 ### Delivery and runner workflows

@@ -1,0 +1,129 @@
+package ua.tqs.joyride.e2e.pages;
+
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.AriaRole;
+import com.microsoft.playwright.options.SelectOption;
+
+/**
+ * Page object for operator screens: dashboard ({@code /operator/dashboard}), trips and trip assignment
+ * ({@code /operator/trips/$tripId}), fleet vehicles ({@code /operator/vehicles}) and maintenance tickets
+ * ({@code /operator/maintenance}). Holds locators and actions only; assertions belong in tests (TP04).
+ */
+public final class OperatorPages {
+
+    private final Page page;
+
+    public OperatorPages(Page page) {
+        this.page = page;
+    }
+
+    public Locator operatorNav() {
+        return page.getByRole(AriaRole.NAVIGATION, new Page.GetByRoleOptions().setName("Operator area"));
+    }
+
+    public void navigateTo(String pageLabel) {
+        operatorNav().getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName(pageLabel).setExact(true))
+                .click();
+    }
+
+    public Locator atAGlanceList() {
+        return page.getByRole(AriaRole.LIST, new Page.GetByRoleOptions().setName("At a glance"));
+    }
+
+    public Locator atAGlanceCard(String label) {
+        return atAGlanceList()
+                .getByRole(AriaRole.LINK)
+                .filter(new Locator.FilterOptions().setHasText(label));
+    }
+
+    public Locator upcomingTripsSection() {
+        return page.locator("#future-trips");
+    }
+
+    /** Opens a trip's details page by clicking its title link on the dashboard or trips list. */
+    public void openTripByTitle(String tripTitle) {
+        page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(tripTitle).setExact(true)).click();
+    }
+
+    public Locator crewCard() {
+        return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName("Vehicle and driver"));
+    }
+
+    /** Opens the assignment dialog on a scheduled trip, chooses {@code vehicleId} and {@code driverId}, and saves. */
+    public void assignVehicleAndDriver(String tripTitle, String vehicleId, String driverId) {
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Assign").setExact(true)).click();
+        Locator dialog = page.getByRole(
+                AriaRole.DIALOG,
+                new Page.GetByRoleOptions().setName("Vehicle and driver of " + tripTitle));
+        dialog.getByLabel("Vehicle").selectOption(new SelectOption().setValue(vehicleId));
+        dialog.getByLabel("Driver").selectOption(new SelectOption().setValue(driverId));
+        dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save").setExact(true)).click();
+    }
+
+    /** Opens a maintenance ticket for {@code vehicleCode} on {@code /operator/vehicles} with the chosen priority. */
+    public void openMaintenanceTicket(
+            String vehicleCode, String title, String description, String priorityLabel) {
+        page.getByRole(
+                        AriaRole.BUTTON,
+                        new Page.GetByRoleOptions()
+                                .setName("Open a maintenance ticket for " + vehicleCode)
+                                .setExact(true))
+                .click();
+        Locator dialog = page.getByRole(
+                AriaRole.DIALOG,
+                new Page.GetByRoleOptions().setName("Open a maintenance ticket for " + vehicleCode));
+        dialog.getByLabel("Title").fill(title);
+        if (description != null && !description.isBlank()) {
+            dialog.getByLabel("Description", new Locator.GetByLabelOptions().setExact(false)).fill(description);
+        }
+        dialog.getByRole(AriaRole.RADIO, new Locator.GetByRoleOptions().setName(priorityLabel)).check();
+        dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Open ticket").setExact(true)).click();
+    }
+
+    public Locator vehicleRow(String vehicleCode) {
+        return page.getByRole(AriaRole.ROW).filter(new Locator.FilterOptions().setHasText(vehicleCode));
+    }
+
+    public Locator ticketsSection() {
+        return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName("Maintenance tickets"));
+    }
+
+    public Locator ticketRow(String ticketTitle) {
+        return ticketsSection().getByRole(AriaRole.ROW).filter(new Locator.FilterOptions().setHasText(ticketTitle));
+    }
+
+    /** Ticks the "Assigned" checkbox for a ticket on {@code /operator/maintenance} (controlled asynchronously by the API). */
+    public void markTicketAssigned(String ticketTitle, String vehicleCode) {
+        String label = ticketTitle + " (" + vehicleCode + ") is assigned to a technician";
+        ticketsSection().getByRole(AriaRole.CHECKBOX, new Locator.GetByRoleOptions().setName(label).setExact(true))
+                .click();
+    }
+
+    /** Clicks "Start repair" for an assigned ticket on {@code /operator/maintenance}. */
+    public void startTicketRepair(String ticketTitle, String vehicleCode) {
+        String label = "Start repair: " + ticketTitle + " (" + vehicleCode + ")";
+        ticketsSection().getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName(label).setExact(true))
+                .click();
+    }
+
+    /** Closes an in-progress ticket as {@code Repaired} through {@code CloseTicketDialog}. */
+    public void closeTicketAsRepaired(String ticketTitle, String vehicleCode) {
+        String label = "Close ticket: " + ticketTitle + " (" + vehicleCode + ")";
+        ticketsSection().getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName(label).setExact(true))
+                .click();
+        Locator dialog = page.getByRole(
+                AriaRole.DIALOG,
+                new Page.GetByRoleOptions().setName("Close \"" + ticketTitle + "\"?"));
+        dialog.getByRole(AriaRole.RADIO, new Locator.GetByRoleOptions().setName("Repaired")).check();
+        dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Close ticket").setExact(true))
+                .click();
+    }
+
+    /** Filters {@code /operator/maintenance} by ticket state (e.g. {@code "Closed"}). */
+    public void filterTicketsByState(String stateButtonLabel) {
+        page.getByRole(AriaRole.GROUP, new Page.GetByRoleOptions().setName("Filter by state"))
+                .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName(stateButtonLabel).setExact(true))
+                .click();
+    }
+}

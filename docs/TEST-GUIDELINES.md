@@ -127,7 +127,7 @@ Use the narrowest context that can answer the question.
 
 ### Browser tests with Playwright (TP04)
 
-There are no end-to-end tests yet *(planned)*.
+End-to-end journey tests live in `projI/backend/src/e2e/java/ua/tqs/joyride/e2e` (`*E2EIT.java`), sharing `support/BaseE2EIT`, `support/E2eApiFixtures` and page objects in `pages/`.
 
 - One test per user journey or acceptance criterion. If no defect would be caught only by it, move it down the pyramid.
 - Arrange the data through the API or a repository; act and assert through the UI. Each test arranges its own data, in a new browser context.

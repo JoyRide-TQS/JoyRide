@@ -48,7 +48,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
     │   └── src/
     │       ├── main/java/               # application code
     │       ├── main/resources/          # application*.properties; db/migration (Flyway), db/dev, db/demo and db/loadtest (data)
-    │       ├── e2e/java/                # end-to-end tests (*E2EIT.java) (planned)
+    │       ├── e2e/java/                # end-to-end tests (*E2EIT.java)
     │       └── test/
     │           ├── java/                # unit (*Test.java) and integration (*IT.java) tests; bdd/ has CucumberIT and steps
     │           ├── resources/features/  # Gherkin scenarios
@@ -74,7 +74,7 @@ The fleet telemetry simulator runs in its own container (Group 11's image), conf
 - Fleet telemetry: RabbitMQ with the MQTT plugin, Eclipse Paho MQTT client, Group 11's fleet simulator image.
 - Monitoring: Micrometer, Prometheus, Grafana, Loki and Grafana Alloy (`projI/monitoring/`).
 - Web UI: React, TypeScript, Vite, Tailwind.
-- Tests and quality: JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, Cucumber 8, Vitest, JaCoCo, SonarQube, OWASP Dependency-Check, Trivy, editorconfig-checker, k6 (load tests). Playwright tests are *(planned)*.
+- Tests and quality: JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, Cucumber 8, Playwright, Vitest, JaCoCo, SonarQube, OWASP Dependency-Check, Trivy, editorconfig-checker, k6 (load tests).
 
 ## Commands
 
@@ -86,6 +86,7 @@ Run Maven from `projI/backend/` with the wrapper (`./mvnw`), never a global Mave
 | `./mvnw spring-boot:run` | `projI/backend/` | Starts the API only |
 | `./mvnw test` | `projI/backend/` | Unit tests (no Docker) |
 | `./mvnw verify` | `projI/backend/` | Unit and integration tests and coverage check (needs Docker) |
+| `./mvnw verify -Pe2e` | `projI/backend/` | Playwright end-to-end tests against a running Compose stack |
 | `npm run lint`, `npm run typecheck`, `npm test` | `projI/frontend/` | Web UI checks (not run by CI yet) |
 | `docker compose --profile loadtest run --rm k6 run <script>.js` | `projI/` | One k6 load test (see docs/TESTING.md, "Load tests") |
 

@@ -1,1 +1,0 @@
-folder for end-to-end tests
