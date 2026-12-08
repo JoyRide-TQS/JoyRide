@@ -329,18 +329,25 @@ public final class E2eApiFixtures {
         AtomicReference<String> capturedCode = new AtomicReference<>();
         try (BrowserContext authContext = authContextFactory.get()) {
             Page authPage = authContext.newPage();
-            // Intercept the OIDC redirect before the React SPA loads and runs check-sso, which would strip or consume code=
+            // Block the React SPA bundle so keycloak-js never boots on the redirect target to consume or strip code=;
+            // Keycloak's own login theme assets live under /auth/resources/ and are unaffected.
+            authPage.route(baseUrl + "/assets/**", Route::abort);
             authPage.route(
                     url -> isPkceCallback(url, expectedRedirect),
                     route -> {
-                        capturedCode.compareAndSet(
-                                null,
-                                extractQueryParam(URI.create(route.request().url()).getRawQuery(), "code"));
+                        captureAuthorizationCode(route.request().url(), expectedRedirect, capturedCode);
                         route.fulfill(new Route.FulfillOptions()
                                 .setStatus(200)
                                 .setContentType("text/plain")
                                 .setBody("OK"));
                     });
+            // Playwright does not re-run page.route on HTTP 302 redirect targets from Keycloak's login POST, so also
+            // capture code= as soon as the main frame commits the redirected callback URL.
+            authPage.onFrameNavigated(frame -> {
+                if (frame == authPage.mainFrame()) {
+                    captureAuthorizationCode(frame.url(), expectedRedirect, capturedCode);
+                }
+            });
 
             KeycloakAuthPage keycloakAuth = new KeycloakAuthPage(authPage, baseUrl);
             authPage.navigate(authUrl);
@@ -351,6 +358,7 @@ public final class E2eApiFixtures {
             }
 
             authPage.waitForURL(url -> isPkceCallback(url, expectedRedirect));
+            captureAuthorizationCode(authPage.url(), expectedRedirect, capturedCode);
         }
 
         String authorizationCode = capturedCode.get();
@@ -373,20 +381,42 @@ public final class E2eApiFixtures {
         return tokenResponse.path("access_token");
     }
 
-    private static boolean isPkceCallback(String url, URI expectedRedirect) {
-        URI candidate = URI.create(url);
-        return expectedRedirect.getScheme().equalsIgnoreCase(candidate.getScheme())
-                && expectedRedirect.getAuthority().equalsIgnoreCase(candidate.getAuthority())
-                && expectedRedirect.getPath().equals(candidate.getPath())
-                && findQueryParam(candidate.getRawQuery(), "code") != null;
+    static void captureAuthorizationCode(
+            String url, URI expectedRedirect, AtomicReference<String> capturedCode) {
+        if (capturedCode.get() != null) {
+            return;
+        }
+        String code = extractPkceCode(url, expectedRedirect);
+        if (code != null) {
+            capturedCode.compareAndSet(null, code);
+        }
     }
 
-    private static String extractQueryParam(String rawQuery, String key) {
-        String value = findQueryParam(rawQuery, key);
-        if (value != null) {
-            return value;
+    static String extractPkceCode(String url, URI expectedRedirect) {
+        if (url == null || url.isBlank()) {
+            return null;
         }
-        throw new IllegalStateException("Missing '" + key + "' query parameter in redirect query: " + rawQuery);
+        URI candidate;
+        try {
+            candidate = URI.create(url);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        if (!expectedRedirect.getScheme().equalsIgnoreCase(candidate.getScheme())
+                || !expectedRedirect.getAuthority().equalsIgnoreCase(candidate.getAuthority())
+                || !expectedRedirect.getPath().equals(candidate.getPath())) {
+            return null;
+        }
+        String fromQuery = findQueryParam(candidate.getRawQuery(), "code");
+        if (fromQuery != null && !fromQuery.isBlank()) {
+            return fromQuery;
+        }
+        String fromFragment = findQueryParam(candidate.getRawFragment(), "code");
+        return (fromFragment != null && !fromFragment.isBlank()) ? fromFragment : null;
+    }
+
+    static boolean isPkceCallback(String url, URI expectedRedirect) {
+        return extractPkceCode(url, expectedRedirect) != null;
     }
 
     private static String findQueryParam(String rawQuery, String key) {

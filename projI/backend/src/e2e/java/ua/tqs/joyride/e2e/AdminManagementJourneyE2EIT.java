@@ -32,7 +32,8 @@ class AdminManagementJourneyE2EIT extends BaseE2EIT {
     private static final double HEALTH_REFRESH_TIMEOUT_MS = 40_000;
     private static final Pattern HEALTHY_BANNER =
             Pattern.compile("Every component (is up|answers, but some are slow)\\.");
-    private static final Pattern ANSWERING_COMPONENT = Pattern.compile("\\b(Up|Degraded)\\b");
+    // Playwright's containsText concatenates <th>, <HealthBadge> and <time> textContent without spaces ("Backend APIUpfor 1 min…")
+    static final Pattern ANSWERING_COMPONENT = Pattern.compile("(Up|Degraded)\\s*for\\b");
 
     @Test
     @DisplayName("Admin registers a company with its first operator, checks system health, and the operator logs in")
