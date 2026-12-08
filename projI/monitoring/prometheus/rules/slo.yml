@@ -70,3 +70,16 @@ groups:
           slo: SLO8
         annotations:
           summary: "p95 of GET /api/v1/company/dashboard is {{ $value | humanizeDuration }} (SLO8: under 800 ms)"
+
+      # Time from a vehicle's reading (its timestamp) to its state on the platform, recorded by TelemetryService
+      # (SCRUM-264). No dashboard panel yet. It includes the clock difference between the simulator and the backend.
+      - alert: TelemetryDelayHigh
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(joyride_telemetry_delay_seconds_bucket{job="joyride-backend"}[5m]))) > 5
+          and on() sum(rate(joyride_telemetry_delay_seconds_count{job="joyride-backend"}[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+          slo: SLO2
+        annotations:
+          summary: "p95 from a vehicle's reading to its state is {{ $value | humanizeDuration }} (SLO2: under 5 s)"

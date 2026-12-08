@@ -6,12 +6,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.company;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestUsers.operator;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.dto.operator.HubRequest;
 import ua.tqs.joyride.dto.operator.HubResponse;
@@ -33,9 +35,7 @@ import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.operator.HubService;
 import ua.tqs.joyride.repository.TripRepository;
 
@@ -140,7 +140,7 @@ class HubServiceTest {
 
         @Test
         void refusesAUserWhoIsNotAnOperator() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
+            when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
             assertThatThrownBy(() -> service.createHub(request("Aveiro Hub", 10, NINE, SEVEN_PM)))
                     .isInstanceOf(ForbiddenException.class);
@@ -297,7 +297,7 @@ class HubServiceTest {
 
         @Test
         void refusesToListHubsForAUserWhoIsNotAnOperator() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
+            when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
             assertThatThrownBy(() -> service.listHubs()).isInstanceOf(ForbiddenException.class);
         }
@@ -355,7 +355,7 @@ class HubServiceTest {
 
     private void loggedInAsOperatorOf(Company company) {
         when(currentUser.currentUser())
-                .thenReturn(new CurrentUser(USER_ID, company.getId(), Set.of(Role.OPERATOR)));
+                .thenReturn(operator(USER_ID, company));
     }
 
     private static HubRequest request(String name, int maxVehicles, LocalTime opening, LocalTime closing) {
@@ -363,16 +363,8 @@ class HubServiceTest {
                 new BigDecimal("-8.653800"), maxVehicles, opening, closing);
     }
 
-    private static Company company() {
-        Company company = new Company();
-        ReflectionTestUtils.setField(company, "id", UUID.randomUUID());
-        company.setName("Synthetic Company");
-        return company;
-    }
-
     private static Hub hub(Company company, String name, int maxVehicles) {
-        Hub hub = new Hub();
-        ReflectionTestUtils.setField(hub, "id", UUID.randomUUID());
+        Hub hub = withId(new Hub());
         hub.setName(name);
         hub.setAddress("1 Synthetic Street");
         hub.setLatitude(new BigDecimal("40.640600"));

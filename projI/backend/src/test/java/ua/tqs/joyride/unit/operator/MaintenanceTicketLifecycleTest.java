@@ -9,7 +9,6 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -90,36 +89,18 @@ class MaintenanceTicketLifecycleTest {
                     .hasMessage("The ticket is already " + state + ".");
         }
 
-        @Test
-        void aTicketInProgressCannotBeCancelled() { // the PO's diagram: only OPEN or ASSIGNED
-            assertThatThrownBy(() -> MaintenanceTicketLifecycle.ensureCanChange(
-                    MaintenanceTicketState.IN_PROGRESS, MaintenanceTicketState.CANCELLED))
+        /** The PO's diagram: only an OPEN or ASSIGNED ticket can be cancelled. */
+        @ParameterizedTest(name = "{0} to {1}: {2}")
+        @CsvSource(delimiter = '|', value = {
+            "IN_PROGRESS | CANCELLED   | Only an open or assigned ticket can be cancelled; this ticket is IN_PROGRESS.",
+            "OPEN        | IN_PROGRESS | Only an assigned ticket can be started; this ticket is OPEN.",
+            "IN_PROGRESS | OPEN        | Only an assigned ticket can be unassigned; this ticket is IN_PROGRESS.",
+            "IN_PROGRESS | ASSIGNED    | Only an open ticket can be assigned; this ticket is IN_PROGRESS."
+        })
+        void saysWhyTheChangeIsRefused(MaintenanceTicketState from, MaintenanceTicketState to, String message) {
+            assertThatThrownBy(() -> MaintenanceTicketLifecycle.ensureCanChange(from, to))
                     .isInstanceOf(BusinessRuleException.class)
-                    .hasMessage("Only an open or assigned ticket can be cancelled; this ticket is IN_PROGRESS.");
-        }
-
-        @Test
-        void onlyAnAssignedTicketCanStart() {
-            assertThatThrownBy(() -> MaintenanceTicketLifecycle.ensureCanChange(
-                    MaintenanceTicketState.OPEN, MaintenanceTicketState.IN_PROGRESS))
-                    .isInstanceOf(BusinessRuleException.class)
-                    .hasMessage("Only an assigned ticket can be started; this ticket is OPEN.");
-        }
-
-        @Test
-        void aTicketInProgressCannotBeUnassigned() {
-            assertThatThrownBy(() -> MaintenanceTicketLifecycle.ensureCanChange(
-                    MaintenanceTicketState.IN_PROGRESS, MaintenanceTicketState.OPEN))
-                    .isInstanceOf(BusinessRuleException.class)
-                    .hasMessage("Only an assigned ticket can be unassigned; this ticket is IN_PROGRESS.");
-        }
-
-        @Test
-        void aTicketInProgressCannotBeAssignedAgain() {
-            assertThatThrownBy(() -> MaintenanceTicketLifecycle.ensureCanChange(
-                    MaintenanceTicketState.IN_PROGRESS, MaintenanceTicketState.ASSIGNED))
-                    .isInstanceOf(BusinessRuleException.class)
-                    .hasMessage("Only an open ticket can be assigned; this ticket is IN_PROGRESS.");
+                    .hasMessage(message);
         }
     }
 

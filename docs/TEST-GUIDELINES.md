@@ -95,6 +95,7 @@ The `TP` references are the TQS lectures these rules come from.
 - Verify order only when a rule promises it.
 - Keep Mockito's strict stubs: remove an unused stub instead of using `lenient()`.
 - A stub answers only what the real collaborator could answer. Avoid mocks that return mocks, and tests that only exercise the mock.
+- Build entities and logged-in users in unit tests with `unit/support/TestEntities` and `TestUsers`, instead of local `ReflectionTestUtils` helpers. Add a missing builder there. (Integration tests use `support/ApiFixtures`.)
 - Don't mock what you don't own: double our port, and test its adapter in an integration test.
 - A double is an assumption: an integration test must check it.
 - When a verification fails, check the expectation against the rule before changing either. Never loosen it just to pass.
@@ -126,7 +127,7 @@ Use the narrowest context that can answer the question.
 
 ### Browser tests with Playwright (TP04)
 
-There are no end-to-end tests yet *(planned)*.
+End-to-end journey tests live in `projI/backend/src/e2e/java/ua/tqs/joyride/e2e` (`*E2EIT.java`), sharing `support/BaseE2EIT`, `support/E2eApiFixtures` and page objects in `pages/`.
 
 - One test per user journey or acceptance criterion. If no defect would be caught only by it, move it down the pyramid.
 - Arrange the data through the API or a repository; act and assert through the UI. Each test arranges its own data, in a new browser context.

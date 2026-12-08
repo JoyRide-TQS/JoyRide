@@ -7,6 +7,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestUsers.operator;
 
 import java.time.Instant;
 import java.util.List;
@@ -30,9 +32,7 @@ import ua.tqs.joyride.entity.tourist.ProblemReport;
 import ua.tqs.joyride.exception.ForbiddenException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.tourist.ProblemReportRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.operator.CompanyProblemReportService;
 
 /**
@@ -123,8 +123,7 @@ class CompanyProblemReportServiceTest {
     // ----- Helpers -----
 
     private void logInAsOperatorOf(UUID companyId) {
-        when(currentUser.currentUser()).thenReturn(new CurrentUser(OPERATOR_ID, companyId,
-                Set.of(Role.OPERATOR)));
+        when(currentUser.currentUser()).thenReturn(operator(OPERATOR_ID, companyId));
     }
 
     private static CompanyProblemReportResponse expected(ProblemReport report, boolean read) {
@@ -134,27 +133,22 @@ class CompanyProblemReportServiceTest {
     }
 
     private static ProblemReport report(String description, Instant at) {
-        Vehicle vehicle = new Vehicle();
-        ReflectionTestUtils.setField(vehicle, "id", UUID.randomUUID());
+        Vehicle vehicle = withId(new Vehicle());
         vehicle.setCode("BUS-01");
         Company company = new Company();
         ReflectionTestUtils.setField(company, "id", COMPANY_ID);
         vehicle.setCompany(company);
         // The trip got another vehicle later: the report keeps its own
-        Vehicle other = new Vehicle();
-        ReflectionTestUtils.setField(other, "id", UUID.randomUUID());
+        Vehicle other = withId(new Vehicle());
         other.setCode("BUS-02");
-        Trip trip = new Trip();
-        ReflectionTestUtils.setField(trip, "id", UUID.randomUUID());
+        Trip trip = withId(new Trip());
         trip.setTitle("Ria at dawn");
         trip.setVehicle(other);
-        Booking booking = new Booking();
-        ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
+        Booking booking = withId(new Booking());
         booking.setCode("BK-1");
         booking.setTrip(trip);
 
-        ProblemReport report = new ProblemReport();
-        ReflectionTestUtils.setField(report, "id", UUID.randomUUID());
+        ProblemReport report = withId(new ProblemReport());
         report.setVehicle(vehicle);
         report.setBooking(booking);
         report.setDescription(description);

@@ -8,10 +8,9 @@
 #   dependency-check  OWASP Dependency-Check on the Maven dependencies (fails on CVSS >= 7)
 #   container-scan    builds the backend Docker image and scans it with Trivy (fails on HIGH/CRITICAL)
 #   xray-script-test  tests of projI/import-to-xray.ps1 against an imitation of Xray and Jira
+#   e2e               Playwright end-to-end tests of the web UI against the Docker Compose stack
 # Push to dev or main only (a manual run only does a dry run of it):
 #   xray-import       Cucumber results imported into Xray, in the active Jira sprint (never fails the run)
-# Push to main or manual run only:
-#   e2e               Playwright end-to-end tests of the web UI against the Docker Compose stack
 # Push to main only (after all quality and security jobs pass):
 #   publish-images    builds and pushes backend, frontend and keycloak images to GHCR (sha-<commit> and latest)
 #
@@ -277,12 +276,12 @@ jobs:
             joyride-backend:${{ github.sha }}
 
   # Playwright (end-to-end tests of the web UI): starts the whole application with Docker Compose
-  # and drives it in a headless Chromium. Not on every build: only on push to main or a manual run.
+  # and drives it in a headless Chromium on pull requests, pushes to dev or main, and manual runs.
   e2e:
     name: End-to-end tests (Playwright)
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: ${{ env.BACKEND_DIR }}
@@ -306,18 +305,46 @@ jobs:
           java-version: '21'
           cache: maven
 
-      # Docker Compose: database, backend, frontend and the reverse proxy in front of them (projI/docker-compose.yaml).
+      # Ephemeral per-run credentials shared by Docker Compose, keycloak-init and the Playwright JVM.
+      - name: Generate ephemeral E2E configuration
+        if: steps.tests.outputs.present == 'true'
+        run: |
+          {
+            echo "KEYCLOAK_ADMIN_USER=admin"
+            echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)"
+            echo "JOYRIDE_ADMIN_EMAIL=e2e.admin@example.test"
+            echo "JOYRIDE_ADMIN_PASSWORD=$(openssl rand -hex 24)"
+            echo "JOYRIDE_BACKEND_CLIENT_SECRET=$(openssl rand -hex 32)"
+            echo "STRIPE_WEBHOOK_SECRET=$(openssl rand -hex 32)"
+            echo "JOYRIDE_PAYMENTS_GATEWAY=fake"
+            echo "JOYRIDE_EMAIL_GATEWAY=fake"
+            echo "PROMETHEUS_PORT=9090"
+            echo "GRAFANA_ADMIN_USER=admin"
+            echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)"
+            echo "RABBITMQ_USER=e2e"
+            echo "RABBITMQ_PASSWORD=$(openssl rand -hex 16)"
+            echo "JOYRIDE_TELEMETRY_ENABLED=false"
+          } >> "$GITHUB_ENV"
+
+      # Docker Compose: database, Keycloak (plus keycloak-init), backend, frontend and the reverse proxy in front of them.
       - name: Start the application
         if: steps.tests.outputs.present == 'true'
         working-directory: projI
         run: |
-          docker compose up -d --build --wait db backend frontend proxy
+          # The broker is not started, but Compose requires its user; a throwaway one, and no telemetry
+          export RABBITMQ_USER=e2e RABBITMQ_PASSWORD="$(openssl rand -hex 16)" JOYRIDE_TELEMETRY_ENABLED=false
+          docker compose up -d --build --wait db keycloak backend frontend
+          docker compose up --exit-code-from keycloak-init keycloak-init
+          docker compose up -d --no-deps proxy
           for i in $(seq 1 60); do
-            curl -sf http://localhost:8080/actuator/health > /dev/null && curl -sf http://localhost > /dev/null && exit 0
+            curl -sf http://localhost:8080/actuator/health > /dev/null \
+              && curl -sf http://localhost/auth/realms/joyride/.well-known/openid-configuration > /dev/null \
+              && curl -sf http://localhost > /dev/null \
+              && exit 0
             sleep 2
           done
           echo "::error::The application did not start."
-          docker compose logs backend frontend proxy
+          docker compose logs db keycloak keycloak-init backend frontend proxy
           exit 1
 
       # Playwright: downloads Chromium and the system libraries it needs.
@@ -332,12 +359,19 @@ jobs:
         if: steps.tests.outputs.present == 'true'
         run: ./mvnw -B -Pe2e verify -De2e.baseUrl=http://localhost
 
+      - name: Print application logs on failure
+        if: failure() && steps.tests.outputs.present == 'true'
+        working-directory: projI
+        run: docker compose logs --tail=200 keycloak keycloak-init backend frontend proxy
+
       - name: Upload end-to-end reports
         if: always() && steps.tests.outputs.present == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: e2e-reports
-          path: ${{ env.BACKEND_DIR }}/target/failsafe-reports/
+          path: |
+            ${{ env.BACKEND_DIR }}/target/failsafe-reports/
+            ${{ env.BACKEND_DIR }}/target/playwright-traces/
           if-no-files-found: ignore
           retention-days: 14
 

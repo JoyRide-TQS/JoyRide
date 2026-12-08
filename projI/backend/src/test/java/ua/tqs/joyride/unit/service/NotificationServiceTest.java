@@ -6,12 +6,13 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -19,7 +20,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.NotificationResponse;
@@ -33,9 +33,7 @@ import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
 import ua.tqs.joyride.repository.admin.AdminRepository;
 import ua.tqs.joyride.repository.NotificationRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.NotificationService;
 
 /**
@@ -99,7 +97,7 @@ class NotificationServiceTest {
     @Test
     void listsTheNotificationsOfTheLoggedInUserNewestFirst() {
         UUID userId = UUID.randomUUID();
-        when(currentUser.currentUser()).thenReturn(new CurrentUser(userId, null, Set.of(Role.TOURIST)));
+        when(currentUser.currentUser()).thenReturn(tourist(userId));
         Trip trip = withId(new Trip());
         Notification newer = notification(trip, NotificationType.TRIP_CANCELLED, "Cancelled.", NOW);
         Notification older = notification(trip, NotificationType.TRIP_RESCHEDULED, "Rescheduled.",
@@ -118,7 +116,7 @@ class NotificationServiceTest {
     @Test
     void marksMyNotificationAsRead() {
         UUID userId = UUID.randomUUID();
-        when(currentUser.currentUser()).thenReturn(new CurrentUser(userId, null, Set.of(Role.TOURIST)));
+        when(currentUser.currentUser()).thenReturn(tourist(userId));
         Notification mine = notification(withId(new Trip()), NotificationType.TRIP_CANCELLED, "Cancelled.", NOW);
         when(notifications.findByIdAndUserId(mine.getId(), userId)).thenReturn(Optional.of(mine));
 
@@ -131,7 +129,7 @@ class NotificationServiceTest {
     void aNotificationThatIsNotMineIsNotFound() {
         UUID userId = UUID.randomUUID();
         UUID id = UUID.randomUUID();
-        when(currentUser.currentUser()).thenReturn(new CurrentUser(userId, null, Set.of(Role.TOURIST)));
+        when(currentUser.currentUser()).thenReturn(tourist(userId));
         when(notifications.findByIdAndUserId(id, userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.markRead(id)).isInstanceOf(ResourceNotFoundException.class);
@@ -150,10 +148,5 @@ class NotificationServiceTest {
         Admin admin = new Admin();
         admin.setUser(user);
         return admin;
-    }
-
-    private static <T> T withId(T entity) {
-        ReflectionTestUtils.setField(entity, "id", UUID.randomUUID());
-        return entity;
     }
 }

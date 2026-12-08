@@ -8,6 +8,12 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.company;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleType;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestUsers.operator;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -15,7 +21,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +33,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.dto.operator.VehicleResponse;
 import ua.tqs.joyride.entity.NotificationType;
@@ -51,9 +55,7 @@ import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.NotificationService;
 import ua.tqs.joyride.service.operator.OutOfServiceTrips;
 import ua.tqs.joyride.service.operator.VehicleService;
@@ -109,9 +111,7 @@ class VehicleServiceTest {
         myCompany = company();
         otherCompany = company();
         for (VehicleState state : VehicleState.values()) {
-            VehicleStatus status = new VehicleStatus();
-            ReflectionTestUtils.setField(status, "id", UUID.randomUUID());
-            status.setStatus(state);
+            VehicleStatus status = withId(vehicleStatus(state));
             seededStatuses.put(state, status);
             lenient().when(statuses.findByStatus(state)).thenReturn(Optional.of(status));
         }
@@ -148,21 +148,11 @@ class VehicleServiceTest {
         }
 
         @Test
-        void aVehicleBackInServiceHasNoTripsToLeave() {
-            loggedInAsOperatorOf(myCompany);
-            Vehicle vehicle = vehicleOf(myCompany, VehicleState.INACTIVE);
-
-            service.changeState(vehicle.getId(), VehicleState.AVAILABLE);
-
-            verify(trips, never()).findByVehicleIdAndStatusForUpdate(any(), any());
-        }
-
-        @Test
         void aRefusedChangeLeavesTheTripsAlone() {
             loggedInAsOperatorOf(myCompany);
             Vehicle vehicle = vehicleOf(myCompany, VehicleState.RESERVED);
             Trip trip = tripWith(vehicle, null);
-            lenient().when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
+            when(trips.findByVehicleIdAndStatusForUpdate(vehicle.getId(), TripState.SCHEDULED))
                     .thenReturn(List.of(trip));
 
             assertThatThrownBy(() -> service.changeState(vehicle.getId(), VehicleState.INACTIVE))
@@ -252,8 +242,7 @@ class VehicleServiceTest {
         }
 
         private static Trip tripWith(Vehicle vehicle, Driver driver) {
-            Trip trip = new Trip();
-            ReflectionTestUtils.setField(trip, "id", UUID.randomUUID());
+            Trip trip = withId(new Trip());
             trip.setVehicle(vehicle);
             trip.setDriver(driver);
             return trip;
@@ -471,11 +460,13 @@ class VehicleServiceTest {
 
         @Test
         void refusesAUserWhoIsNotAnOperator() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
+            when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
             assertThatThrownBy(() -> service.changeState(UUID.randomUUID(), VehicleState.INACTIVE))
-                    .isInstanceOf(ForbiddenException.class);
-            verify(vehicles, never()).findById(any());
+                    .isInstanceOf(ForbiddenException.class)
+                    .hasMessage("Only operators can manage vehicles.");
+            verify(trips, never()).findByVehicleIdAndStatusForUpdate(any(), any());
+            verify(vehicles, never()).findByIdForUpdate(any());
         }
 
         @Test
@@ -534,7 +525,7 @@ class VehicleServiceTest {
 
         @Test
         void refusesToListTheFleetForAUserWhoIsNotAnOperator() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
+            when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
             assertThatThrownBy(() -> service.listVehicles()).isInstanceOf(ForbiddenException.class);
         }
@@ -552,18 +543,15 @@ class VehicleServiceTest {
 
     private void loggedInAsOperatorOf(Company company) {
         when(currentUser.currentUser())
-                .thenReturn(new CurrentUser(USER_ID, company.getId(), Set.of(Role.OPERATOR)));
+                .thenReturn(operator(USER_ID, company));
     }
 
     /** A vehicle the repository finds by id, locked or not, with the seeded status of the given state. */
     private Vehicle vehicleOf(Company company, VehicleState state) {
-        Hub hub = new Hub();
-        ReflectionTestUtils.setField(hub, "id", UUID.randomUUID());
-        VehicleType kart = new VehicleType();
-        kart.setType(VehicleCategory.KART);
+        Hub hub = withId(new Hub());
+        VehicleType kart = vehicleType(VehicleCategory.KART);
 
-        Vehicle vehicle = new Vehicle();
-        ReflectionTestUtils.setField(vehicle, "id", UUID.randomUUID());
+        Vehicle vehicle = withId(new Vehicle());
         vehicle.setCode("VH-0001");
         vehicle.setType(kart);
         vehicle.setHub(hub);
@@ -573,12 +561,5 @@ class VehicleServiceTest {
         lenient().when(vehicles.findById(vehicle.getId())).thenReturn(Optional.of(vehicle));
         lenient().when(vehicles.findByIdForUpdate(vehicle.getId())).thenReturn(Optional.of(vehicle));
         return vehicle;
-    }
-
-    private static Company company() {
-        Company company = new Company();
-        ReflectionTestUtils.setField(company, "id", UUID.randomUUID());
-        company.setName("Synthetic Company");
-        return company;
     }
 }

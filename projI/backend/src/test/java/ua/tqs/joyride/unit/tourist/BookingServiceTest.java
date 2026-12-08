@@ -9,6 +9,12 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.bookingStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.tripStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleType;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestEntities.withIdIfMissing;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -16,7 +22,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -29,7 +34,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.tourist.BookingDetailsResponse;
@@ -47,7 +51,6 @@ import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleType;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
-import ua.tqs.joyride.entity.tourist.BookingStatus;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
@@ -55,9 +58,7 @@ import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.tourist.BookingService;
 import ua.tqs.joyride.service.operator.RulesOfUse;
 
@@ -93,10 +94,11 @@ class BookingServiceTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(currentUser.currentUser()).thenReturn(new CurrentUser(TOURIST_ID, null, Set.of(Role.TOURIST)));
-        lenient().when(statuses.findByStatus(any())).thenAnswer(call -> Optional.of(status(call.getArgument(0))));
+        lenient().when(currentUser.currentUser()).thenReturn(tourist(TOURIST_ID));
+        lenient().when(statuses.findByStatus(any()))
+                .thenAnswer(call -> Optional.of(bookingStatus(call.getArgument(0))));
         lenient().when(tourists.getReferenceById(TOURIST_ID)).thenReturn(new Tourist());
-        lenient().when(bookings.save(any(Booking.class))).thenAnswer(call -> withId(call.getArgument(0)));
+        lenient().when(bookings.save(any(Booking.class))).thenAnswer(call -> withIdIfMissing(call.getArgument(0)));
         service = newService();
     }
 
@@ -199,21 +201,14 @@ class BookingServiceTest {
             assertThat(service.book(new BookingRequest(trip.getId(), 4)).seats()).isEqualTo(4);
         }
 
-        @Test
-        void cannotBookMoreSeatsThanAreLeft() {
-            Trip trip = trip(VehicleCategory.MOLICEIRO, 10, NOW.plus(Duration.ofHours(2)));
-            seatsHeld(trip, 6);
-
-            assertRefused(() -> service.book(new BookingRequest(trip.getId(), 5)), "Only 4 seats left");
-        }
-
         /** BR11, AC4: the tourist who loses the race for the last seat is told there are none left. */
-        @Test
-        void fullTripIsRefusedWithNoSeatsLeft() {
+        @ParameterizedTest(name = "{0} of 10 seats held, {1} asked: {2}")
+        @CsvSource({"6, 5, Only 4 seats left", "10, 1, No seats left"})
+        void cannotBookMoreSeatsThanAreLeft(int held, int asked, String reason) {
             Trip trip = trip(VehicleCategory.MOLICEIRO, 10, NOW.plus(Duration.ofHours(2)));
-            seatsHeld(trip, 10);
+            seatsHeld(trip, held);
 
-            assertRefused(() -> service.book(new BookingRequest(trip.getId(), 1)), "No seats left");
+            assertRefused(() -> service.book(new BookingRequest(trip.getId(), asked)), reason);
         }
 
         /** The seat count is read with the trip locked, so two bookings of the last seat cannot both succeed. */
@@ -310,7 +305,7 @@ class BookingServiceTest {
         /** A paid booking cannot change: the tourist cancels it and books again. */
         @Test
         void paidBookingCannotGetMoreSeats() {
-            booking.setStatus(status(BookingState.CONFIRMED));
+            booking.setStatus(bookingStatus(BookingState.CONFIRMED));
 
             assertRefused(() -> service.addSeats(booking.getId(), 3), "cancel");
         }
@@ -353,8 +348,7 @@ class BookingServiceTest {
             Hub hub = new Hub();
             hub.setName("Aveiro Station");
             trip.setHub(hub);
-            Itinerary itinerary = new Itinerary();
-            ReflectionTestUtils.setField(itinerary, "id", UUID.randomUUID());
+            Itinerary itinerary = withId(new Itinerary());
             Booking booking = myBooking(trip, 2, BookingState.PENDING_PAYMENT, NOW);
             booking.setItinerary(itinerary);
             when(bookings.findAllOfTourist(TOURIST_ID)).thenReturn(List.of(booking));
@@ -450,15 +444,12 @@ class BookingServiceTest {
 
     /** A scheduled trip, locked by the service when it is read, with no seat held yet unless a test says so. */
     private Trip trip(VehicleCategory vehicleType, int capacity, Instant start) {
-        VehicleType type = new VehicleType();
-        type.setType(vehicleType);
+        VehicleType type = vehicleType(vehicleType);
         Vehicle vehicle = new Vehicle();
         vehicle.setType(type);
-        TripStatus scheduled = new TripStatus();
-        scheduled.setStatus(TripState.SCHEDULED);
+        TripStatus scheduled = tripStatus(TripState.SCHEDULED);
 
-        Trip trip = new Trip();
-        ReflectionTestUtils.setField(trip, "id", UUID.randomUUID());
+        Trip trip = withId(new Trip());
         trip.setCompany(new Company());
         trip.setVehicle(vehicle);
         trip.setDriver(new Driver());
@@ -475,28 +466,14 @@ class BookingServiceTest {
     }
 
     private Booking myBooking(Trip trip, int seats, BookingState state, Instant createdAt) {
-        Booking booking = new Booking();
-        ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
+        Booking booking = withId(new Booking());
         booking.setTrip(trip);
         booking.setSeats(seats);
         booking.setPrice(PRICE.multiply(BigDecimal.valueOf(seats)));
-        booking.setStatus(status(state));
+        booking.setStatus(bookingStatus(state));
         booking.setCreatedAt(createdAt);
         lenient().when(bookings.findByIdAndTouristUserId(booking.getId(), TOURIST_ID))
                 .thenReturn(Optional.of(booking));
-        return booking;
-    }
-
-    private static BookingStatus status(BookingState state) {
-        BookingStatus status = new BookingStatus();
-        status.setStatus(state);
-        return status;
-    }
-
-    private static Booking withId(Booking booking) {
-        if (booking.getId() == null) {
-            ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
-        }
         return booking;
     }
 

@@ -1,0 +1,321 @@
+package ua.tqs.joyride.adapter.telemetry;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+import org.eclipse.paho.client.mqttv3.IMqttActionListener;
+import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken;
+import org.eclipse.paho.client.mqttv3.IMqttToken;
+import org.eclipse.paho.client.mqttv3.MqttAsyncClient;
+import org.eclipse.paho.client.mqttv3.MqttCallbackExtended;
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
+import org.eclipse.paho.client.mqttv3.MqttException;
+import org.eclipse.paho.client.mqttv3.MqttMessage;
+import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.SmartLifecycle;
+
+import ua.tqs.joyride.config.TelemetryProperties;
+import ua.tqs.joyride.service.telemetry.TelemetryPort;
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters.Kind;
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters.Outcome;
+import ua.tqs.joyride.service.telemetry.VehicleFaultEvent;
+import ua.tqs.joyride.service.telemetry.VehicleReading;
+
+/**
+ * The telemetry adapter (SCRUM-264): subscribes to the fleet simulator's telemetry and events on the MQTT broker
+ * (RabbitMQ) and hands them to the {@link TelemetryPort}. Started with the application, after the services, when
+ * {@code joyride.telemetry.enabled} is true.
+ *
+ * <ul>
+ * <li>QoS 1 and a persistent session (same client id, no clean session): the broker keeps the events that arrive
+ * while the backend is stopped. Repeated messages are harmless: the port ignores what is not newer.</li>
+ * <li>The application starts even when the broker is down: the first connection is tried again every
+ * {@code reconnect-interval}, and Paho reconnects by itself after that. A subscription that fails, or that the broker
+ * refuses (SUBACK 0x80), is also tried again every {@code reconnect-interval}.</li>
+ * <li>A message is never allowed to break the connection: one that breaks the contract, or that cannot be recorded,
+ * is logged, counted and dropped. Recording is tried {@value #RECORD_ATTEMPTS} times, a little apart, to ride out a
+ * short failure (a lock timeout, a database restart); after a message fails every attempt, the next ones are tried
+ * once until one is recorded, so a long outage does not hold up Paho's thread. Paho acknowledges the message all the same, so one the backend
+ * still fails to record is lost, not delivered again: the vehicle's next reading (every 10 s) brings its state and
+ * its current fault back, but a fault from a reading has no severity until another event says.</li>
+ * </ul>
+ */
+public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtended {
+
+    private static final Logger log = LoggerFactory.getLogger(MqttTelemetryAdapter.class);
+    private static final int QOS = 1;
+    /** How many times a valid message is handed to the port before it is dropped, and the wait after each failure. */
+    static final int RECORD_ATTEMPTS = 3;
+    private static final long RECORD_BACKOFF_MILLIS = 100;
+    /** The granted QoS of a refused subscription, in MQTT 3.1.1's SUBACK. */
+    private static final int REFUSED = 0x80;
+
+    private final TelemetryProperties properties;
+    private final SimulatorMessages messages;
+    private final TelemetryPort port;
+    private final TelemetryMessageCounters counters;
+    private final Clock clock;
+    /** Created on each start, so the adapter can be stopped and started again. */
+    private volatile ScheduledExecutorService retries;
+
+    private MqttAsyncClient client;
+    private volatile boolean running;
+    /** Whether the last message the port was given failed every attempt: retries wait until one is recorded. */
+    private volatile boolean portFailing;
+    /** When the last valid message arrived, or the first connection was made if none has since. */
+    private volatile Instant lastActivityAt;
+
+    public MqttTelemetryAdapter(TelemetryProperties properties, SimulatorMessages messages, TelemetryPort port,
+            TelemetryMessageCounters counters, Clock clock) {
+        this.properties = properties;
+        this.messages = messages;
+        this.port = port;
+        this.counters = counters;
+        this.clock = clock;
+    }
+
+    @Override
+    public synchronized void start() {
+        try {
+            client = newClient(properties.brokerUrl(), properties.clientId());
+        } catch (MqttException e) {
+            throw new IllegalStateException("joyride.telemetry.broker-url is not a valid MQTT address", e);
+        }
+        client.setCallback(this);
+        retries = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("telemetry-connect").factory());
+        running = true;
+        connect();
+    }
+
+    /** The MQTT client; a test can hand over its own. */
+    protected MqttAsyncClient newClient(String brokerUrl, String clientId) throws MqttException {
+        return new MqttAsyncClient(brokerUrl, clientId, new MemoryPersistence());
+    }
+
+    @Override
+    public synchronized void stop() {
+        running = false;
+        if (retries != null) {
+            retries.shutdownNow();
+        }
+        if (client == null) {
+            return;
+        }
+        try {
+            if (client.isConnected()) {
+                client.disconnect().waitForCompletion(TimeUnit.SECONDS.toMillis(5));
+            }
+            client.close();
+        } catch (MqttException e) {
+            log.debug("Telemetry connection closed with reason code {}", e.getReasonCode());
+        }
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running;
+    }
+
+    public boolean isConnected() {
+        return client != null && client.isConnected();
+    }
+
+    /**
+     * When the last valid message from the simulator arrived, or the first connection was made if none has since;
+     * empty before the first connection. Reconnecting to the broker does not count: it says nothing of the simulator.
+     */
+    public Optional<Instant> lastActivityAt() {
+        return Optional.ofNullable(lastActivityAt);
+    }
+
+    private void connect() {
+        if (!running) {
+            return;
+        }
+        try {
+            client.connect(options(), null, new IMqttActionListener() {
+                @Override
+                public void onSuccess(IMqttToken token) {
+                    // connectComplete subscribes
+                }
+
+                @Override
+                public void onFailure(IMqttToken token, Throwable cause) {
+                    retryLater(cause);
+                }
+            });
+        } catch (MqttException e) {
+            retryLater(e);
+        }
+    }
+
+    private void retryLater(Throwable cause) {
+        if (!running) {
+            return;
+        }
+        int reasonCode = cause instanceof MqttException mqtt ? mqtt.getReasonCode() : -1;
+        log.warn("Message broker unreachable (reason code {}); trying again in {}", reasonCode,
+                properties.reconnectInterval());
+        retries.schedule(this::connect, properties.reconnectInterval().toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    private MqttConnectOptions options() {
+        MqttConnectOptions options = new MqttConnectOptions();
+        options.setCleanSession(false);
+        options.setAutomaticReconnect(true);
+        options.setConnectionTimeout(10);
+        options.setKeepAliveInterval(30);
+        if (properties.username() != null && !properties.username().isBlank()) {
+            options.setUserName(properties.username());
+            options.setPassword(properties.password() == null ? new char[0] : properties.password().toCharArray());
+        }
+        return options;
+    }
+
+    @Override
+    public void connectComplete(boolean reconnect, String serverUri) {
+        if (lastActivityAt == null) {
+            lastActivityAt = clock.instant();
+        }
+        log.info("Connected to the message broker{}", reconnect ? " again" : "");
+        subscribe();
+    }
+
+    private void subscribe() {
+        if (!running || !client.isConnected()) {
+            return;
+        }
+        String[] topics = messages.subscriptions();
+        int[] qos = new int[topics.length];
+        Arrays.fill(qos, QOS);
+        try {
+            client.subscribe(topics, qos, null, new IMqttActionListener() {
+                @Override
+                public void onSuccess(IMqttToken token) {
+                    if (Arrays.stream(token.getGrantedQos()).anyMatch(granted -> granted == REFUSED)) {
+                        subscribeLater("the broker refused it");
+                    } else {
+                        log.info("Subscribed to the fleet's telemetry and events");
+                    }
+                }
+
+                @Override
+                public void onFailure(IMqttToken token, Throwable cause) {
+                    subscribeLater(reasonOf(cause));
+                }
+            });
+        } catch (MqttException e) {
+            subscribeLater(reasonOf(e));
+        }
+    }
+
+    /** Until it subscribes, no vehicle is updated and the simulator is shown as down once it falls silent. */
+    private void subscribeLater(String reason) {
+        if (!running) {
+            return;
+        }
+        log.error("Could not subscribe to the fleet's telemetry ({}); trying again in {}", reason,
+                properties.reconnectInterval());
+        retries.schedule(this::subscribe, properties.reconnectInterval().toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    private static String reasonOf(Throwable cause) {
+        return cause instanceof MqttException mqtt ? "reason code " + mqtt.getReasonCode() : "no reason given";
+    }
+
+    @Override
+    public void connectionLost(Throwable cause) {
+        log.warn("Connection to the message broker lost; reconnecting");
+    }
+
+    @Override
+    public void messageArrived(String topic, MqttMessage message) {
+        handle(topic, message.getPayload());
+    }
+
+    @Override
+    public void deliveryComplete(IMqttDeliveryToken token) {
+        // the backend publishes nothing
+    }
+
+    /**
+     * Reads one message and hands it to the port; never throws, so the connection survives any message. Only a message
+     * that keeps the contract shows that the simulator is working, even if the port then cannot record it.
+     */
+    void handle(String topic, byte[] payload) {
+        Optional<String> kind = messages.kindOf(topic);
+        if (kind.isEmpty()) {
+            counters.increment(Kind.UNKNOWN, Outcome.INVALID);
+            log.warn("Telemetry message on unexpected topic {} dropped", printable(topic));
+            return;
+        }
+        Kind metricKind = SimulatorMessages.TELEMETRY.equals(kind.get()) ? Kind.READING : Kind.FAULT_EVENT;
+        try {
+            if (SimulatorMessages.TELEMETRY.equals(kind.get())) {
+                VehicleReading reading = messages.reading(topic, payload);
+                lastActivityAt = clock.instant();
+                recordWithRetries(() -> port.record(reading), topic);
+            } else {
+                Optional<VehicleFaultEvent> event = messages.faultEvent(topic, payload);
+                lastActivityAt = clock.instant();
+                if (event.isEmpty()) {
+                    counters.increment(metricKind, Outcome.IGNORED);
+                } else {
+                    recordWithRetries(() -> port.record(event.get()), topic);
+                }
+            }
+        } catch (InvalidTelemetryMessageException e) {
+            counters.increment(metricKind, Outcome.INVALID);
+            log.warn("Telemetry message on {} dropped: {}", printable(topic), e.getMessage());
+        } catch (RuntimeException e) {
+            counters.increment(metricKind, Outcome.FAILED);
+            log.error("Telemetry message on {} could not be recorded", printable(topic), e);
+        }
+    }
+
+    /**
+     * Hands the message to the port, again after a short wait when it fails (only once while the port keeps failing);
+     * throws the last failure.
+     */
+    private void recordWithRetries(Runnable record, String topic) {
+        int attempts = portFailing ? 1 : RECORD_ATTEMPTS;
+        for (int attempt = 1; ; attempt++) {
+            try {
+                record.run();
+                portFailing = false;
+                return;
+            } catch (RuntimeException e) {
+                if (attempt == attempts) {
+                    portFailing = true;
+                    throw e;
+                }
+                log.warn("Telemetry message on {} not recorded (attempt {} of {}); trying again", printable(topic),
+                        attempt, RECORD_ATTEMPTS);
+                pause(RECORD_BACKOFF_MILLIS * attempt, e);
+            }
+        }
+    }
+
+    private static void pause(long millis, RuntimeException failure) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw failure;
+        }
+    }
+
+    /** A topic comes from outside: only its safe characters, and not too many, go into a log line. */
+    private static String printable(String topic) {
+        String safe = topic.replaceAll("[^A-Za-z0-9/_+#-]", "?");
+        return safe.length() > 160 ? safe.substring(0, 160) : safe;
+    }
+}

@@ -13,6 +13,11 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.bookingStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.company;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestEntities.withIdIfMissing;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -21,7 +26,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -34,7 +38,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.tourist.PaymentDetailsResponse;
@@ -51,7 +54,6 @@ import ua.tqs.joyride.entity.payment.PaymentMethodType;
 import ua.tqs.joyride.entity.payment.PaymentStatus;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
-import ua.tqs.joyride.entity.tourist.BookingStatus;
 import ua.tqs.joyride.entity.tourist.Tourist;
 import ua.tqs.joyride.exception.BusinessRuleException;
 import ua.tqs.joyride.exception.ResourceNotFoundException;
@@ -62,9 +64,7 @@ import ua.tqs.joyride.repository.payment.PaymentRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.repository.tourist.TouristRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.payment.PaymentGatewayPort;
 import ua.tqs.joyride.service.payment.PaymentGatewayPort.GatewayCharge;
 import ua.tqs.joyride.service.payment.PaymentReceiptSender;
@@ -124,11 +124,12 @@ class PaymentServiceTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(currentUser.currentUser()).thenReturn(new CurrentUser(TOURIST_ID, null, Set.of(Role.TOURIST)));
-        lenient().when(statuses.findByStatus(any())).thenAnswer(call -> Optional.of(status(call.getArgument(0))));
+        lenient().when(currentUser.currentUser()).thenReturn(tourist(TOURIST_ID));
+        lenient().when(statuses.findByStatus(any()))
+                .thenAnswer(call -> Optional.of(bookingStatus(call.getArgument(0))));
         lenient().when(methods.findByMethod(any())).thenAnswer(call -> Optional.of(method(call.getArgument(0))));
         lenient().when(tourists.getReferenceById(TOURIST_ID)).thenReturn(new Tourist());
-        lenient().when(payments.save(any(Payment.class))).thenAnswer(call -> withId(call.getArgument(0)));
+        lenient().when(payments.save(any(Payment.class))).thenAnswer(call -> withIdIfMissing(call.getArgument(0)));
         lenient().when(payments.findFirstByBookingsIdAndStatus(any(), any())).thenReturn(Optional.empty());
         lenient().when(gateway.charge(any(), any(), any())).thenReturn(new GatewayCharge(INTENT_ID, CLIENT_SECRET));
         service = new PaymentService(payments, allocations, bookings, statuses, itineraries, methods, tourists,
@@ -278,9 +279,11 @@ class PaymentServiceTest {
             verifyNoInteractions(gateway);
         }
 
-        @Test
-        void aDraftItineraryCannotBePaid() {
-            Itinerary itinerary = myItinerary(ItineraryState.DRAFT);
+        /** Only a BOOKED itinerary can be paid; a cancelled one no longer is (SCRUM-61). */
+        @ParameterizedTest
+        @EnumSource(value = ItineraryState.class, names = {"DRAFT", "CANCELLED"})
+        void anItineraryThatIsNotBookedCannotBePaid(ItineraryState state) {
+            Itinerary itinerary = myItinerary(state);
 
             assertRefusedWithoutCharging(() -> service.payItinerary(itinerary.getId(), CARD));
         }
@@ -334,14 +337,6 @@ class PaymentServiceTest {
             Itinerary itinerary = myItinerary(ItineraryState.BOOKED);
             itineraryBookings(itinerary, cancelled(pending(riaTours, "2.00", NOW)),
                     cancelled(pending(tukAveiro, "3.33", NOW)));
-
-            assertRefusedWithoutCharging(() -> service.payItinerary(itinerary.getId(), CARD));
-        }
-
-        /** SCRUM-61: a cancelled itinerary is no longer BOOKED. */
-        @Test
-        void aCancelledItineraryCannotBePaid() {
-            Itinerary itinerary = myItinerary(ItineraryState.CANCELLED);
 
             assertRefusedWithoutCharging(() -> service.payItinerary(itinerary.getId(), CARD));
         }
@@ -487,8 +482,7 @@ class PaymentServiceTest {
         }
 
         private Itinerary itinerary() {
-            Itinerary itinerary = new Itinerary();
-            ReflectionTestUtils.setField(itinerary, "id", UUID.randomUUID());
+            Itinerary itinerary = withId(new Itinerary());
             itinerary.setStatus(ItineraryState.BOOKED);
             return itinerary;
         }
@@ -820,19 +814,18 @@ class PaymentServiceTest {
         Trip trip = new Trip();
         trip.setCompany(company);
         trip.setPrice(new BigDecimal(price));
-        Booking booking = new Booking();
-        ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
+        Booking booking = withId(new Booking());
         booking.setTrip(trip);
         booking.setSeats(1);
         booking.setPrice(new BigDecimal(price));
-        booking.setStatus(status(BookingState.PENDING_PAYMENT));
+        booking.setStatus(bookingStatus(BookingState.PENDING_PAYMENT));
         booking.setCreatedAt(createdAt);
         return booking;
     }
 
     /** The booking, cancelled by the tourist (SCRUM-61). */
     private static Booking cancelled(Booking booking) {
-        booking.setStatus(status(BookingState.CANCELLED));
+        booking.setStatus(bookingStatus(BookingState.CANCELLED));
         return booking;
     }
 
@@ -844,8 +837,7 @@ class PaymentServiceTest {
     }
 
     private Itinerary myItinerary(ItineraryState state) {
-        Itinerary itinerary = new Itinerary();
-        ReflectionTestUtils.setField(itinerary, "id", UUID.randomUUID());
+        Itinerary itinerary = withId(new Itinerary());
         itinerary.setStatus(state);
         itinerary.setSeats(1);
         when(itineraries.findByIdAndUserId(itinerary.getId(), TOURIST_ID)).thenReturn(Optional.of(itinerary));
@@ -855,14 +847,13 @@ class PaymentServiceTest {
     private List<Booking> itineraryBookings(Itinerary itinerary, Booking... itsBookings) {
         List<Booking> list = List.of(itsBookings);
         list.forEach(booking -> booking.setItinerary(itinerary));
-        lenient().when(bookings.findByItineraryIdAndTouristUserId(itinerary.getId(), TOURIST_ID)).thenReturn(list);
+        when(bookings.findByItineraryIdAndTouristUserId(itinerary.getId(), TOURIST_ID)).thenReturn(list);
         return list;
     }
 
     /** A payment of these bookings, for their total, that Stripe knows as {@link #INTENT_ID}. */
     private static Payment payment(PaymentStatus status, Booking... paid) {
-        Payment payment = new Payment();
-        ReflectionTestUtils.setField(payment, "id", UUID.randomUUID());
+        Payment payment = withId(new Payment());
         payment.setStatus(status);
         payment.setExternalId(INTENT_ID);
         payment.setMethod(method(PaymentMethodType.CARD));
@@ -874,7 +865,7 @@ class PaymentServiceTest {
     /** A payment that the webhook finds (and locks) by its id. */
     private Payment lockedPayment(PaymentStatus status, Booking... paid) {
         Payment payment = payment(status, paid);
-        lenient().when(payments.findByIdForUpdate(payment.getId())).thenReturn(Optional.of(payment));
+        when(payments.findByIdForUpdate(payment.getId())).thenReturn(Optional.of(payment));
         return payment;
     }
 
@@ -906,29 +897,9 @@ class PaymentServiceTest {
         verify(payments, never()).save(any());
     }
 
-    private static BookingStatus status(BookingState state) {
-        BookingStatus status = new BookingStatus();
-        status.setStatus(state);
-        return status;
-    }
-
     private static PaymentMethod method(PaymentMethodType type) {
         PaymentMethod method = new PaymentMethod();
         method.setMethod(type);
         return method;
-    }
-
-    private static Company company(String name) {
-        Company company = new Company();
-        company.setName(name);
-        ReflectionTestUtils.setField(company, "id", UUID.randomUUID());
-        return company;
-    }
-
-    private static Payment withId(Payment payment) {
-        if (payment.getId() == null) {
-            ReflectionTestUtils.setField(payment, "id", UUID.randomUUID());
-        }
-        return payment;
     }
 }

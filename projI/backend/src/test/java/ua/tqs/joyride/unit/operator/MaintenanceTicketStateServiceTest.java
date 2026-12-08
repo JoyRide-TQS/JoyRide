@@ -10,6 +10,11 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.company;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
+import static ua.tqs.joyride.unit.support.TestUsers.operator;
+import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -33,7 +38,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.operator.MaintenanceTicketResponse;
@@ -57,9 +61,7 @@ import ua.tqs.joyride.repository.operator.MaintenanceTicketStatusRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
-import ua.tqs.joyride.security.CurrentUser;
 import ua.tqs.joyride.security.CurrentUserProvider;
-import ua.tqs.joyride.security.Role;
 import ua.tqs.joyride.service.NotificationService;
 import ua.tqs.joyride.service.operator.MaintenanceTicketService;
 import ua.tqs.joyride.service.operator.OutOfServiceTrips;
@@ -120,15 +122,12 @@ class MaintenanceTicketStateServiceTest {
         myCompany = company();
         otherCompany = company();
         for (VehicleState state : VehicleState.values()) {
-            VehicleStatus status = new VehicleStatus();
-            ReflectionTestUtils.setField(status, "id", UUID.randomUUID());
-            status.setStatus(state);
+            VehicleStatus status = withId(vehicleStatus(state));
             seededVehicleStatuses.put(state, status);
             lenient().when(vehicleStatuses.findByStatus(state)).thenReturn(Optional.of(status));
         }
         for (MaintenanceTicketState state : MaintenanceTicketState.values()) {
-            MaintenanceTicketStatus status = new MaintenanceTicketStatus();
-            ReflectionTestUtils.setField(status, "id", UUID.randomUUID());
+            MaintenanceTicketStatus status = withId(new MaintenanceTicketStatus());
             status.setStatus(state);
             seededTicketStatuses.put(state, status);
             lenient().when(ticketStatuses.findByStatus(state)).thenReturn(Optional.of(status));
@@ -522,7 +521,7 @@ class MaintenanceTicketStateServiceTest {
 
         @Test
         void refusesAUserWhoIsNotAnOperator() {
-            when(currentUser.currentUser()).thenReturn(new CurrentUser(USER_ID, null, Set.of(Role.TOURIST)));
+            when(currentUser.currentUser()).thenReturn(tourist(USER_ID));
 
             assertThatThrownBy(() -> service.changeState(UUID.randomUUID(), close(MaintenanceOutcome.REPAIRED)))
                     .isInstanceOf(ForbiddenException.class);
@@ -576,13 +575,12 @@ class MaintenanceTicketStateServiceTest {
 
     private void loggedInAsOperatorOf(Company company) {
         when(currentUser.currentUser())
-                .thenReturn(new CurrentUser(USER_ID, company.getId(), Set.of(Role.OPERATOR)));
+                .thenReturn(operator(USER_ID, company));
     }
 
     /** A vehicle the repository finds (and locks) by id, with the seeded status of the given state. */
     private Vehicle vehicleOf(Company company, VehicleState state) {
-        Vehicle vehicle = new Vehicle();
-        ReflectionTestUtils.setField(vehicle, "id", UUID.randomUUID());
+        Vehicle vehicle = withId(new Vehicle());
         vehicle.setCode("VH-0001");
         vehicle.setCompany(company);
         vehicle.setStatus(seededVehicleStatuses.get(state));
@@ -592,8 +590,7 @@ class MaintenanceTicketStateServiceTest {
 
     /** A ticket the repository finds (and locks) by id, and lists among the vehicle's tickets. */
     private MaintenanceTicket ticketOf(Vehicle vehicle, MaintenanceTicketState state, Instant deadline) {
-        MaintenanceTicket ticket = new MaintenanceTicket();
-        ReflectionTestUtils.setField(ticket, "id", UUID.randomUUID());
+        MaintenanceTicket ticket = withId(new MaintenanceTicket());
         ticket.setVehicle(vehicle);
         ticket.setCompany(vehicle.getCompany());
         ticket.setTitle("Flat tyre");
@@ -606,12 +603,5 @@ class MaintenanceTicketStateServiceTest {
                 .thenReturn(Optional.of(new MaintenanceTicketOwner(vehicle.getId(), vehicle.getCompany().getId())));
         ticketsByVehicle.computeIfAbsent(vehicle.getId(), id -> new ArrayList<>()).add(ticket);
         return ticket;
-    }
-
-    private static Company company() {
-        Company company = new Company();
-        ReflectionTestUtils.setField(company, "id", UUID.randomUUID());
-        company.setName("Synthetic Company");
-        return company;
     }
 }

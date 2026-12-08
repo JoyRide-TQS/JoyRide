@@ -12,10 +12,18 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+import org.hibernate.annotations.DynamicUpdate;
+
 import ua.tqs.joyride.entity.BaseEntity;
 
+/**
+ * A vehicle of a company's fleet. Only the changed columns are written ({@code @DynamicUpdate}): the telemetry
+ * (SCRUM-264) and the operator's changes update different columns of the same vehicle at any time, and neither
+ * overwrites the other's.
+ */
 @Entity
 @Table(name = "vehicle")
+@DynamicUpdate
 public class Vehicle extends BaseEntity {
 
     private String code;
@@ -60,6 +68,21 @@ public class Vehicle extends BaseEntity {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "company_id")
     private Company company;
+
+    /** Whether it is locked, from the telemetry (SCRUM-264); null until it reports. */
+    private Boolean locked;
+
+    /** The current fault, from the telemetry (SCRUM-264); null when it has none. Only shown to the operator. */
+    @Column(name = "fault_code")
+    private String faultCode;
+
+    /** Null when only a reading, not an event, reported the fault. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "fault_severity")
+    private FaultSeverity faultSeverity;
+
+    @Column(name = "fault_since")
+    private Instant faultSince;
 
     /** Cleared when maintenance finds the vehicle can't be repaired; only then can it be retired from maintenance. */
     @Column(nullable = false)
@@ -175,5 +198,32 @@ public class Vehicle extends BaseEntity {
 
     public void setRepairable(boolean repairable) {
         this.repairable = repairable;
+    }
+
+    public Boolean getLocked() {
+        return locked;
+    }
+
+    public void setLocked(Boolean locked) {
+        this.locked = locked;
+    }
+
+    public String getFaultCode() {
+        return faultCode;
+    }
+
+    public FaultSeverity getFaultSeverity() {
+        return faultSeverity;
+    }
+
+    public Instant getFaultSince() {
+        return faultSince;
+    }
+
+    /** Sets the current fault; a null code clears it, with its severity and start. */
+    public void setFault(String code, FaultSeverity severity, Instant since) {
+        this.faultCode = code;
+        this.faultSeverity = code == null ? null : severity;
+        this.faultSince = code == null ? null : since;
     }
 }

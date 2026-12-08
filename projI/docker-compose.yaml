@@ -49,6 +49,13 @@ services:
       # the joyride-backend client (its secret is set in Keycloak by keycloak-init)
       JOYRIDE_KEYCLOAK_ADMIN_BASEURL: http://keycloak:8080/auth
       JOYRIDE_BACKEND_CLIENT_SECRET: ${JOYRIDE_BACKEND_CLIENT_SECRET:-}
+      # Fleet telemetry (SCRUM-264): reads the fleet simulator's messages from RabbitMQ (MQTT). The fleet is the
+      # scenario's fleetId (simulator/scenario.yml). Set JOYRIDE_TELEMETRY_ENABLED=false to run without it.
+      JOYRIDE_TELEMETRY_ENABLED: ${JOYRIDE_TELEMETRY_ENABLED:-true}
+      JOYRIDE_TELEMETRY_BROKERURL: tcp://rabbitmq:1883
+      JOYRIDE_TELEMETRY_FLEETID: joyride
+      RABBITMQ_USER: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
       # JSON logs (docs/OBSERVABILITY.md), also written to a file on a volume that Grafana Alloy reads; the console
       # stays plain text. The file is rotated, and the old ones are limited to 100 MB
       LOGGING_FILE_NAME: /app/logs/joyride.log
@@ -56,8 +63,8 @@ services:
       LOGGING_LOGBACK_ROLLINGPOLICY_TOTAL_SIZE_CAP: 100MB
     volumes:
       - backend-logs:/app/logs
-    # The browser reaches the API through the proxy (/api). This port is only for development tools: `npm run dev`,
-    # Swagger UI and curl.
+    # The browser reaches the API through the proxy (/api). This port is only for development tools: `npm run dev` and
+    # curl.
     ports:
       - "8080:8080"
     depends_on:
@@ -70,6 +77,61 @@ services:
       timeout: 5s
       retries: 12
       start_period: 30s
+
+  # Message broker of the fleet telemetry (SCRUM-264): RabbitMQ with its MQTT plugin (rabbitmq/). The simulator
+  # publishes, the backend subscribes. Both ports are published on this machine's loopback only, never to the network:
+  # MQTT on localhost:1883 (e.g. to watch with an MQTT client) and the management UI at http://localhost:15672
+  # (RABBITMQ_USER / RABBITMQ_PASSWORD).
+  rabbitmq:
+    image: rabbitmq:4.4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${RABBITMQ_MQTT_PORT:-1883}:1883"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-joyride.conf:ro
+      # Users, the backend's session and the retained readings survive a restart
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_listener", "1883"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # Fleet simulator (SCRUM-264): the image the course's Group 11 publishes (github.com/o-reis/tqs-telemetry-simulator,
+  # contract 1.0.0), adapted to JoyRide only by its scenario (simulator/scenario.yml): JoyRide's hubs and vehicle codes.
+  # Every 10 s it publishes each vehicle's energy, position, lock state and faults to RabbitMQ.
+  simulator:
+    # Pinned by digest too: a third-party tag can be moved.
+    image: ghcr.io/o-reis/tqs-telemetry-simulator:1.0.1@sha256:e5ab76aeddb6410dbc81d087d2e217b7956ea5d5f2920ddd17d606322c11440b
+    environment:
+      SIMULATOR_MQTT_HOST: rabbitmq
+      SIMULATOR_MQTT_PORT: "1883"
+      SIMULATOR_MQTT_USERNAME: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
+      SIMULATOR_MQTT_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+      SIMULATOR_MQTT_CLIENT_ID: joyride-simulator
+      SIMULATOR_SCENARIO_FILE: file:/config/scenario.yml
+    volumes:
+      - ./simulator/scenario.yml:/config/scenario.yml:ro
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Swagger UI, through the proxy at http://localhost/swagger/, on the backend's OpenAPI document (/v3/api-docs, also
+  # through the proxy, so "Try it out" calls /api on the same origin). Kept out of the backend so its JavaScript never
+  # ships with the production image; local only.
+  swagger-ui:
+    image: swaggerapi/swagger-ui:v5.36.0
+    environment:
+      BASE_URL: /swagger
+      URL: /v3/api-docs
+    depends_on:
+      - backend
 
   # Forwards Stripe test-mode webhooks to the backend, as Stripe cannot reach a local machine. Only with the "stripe"
   # profile: docker compose --profile stripe up -d (needs STRIPE_SECRET_KEY and JOYRIDE_PAYMENTS_GATEWAY=stripe).
@@ -160,7 +222,7 @@ services:
       - backend
 
   # Reverse proxy, the browser's single entry point (http://localhost): / to the frontend, /api to the backend, /auth to
-  # Keycloak, /grafana to Grafana.
+  # Keycloak, /grafana to Grafana, /swagger to Swagger UI and /v3/api-docs to the backend.
   proxy:
     image: nginxinc/nginx-unprivileged:1.30-alpine
     ports:
@@ -172,6 +234,7 @@ services:
       - backend
       - keycloak
       - grafana
+      - swagger-ui
 
   # Metrics (docs/OBSERVABILITY.md): scrapes the backend's /actuator/prometheus inside the Docker network and evaluates
   # the SLO alert rules (monitoring/prometheus). Its UI, for PromQL and alerts: http://localhost:9090
@@ -190,7 +253,7 @@ services:
 
   # Dashboards on Prometheus' data, through the proxy at http://localhost/grafana, like the deployed platform. The
   # data source and dashboards come from monitoring/grafana (kept in Git). Log in with GRAFANA_ADMIN_USER and
-  # GRAFANA_ADMIN_PASSWORD (default admin/admin, local only).
+  # GRAFANA_ADMIN_PASSWORD (required in .env).
   grafana:
     image: grafana/grafana:13.3.2
     environment:
@@ -236,8 +299,35 @@ services:
       - backend
       - loki
 
+  # Load tests of the SLOs, only with the "loadtest" profile; run one script with
+  # docker compose --profile loadtest run --rm k6 run slo1-booking.js. They call the backend and Keycloak inside the
+  # Docker network; start the backend with SPRING_PROFILES_ACTIVE=loadtest for their data. The scripts create their
+  # users in Keycloak as its administrator, so they are for this local stack only.
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["loadtest"]
+    working_dir: /scripts
+    environment:
+      JOYRIDE_API_URL: http://backend:8080
+      JOYRIDE_KEYCLOAK_URL: http://keycloak:8080/auth
+      KEYCLOAK_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:-}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      JOYRIDE_ADMIN_EMAIL: ${JOYRIDE_ADMIN_EMAIL:-}
+      JOYRIDE_ADMIN_PASSWORD: ${JOYRIDE_ADMIN_PASSWORD:-}
+      K6_USER_PASSWORD: ${K6_USER_PASSWORD:-}
+    volumes:
+      - ./backend/src/test/k6:/scripts:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      # Creates the platform admin and sets the backend's client secret, which SLO8's setup needs
+      keycloak-init:
+        condition: service_completed_successfully
+
   sonarqube:
-    image: sonarqube:community
+    image: sonarqube:26.12.0.136340-community
     environment:
       SONAR_JDBC_URL: ${SONAR_JDBC_URL:-jdbc:postgresql://sonar-db:5432/sonar}
       SONAR_JDBC_USERNAME: ${SONAR_JDBC_USERNAME:-sonar}
@@ -269,6 +359,7 @@ services:
 
 volumes:
   db-data:
+  rabbitmq-data:
   prometheus-data:
   grafana-data:
   loki-data:

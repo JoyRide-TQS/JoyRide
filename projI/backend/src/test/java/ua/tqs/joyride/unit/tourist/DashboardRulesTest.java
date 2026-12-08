@@ -1,27 +1,26 @@
 package ua.tqs.joyride.unit.tourist;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static ua.tqs.joyride.unit.support.TestEntities.bookingStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import ua.tqs.joyride.entity.tourist.Itinerary;
 import ua.tqs.joyride.entity.tourist.ItineraryState;
 import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
-import ua.tqs.joyride.entity.tourist.BookingStatus;
 import ua.tqs.joyride.service.tourist.DashboardRules;
 import ua.tqs.joyride.service.tourist.DashboardRules.Section;
 
@@ -184,26 +183,18 @@ class DashboardRulesTest {
         trip.setPrice(new BigDecimal("20.00"));
         trip.setScheduledStart(NOW.plus(departsIn));
         trip.setScheduledEnd(NOW.plus(departsIn).plus(Duration.ofHours(1)));
-        Booking booking = new Booking();
-        ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
+        Booking booking = withId(new Booking());
         booking.setTrip(trip);
         booking.setSeats(1);
         booking.setPrice(trip.getPrice());
-        booking.setStatus(status(state));
+        booking.setStatus(bookingStatus(state));
         booking.setCreatedAt(NOW.minus(Duration.ofDays(1)));
         return booking;
     }
 
     private static Itinerary itinerary(ItineraryState state) {
-        Itinerary itinerary = new Itinerary();
-        ReflectionTestUtils.setField(itinerary, "id", UUID.randomUUID());
+        Itinerary itinerary = withId(new Itinerary());
         itinerary.setStatus(state);
         return itinerary;
-    }
-
-    private static BookingStatus status(BookingState state) {
-        BookingStatus status = new BookingStatus();
-        status.setStatus(state);
-        return status;
     }
 }

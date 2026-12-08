@@ -2,12 +2,14 @@ package ua.tqs.joyride.integration.api.operator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.entity.operator.Company;
+import ua.tqs.joyride.entity.operator.FaultSeverity;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleCategory;
 import ua.tqs.joyride.entity.operator.VehicleState;
@@ -89,6 +92,30 @@ class VehicleControllerIT {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.code").value("VH-0002"))
             .andExpect(jsonPath("$.energyLevel").value(87.5));
+    }
+
+    /** SCRUM-264: the telemetry's lock state and fault, shown to the operator; the vehicle keeps its state. */
+    @Test
+    void showsTheTelemetryAndFaultOfAVehicle() throws Exception {
+        Vehicle tukTuk = vehicle(companyA, "VH-0001", VehicleState.AVAILABLE);
+        tukTuk.setLocked(true);
+        tukTuk.setFault("FLAT_TIRE", FaultSeverity.WARNING, Instant.parse("2026-06-01T10:14:00Z"));
+        vehicles.save(tukTuk);
+        Vehicle quiet = vehicle(companyA, "VH-0002", VehicleState.AVAILABLE);
+        quiet.setLastTelemetryAt(null);
+        vehicles.save(quiet);
+
+        mvc.perform(fixtures.as(operatorA, get(VEHICLES)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].state").value("AVAILABLE"))
+            .andExpect(jsonPath("$[0].lastTelemetryAt").value("2026-06-01T10:15:30.123456Z"))
+            .andExpect(jsonPath("$[0].locked").value(true))
+            .andExpect(jsonPath("$[0].faultCode").value("FLAT_TIRE"))
+            .andExpect(jsonPath("$[0].faultSeverity").value("WARNING"))
+            .andExpect(jsonPath("$[0].faultSince").value("2026-06-01T10:14:00Z"))
+            .andExpect(jsonPath("$[1].lastTelemetryAt").value(nullValue()))
+            .andExpect(jsonPath("$[1].locked").value(nullValue()))
+            .andExpect(jsonPath("$[1].faultCode").value(nullValue()));
     }
 
     @Test

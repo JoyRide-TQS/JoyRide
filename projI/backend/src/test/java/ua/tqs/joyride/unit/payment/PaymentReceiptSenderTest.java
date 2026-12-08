@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static ua.tqs.joyride.unit.support.TestEntities.withId;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -15,7 +16,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
 
 import org.junit.jupiter.api.AfterEach;
@@ -172,8 +172,7 @@ class PaymentReceiptSenderTest {
         PaymentMethod method = new PaymentMethod();
         ReflectionTestUtils.setField(method, "method", PaymentMethodType.CARD);
 
-        Payment payment = new Payment();
-        ReflectionTestUtils.setField(payment, "id", UUID.randomUUID());
+        Payment payment = withId(new Payment());
         payment.setTourist(tourist);
         payment.setMethod(method);
         payment.setAmount(new BigDecimal("45.00"));
@@ -191,8 +190,7 @@ class PaymentReceiptSenderTest {
         trip.setTitle(title);
         trip.setScheduledStart(start);
         trip.setCompany(company);
-        Booking booking = new Booking();
-        ReflectionTestUtils.setField(booking, "id", UUID.randomUUID());
+        Booking booking = withId(new Booking());
         booking.setCode(code);
         booking.setTrip(trip);
         booking.setSeats(seats);
