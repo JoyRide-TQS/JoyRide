@@ -42,7 +42,7 @@ public class SecurityConfig {
      * ({@code POST}) is open too, see {@link StripeWebhookController}.
      */
     private static final String[] PUBLIC_PATHS = {
-        "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**", "/actuator/health", "/actuator/prometheus", "/error"
+        "/v3/api-docs/**", "/actuator/health", "/actuator/prometheus", "/error"
     };
 
     @Bean

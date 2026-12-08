@@ -1,0 +1,58 @@
+# JoyRide's scenario for the fleet simulator (SCRUM-264): ghcr.io/o-reis/tqs-telemetry-simulator, whose README
+# describes every field ("Scenario file"). docker-compose.yaml mounts it at /config/scenario.yml. If a value breaks a
+# rule, the simulator does not start and logs every problem.
+#
+# The simulator is not changed: this file adapts it to JoyRide. Its hubs are the places of the development and
+# demonstration data (db/dev, db/demo), and its vehicle ids are JoyRide's vehicle codes, which is how the backend finds
+# each vehicle. A code JoyRide does not have is ignored. The simulator only knows the types E_BIKE and E_SCOOTER; the type
+# is never sent, so any of the two will do for a moliceiro, a tuk-tuk, a kart or a tourist train.
+#
+# All names are fictional and the coordinates approximate.
+
+# Must equal the backend's joyride.telemetry.fleet-id (JOYRIDE_TELEMETRY_FLEETID in docker-compose.yaml)
+fleetId: joyride
+
+simulation:
+  emissionIntervalSeconds: 10   # one reading per vehicle every 10 s (the admin's system health expects one a minute)
+  seed: 2026                    # the same seed gives the same run
+  faultProbability: 0           # no random faults, which never clear: only the scripted ones below
+  drainPercentPerMinute: 0      # vehicles only ride on JoyRide's trips, not on their own...
+  chargePercentPerMinute: 0     # ...and keep their level, so the boundaries below stay put
+  tripProbability: 0            # no trips on their own: a moliceiro does not drive between hubs
+
+# The hubs of the development and demonstration data (where each vehicle is kept)
+hubs:
+  - id: hub-ria
+    name: Hub Ria
+    position: { lat: 40.6411, lon: -8.6536 }
+  - id: hub-centro-ria-tours
+    name: Hub Centro (Ria Tours)
+    position: { lat: 40.6426, lon: -8.6557 }
+  - id: hub-centro-costa-nova
+    name: Hub Centro (Costa Nova Rides)
+    position: { lat: 40.6420, lon: -8.6542 }
+  - id: hub-estacao
+    name: Hub Estação
+    position: { lat: 40.6437, lon: -8.6408 }
+  - id: hub-costa-nova
+    name: Hub Costa Nova
+    position: { lat: 40.6143, lon: -8.7514 }
+
+# JoyRide's vehicle codes. The levels sit on the rules' boundaries: 29 % and 30 % for the minimum energy of a trip
+# (BR7, 30 % by default), 19 % and 20 % for an immediate kart rental (BR20, planned).
+vehicles:
+  - { id: RT-MOL-01, type: E_BIKE,    hub: hub-ria,               battery: 85 }
+  - { id: RT-MOL-02, type: E_BIKE,    hub: hub-ria,               battery: 29 }
+  - { id: RT-TUK-01, type: E_SCOOTER, hub: hub-centro-ria-tours,  battery: 30 }
+  - { id: CN-TUK-01, type: E_SCOOTER, hub: hub-centro-costa-nova, battery: 72 }
+  - { id: CN-TRN-01, type: E_BIKE,    hub: hub-estacao,           battery: 64 }
+  - { id: DK-KRT-01, type: E_SCOOTER, hub: hub-costa-nova,        battery: 19 }
+  - { id: DK-KRT-02, type: E_SCOOTER, hub: hub-costa-nova,        battery: 20 }
+
+# Faults at set moments (simulated seconds since the start), so the operator's vehicles page always shows the same:
+# one that clears, one that stays, and a critical one. Codes: BRAKE_WEAR, FLAT_TIRE (WARNING), BATTERY_OVERHEAT
+# (CRITICAL). They are only shown to the operator; JoyRide does not change the vehicle's state for them.
+faults:
+  - { vehicle: RT-TUK-01, code: FLAT_TIRE,        atSeconds: 60,  clearAfterSeconds: 300 }
+  - { vehicle: DK-KRT-01, code: BRAKE_WEAR,       atSeconds: 120 }
+  - { vehicle: CN-TUK-01, code: BATTERY_OVERHEAT, atSeconds: 180, clearAfterSeconds: 120 }
