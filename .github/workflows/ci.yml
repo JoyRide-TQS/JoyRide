@@ -321,6 +321,9 @@ jobs:
             echo "PROMETHEUS_PORT=9090"
             echo "GRAFANA_ADMIN_USER=admin"
             echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)"
+            echo "RABBITMQ_USER=e2e"
+            echo "RABBITMQ_PASSWORD=$(openssl rand -hex 16)"
+            echo "JOYRIDE_TELEMETRY_ENABLED=false"
           } >> "$GITHUB_ENV"
 
       # Docker Compose: database, Keycloak (plus keycloak-init), backend, frontend and the reverse proxy in front of them.
