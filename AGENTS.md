@@ -47,12 +47,12 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
     ├── backend/          # Spring Boot API (Java 21, Maven wrapper)
     │   └── src/
     │       ├── main/java/               # application code
-    │       ├── main/resources/          # application*.properties; db/migration (Flyway), db/dev and db/demo (data)
+    │       ├── main/resources/          # application*.properties; db/migration (Flyway), db/dev, db/demo and db/loadtest (data)
     │       ├── e2e/java/                # end-to-end tests (*E2EIT.java)
     │       └── test/
     │           ├── java/                # unit (*Test.java) and integration (*IT.java) tests; bdd/ has CucumberIT and steps
     │           ├── resources/features/  # Gherkin scenarios
-    │           └── k6/                  # load test scripts (planned)
+    │           └── k6/                  # k6 load tests of the SLOs (slo<N>-*.js, lib/)
     ├── frontend/         # web UI (React, TypeScript, Vite, Tailwind)
     ├── keycloak/         # realm file and create-users.sh
     ├── keycloak-theme/   # look of Keycloak's login and sign-up pages
@@ -74,7 +74,7 @@ The fleet telemetry simulator runs in its own container (Group 11's image), conf
 - Fleet telemetry: RabbitMQ with the MQTT plugin, Eclipse Paho MQTT client, Group 11's fleet simulator image.
 - Monitoring: Micrometer, Prometheus, Grafana, Loki and Grafana Alloy (`projI/monitoring/`).
 - Web UI: React, TypeScript, Vite, Tailwind.
-- Tests and quality: JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, Cucumber 8, Playwright, Vitest, JaCoCo, SonarQube, OWASP Dependency-Check, Trivy, editorconfig-checker. k6 load tests are *(planned)*.
+- Tests and quality: JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, Cucumber 8, Playwright, Vitest, JaCoCo, SonarQube, OWASP Dependency-Check, Trivy, editorconfig-checker, k6 (load tests).
 
 ## Commands
 
@@ -88,6 +88,7 @@ Run Maven from `projI/backend/` with the wrapper (`./mvnw`), never a global Mave
 | `./mvnw verify` | `projI/backend/` | Unit and integration tests and coverage check (needs Docker) |
 | `./mvnw verify -Pe2e` | `projI/backend/` | Playwright end-to-end tests against a running Compose stack |
 | `npm run lint`, `npm run typecheck`, `npm test` | `projI/frontend/` | Web UI checks (not run by CI yet) |
+| `docker compose --profile loadtest run --rm k6 run <script>.js` | `projI/` | One k6 load test (see docs/TESTING.md, "Load tests") |
 
 Use `./mvnw clean verify` after switching branches: stale files in `target/` can fail the build.
 

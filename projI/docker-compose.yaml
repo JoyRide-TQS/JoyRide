@@ -299,6 +299,33 @@ services:
       - backend
       - loki
 
+  # Load tests of the SLOs, only with the "loadtest" profile; run one script with
+  # docker compose --profile loadtest run --rm k6 run slo1-booking.js. They call the backend and Keycloak inside the
+  # Docker network; start the backend with SPRING_PROFILES_ACTIVE=loadtest for their data. The scripts create their
+  # users in Keycloak as its administrator, so they are for this local stack only.
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["loadtest"]
+    working_dir: /scripts
+    environment:
+      JOYRIDE_API_URL: http://backend:8080
+      JOYRIDE_KEYCLOAK_URL: http://keycloak:8080/auth
+      KEYCLOAK_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:-}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      JOYRIDE_ADMIN_EMAIL: ${JOYRIDE_ADMIN_EMAIL:-}
+      JOYRIDE_ADMIN_PASSWORD: ${JOYRIDE_ADMIN_PASSWORD:-}
+      K6_USER_PASSWORD: ${K6_USER_PASSWORD:-}
+    volumes:
+      - ./backend/src/test/k6:/scripts:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      # Creates the platform admin and sets the backend's client secret, which SLO8's setup needs
+      keycloak-init:
+        condition: service_completed_successfully
+
   sonarqube:
     image: sonarqube:26.12.0.136340-community
     environment:
