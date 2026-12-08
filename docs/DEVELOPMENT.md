@@ -33,6 +33,7 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | `frontend` | Through the proxy | Not published on its own |
 | `keycloak-init` | | Runs once on each `up` to create the first users |
 | `stripe-cli` | | Only with `--profile stripe` |
+| `k6` | | Only with `--profile loadtest`: runs a load test and stops ([TESTING.md](TESTING.md#load-tests)) |
 
 ### Reverse proxy
 
@@ -54,13 +55,13 @@ The API documentation is at `http://localhost/swagger/` (the `swagger-ui` contai
 
 ## Configuration
 
-- Backend settings go in `application.properties`, with one file per Spring profile (today `application-dev.properties`).
+- Backend settings go in `application.properties`, with one file per Spring profile (`application-dev.properties`, `application-demo.properties`, `application-loadtest.properties` and `application-prod.properties`).
 - Never hardcode URLs, ports or credentials. Pass environment-specific values as properties or environment variables.
 - Pin container image versions, never `latest`, so that builds are reproducible.
 
 ### Variables of `projI/.env`
 
-`projI/.env.example` lists them by group, with no comments. Leave a value empty to use the Compose file's local default. Never commit `.env`; secrets are created and entered by people ([SECURITY.md](SECURITY.md#secrets)).
+`projI/.env.example` explains each one.
 
 | Group | Variable | What it is | Empty means |
 |---|---|---|---|
@@ -147,6 +148,7 @@ The `dev` profile also runs `db/dev/R__dev_data.sql`: synthetic companies, hubs,
 - Enable it with `SPRING_PROFILES_ACTIVE=dev` in `projI/.env`, or with the Maven option above. Never in CI or production.
 - It is applied again on every start (its `${flyway:timestamp}` placeholder changes its checksum) and keeps trip times relative to today. Keep it idempotent (`ON CONFLICT (id) DO UPDATE`).
 - Never put development data in `db/migration`, which runs everywhere. `DevDataIT` checks that the data loads.
+- A database used before with `loadtest` or `demo` starts too: the profile ignores only their repeatable data migrations left in the database (`spring.flyway.ignore-migration-patterns=*:future,repeatable:missing`). Their data stays, next to the development data.
 - Only paid bookings have a code. The unpaid booking is kept old, so it is expired.
 - Every trip that tourists should see has a driver whose licence matches its vehicle.
 - The tourist dashboard's data goes to the tourist with the oldest `users.created_at`; with no tourist, that part inserts nothing. Its refunds are all `SUCCEEDED`, so `RefundRetryJob` never sends them.
@@ -168,6 +170,19 @@ The `demo` profile runs `db/demo/R__demo_data.sql`: synthetic companies, hubs, v
 - `DemoDataIT` checks that it loads, fits the assignment and itinerary rules, and never loads again.
 - Never use `dev` and `demo` together. The deployed platform does not use `demo`.
 - Development and test data never run in CI or production.
+
+## Load test data
+
+The `loadtest` profile runs `db/loadtest/R__loadtest_data.sql`, the data of the k6 load tests ([TESTING.md](TESTING.md#load-tests)): the company "Load Test Tours" with one hub, 10 tourist trains of 100 seats and their drivers, 2 trains in maintenance and 1 retired.
+
+- 280 trips for booking: each train at 10:00 and 15:00 on each of the next 14 days, with 100 free seats.
+- 20 trips "Load test last seats" in 15 and 16 days, with 30 seats of which 20 are paid by bookings without a tourist, for the overbooking race (SLO5).
+- For the operator dashboard (SLO8): 12 trips today (10 hourly from 08:00, `COMPLETED` once over, each with a paid booking, and 2 this evening without a driver) and 3 open tickets on the trains in maintenance (`OPEN` and overdue, `ASSIGNED`, `IN_PROGRESS`). The booking tests never see them: they search from tomorrow on.
+- The company gives tourists 1 minute to pay (its rules of use, BR15), so the unpaid k6 bookings give their seats back quickly.
+- Enable it with `SPRING_PROFILES_ACTIVE=loadtest` in `projI/.env`. Never in CI or in production. `LoadTestProfileConfig` refuses to start the backend when `prod`, `dev` or `demo` is active too, before Flyway writes anything.
+- It ignores only the repeatable migrations of `dev` or `demo` left in the database (`spring.flyway.ignore-migration-patterns=*:future,repeatable:missing`), so a database used with them starts too. A missing versioned migration still stops the start.
+- Like the development data, it is applied again on every start with fixed ids, and keeps trip times relative to today. `LoadTestDataIT` checks that it loads on PostgreSQL with these trips, seats and dashboard data, and loads again without duplicating anything.
+- It has no users: the k6 scripts create theirs in Keycloak.
 
 ## Deployed platform
 
