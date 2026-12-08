@@ -5,6 +5,7 @@ import { licenceText } from '../../../utils/licence'
 import { STATE_BADGES, STATE_LABELS, vehicleActions, type VehicleAction } from '../../../utils/vehicleStates'
 import { secondaryButton } from '../../shared/ui'
 import { EnergyLevel } from './EnergyLevel'
+import { VehicleFault } from './VehicleFault'
 
 interface VehicleRowProps {
   vehicle: Vehicle
@@ -19,6 +20,8 @@ interface VehicleRowProps {
   onAction: (action: VehicleAction) => void
   onEdit: () => void
   onOpenTicket: () => void
+  /** For "Reported 5 min ago" next to a fault */
+  now: Date
 }
 
 /** One vehicle of the fleet: what it is, where it is kept, its energy and state, and what the operator can do. */
@@ -32,6 +35,7 @@ export function VehicleRow({
   onAction,
   onEdit,
   onOpenTicket,
+  now,
 }: VehicleRowProps) {
   const actions = vehicleActions(vehicle)
   const details = [energyLabel, vehicle.licenceCategory && licenceText(vehicle.licenceCategory)].filter(Boolean)
@@ -68,6 +72,7 @@ export function VehicleRow({
         {vehicle.state === 'UNDER_MAINTENANCE' && !vehicle.repairable && (
           <span className="mt-1 block text-xs text-gray-500">Not repairable</span>
         )}
+        <VehicleFault vehicle={vehicle} now={now} />
       </td>
       <td className="px-5 py-4">
         <div className="flex flex-wrap justify-end gap-2">

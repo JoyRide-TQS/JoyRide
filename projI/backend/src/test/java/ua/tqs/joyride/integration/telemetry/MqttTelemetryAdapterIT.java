@@ -1,0 +1,194 @@
+package ua.tqs.joyride.integration.telemetry;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.eclipse.paho.client.mqttv3.MqttClient;
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
+import org.eclipse.paho.client.mqttv3.MqttException;
+import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
+
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import tools.jackson.databind.json.JsonMapper;
+
+import ua.tqs.joyride.adapter.telemetry.MqttTelemetryAdapter;
+import ua.tqs.joyride.adapter.telemetry.SimulatorMessages;
+import ua.tqs.joyride.config.TelemetryProperties;
+import ua.tqs.joyride.entity.operator.FaultSeverity;
+import ua.tqs.joyride.service.telemetry.FaultChange;
+import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
+import ua.tqs.joyride.service.telemetry.TelemetryOutcome;
+import ua.tqs.joyride.service.telemetry.TelemetryPort;
+import ua.tqs.joyride.service.telemetry.VehicleFaultEvent;
+import ua.tqs.joyride.service.telemetry.VehicleReading;
+
+/**
+ * The telemetry adapter against the platform's real broker (SCRUM-264): RabbitMQ with the MQTT plugin and the
+ * configuration of projI/rabbitmq. A test client publishes what the fleet simulator would; a recording port stands for
+ * the services.
+ */
+@Testcontainers
+class MqttTelemetryAdapterIT {
+
+    private static final String USER = "joyride-test";
+    private static final String PASSWORD = "test-only-password";
+    private static final String FLEET = "joyride";
+    private static final Duration WAIT = Duration.ofSeconds(15);
+
+    @Container
+    static final GenericContainer<?> RABBITMQ = new GenericContainer<>(
+            DockerImageName.parse("rabbitmq:4.4.1-management-alpine"))
+            .withEnv("RABBITMQ_DEFAULT_USER", USER)
+            .withEnv("RABBITMQ_DEFAULT_PASS", PASSWORD)
+            .withCopyFileToContainer(MountableFile.forHostPath("../rabbitmq/enabled_plugins"),
+                    "/etc/rabbitmq/enabled_plugins")
+            .withCopyFileToContainer(MountableFile.forHostPath("../rabbitmq/rabbitmq.conf"),
+                    "/etc/rabbitmq/conf.d/20-joyride.conf")
+            .withExposedPorts(1883)
+            .waitingFor(Wait.forLogMessage(".*Server startup complete.*", 1))
+            .withStartupTimeout(Duration.ofMinutes(2));
+
+    private final RecordingPort port = new RecordingPort();
+    private final List<MqttTelemetryAdapter> adapters = new CopyOnWriteArrayList<>();
+    private MqttClient simulator;
+
+    @BeforeEach
+    void connectTheSimulator() throws MqttException {
+        simulator = new MqttClient(brokerUrl(), "simulator-" + System.nanoTime(), new MemoryPersistence());
+        simulator.connect(simulatorOptions());
+    }
+
+    @AfterEach
+    void disconnect() throws MqttException {
+        adapters.forEach(MqttTelemetryAdapter::stop);
+        simulator.disconnect();
+        simulator.close();
+    }
+
+    @Test
+    void handsTheSimulatorsReadingsAndFaultEventsToThePort() throws MqttException {
+        MqttTelemetryAdapter adapter = started("joyride-it-live", PASSWORD);
+        await().atMost(WAIT).until(adapter::isConnected);
+        // The subscription is made right after connecting; a retained reading would hide a late one
+        await().atMost(WAIT).untilAsserted(() -> {
+            publish("RT-TUK-01", "events", event("RT-TUK-01", "2026-12-05T10:00:00Z"));
+            assertThat(port.events).isNotEmpty();
+        });
+
+        publish("RT-MOL-01", "telemetry", telemetry("RT-MOL-01", "2026-12-05T10:00:10Z", 64.5));
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(port.readings).contains(new VehicleReading("RT-MOL-01",
+                Instant.parse("2026-12-05T10:00:10Z"), new BigDecimal("64.5"), true, new BigDecimal("40.6411"),
+                new BigDecimal("-8.6536"), null)));
+        assertThat(port.events.getFirst()).isEqualTo(new VehicleFaultEvent("RT-TUK-01",
+                Instant.parse("2026-12-05T10:00:00Z"), "FLAT_TIRE", FaultSeverity.WARNING, FaultChange.RAISED));
+    }
+
+    @Test
+    void eventsPublishedWhileTheBackendIsDownArriveWhenItComesBack() throws MqttException {
+        MqttTelemetryAdapter first = started("joyride-it-session", PASSWORD);
+        await().atMost(WAIT).until(first::isConnected);
+        await().atMost(WAIT).untilAsserted(() -> {
+            publish("DK-KRT-01", "events", event("DK-KRT-01", "2026-12-05T09:59:00Z"));
+            assertThat(port.events).isNotEmpty();
+        });
+        first.stop();
+        port.events.clear();
+
+        publish("DK-KRT-02", "events", event("DK-KRT-02", "2026-12-05T10:00:00Z"));
+        started("joyride-it-session", PASSWORD);
+
+        // Only DK-KRT-02's event was published while it was down; DK-KRT-01's may be delivered again (QoS 1)
+        await().atMost(WAIT).untilAsserted(() -> assertThat(port.events)
+                .extracting(VehicleFaultEvent::vehicleCode).contains("DK-KRT-02"));
+    }
+
+    @Test
+    void aWrongPasswordIsRefusedAndTheBackendKeepsRunning() {
+        MqttTelemetryAdapter adapter = started("joyride-it-refused", "wrong-password");
+
+        await().during(Duration.ofSeconds(3)).atMost(Duration.ofSeconds(5))
+                .until(() -> !adapter.isConnected() && adapter.isRunning());
+    }
+
+    private MqttTelemetryAdapter started(String clientId, String password) {
+        TelemetryProperties properties = new TelemetryProperties(true, brokerUrl(), USER, password, clientId, FLEET,
+                Duration.ofMillis(500), null);
+        MqttTelemetryAdapter adapter = new MqttTelemetryAdapter(properties,
+                new SimulatorMessages(JsonMapper.builder().build(), FLEET), port,
+                new TelemetryMessageCounters(new SimpleMeterRegistry()), Clock.systemUTC());
+        adapters.add(adapter);
+        adapter.start();
+        return adapter;
+    }
+
+    private void publish(String vehicle, String kind, String payload) throws MqttException {
+        simulator.publish("fleet/" + FLEET + "/vehicles/" + vehicle + "/" + kind,
+                payload.getBytes(StandardCharsets.UTF_8), 1, false);
+    }
+
+    private static String brokerUrl() {
+        return "tcp://" + RABBITMQ.getHost() + ":" + RABBITMQ.getMappedPort(1883);
+    }
+
+    private static MqttConnectOptions simulatorOptions() {
+        MqttConnectOptions options = new MqttConnectOptions();
+        options.setUserName(USER);
+        options.setPassword(PASSWORD.toCharArray());
+        return options;
+    }
+
+    private static String telemetry(String vehicle, String timestamp, double battery) {
+        return envelope("telemetry", vehicle, timestamp, "{\"batteryPercent\": " + battery + ", \"lockState\": "
+                + "\"locked\", \"position\": {\"lat\": 40.6411, \"lon\": -8.6536}, \"hubId\": \"hub-ria\", "
+                + "\"faultCode\": null, \"speedKmh\": 0}");
+    }
+
+    private static String event(String vehicle, String timestamp) {
+        return envelope("event", vehicle, timestamp, "{\"eventType\": \"FAULT_RAISED\", \"severity\": "
+                + "\"WARNING\", \"faultCode\": \"FLAT_TIRE\", \"lockState\": null}");
+    }
+
+    private static String envelope(String type, String vehicle, String timestamp, String data) {
+        return "{\"schemaVersion\": \"1.0.0\", \"messageId\": \"" + UUID.randomUUID() + "\", \"type\": \""
+                + type + "\", \"timestamp\": \"" + timestamp + "\", \"fleetId\": \"" + FLEET + "\", \"vehicleId\": \""
+                + vehicle + "\", \"data\": " + data + "}";
+    }
+
+    /** Stands for the services: keeps what the adapter hands over. */
+    private static final class RecordingPort implements TelemetryPort {
+
+        private final List<VehicleReading> readings = new CopyOnWriteArrayList<>();
+        private final List<VehicleFaultEvent> events = new CopyOnWriteArrayList<>();
+
+        @Override
+        public TelemetryOutcome record(VehicleReading reading) {
+            readings.add(reading);
+            return TelemetryOutcome.APPLIED;
+        }
+
+        @Override
+        public TelemetryOutcome record(VehicleFaultEvent event) {
+            events.add(event);
+            return TelemetryOutcome.APPLIED;
+        }
+    }
+}

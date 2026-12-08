@@ -17,14 +17,14 @@ Every component runs in its own container, started together by Docker Compose: `
 
 | Component | Technology | Role | Status |
 | :--- | :--- | :--- | :--- |
-| Reverse proxy | nginx (`projI/proxy/nginx.conf`; `projI/deploy/nginx` with HTTPS) | The browser's single entry point: `/` to the frontend, `/api/` to the backend, `/auth/` to Keycloak, `/grafana/` to Grafana | In place |
+| Reverse proxy | nginx (`projI/proxy/nginx.conf`; `projI/deploy/nginx` with HTTPS) | The browser's single entry point: `/` to the frontend, `/api/` to the backend, `/auth/` to Keycloak, `/grafana/` to Grafana; locally also `/swagger/` to Swagger UI and `/v3/api-docs` to the backend | In place |
 | Frontend | React 19, TypeScript, Vite, TanStack Router and Query, Tailwind (`projI/frontend`) | Web UI for tourists, operators and admins, served by its own nginx with a Content Security Policy | In place |
 | Backend | Spring Boot 4.1, Java 21 (`projI/backend`) | REST API (`/api/v1/...`), business rules, scheduled jobs | In place |
 | Identity provider | Keycloak 26 (`projI/keycloak`, `projI/keycloak-theme`) | Sign-up, login (OIDC), users and roles; served under `/auth` behind the proxy | In place |
 | Database | PostgreSQL 17 | Application data (`joyride` database, Flyway migrations) and Keycloak's own `keycloak` database | In place |
 | Payment gateway | Stripe (test mode) | Card payments and refunds; reports results by webhook | In place (`fake` gateway by default) |
-| Message broker | RabbitMQ (MQTT) | Carries telemetry and events from the fleet simulator to the backend | *(planned)* |
-| Fleet simulator | `projI/simulator` | Publishes battery/energy levels, positions, lock state and fault events | *(planned)* |
+| Message broker | RabbitMQ 4 with the MQTT plugin (`projI/rabbitmq`) | Carries telemetry and events from the fleet simulator to the backend | In place (local Compose only) |
+| Fleet simulator | Group 11's `ghcr.io/o-reis/tqs-telemetry-simulator`, with JoyRide's scenario (`projI/simulator`) | Publishes battery/energy levels, positions, lock state and fault events | In place (local Compose only) |
 | Metrics | Prometheus (`projI/monitoring/prometheus`) | Scrapes the backend's `/actuator/prometheus`, stores the time series and evaluates the SLO alert rules | In place |
 | Dashboards | Grafana (`projI/monitoring/grafana`, behind the proxy at `/grafana`) | Dashboards and SLO alerts on Prometheus data | In place |
 | Logs | Grafana Alloy and Loki (`projI/monitoring/alloy`, `projI/monitoring/loki`) | Alloy reads the backend's JSON log file from a shared volume; Loki stores it for Grafana | In place |
@@ -49,7 +49,7 @@ Package `ua.tqs.joyride`, layered `controller` → `service` → `repository`, w
 | `service` | Business rules, grouped like the controllers (see below). Pure rules sit in `*Rules` classes with unit tests. |
 | `repository` | Spring Data JPA repositories and read-model queries (`tripsearch`, dashboard rows), grouped by domain area. |
 | `entity` | JPA entities, grouped by domain area (`health`, `operator`, `payment`, `tourist`). |
-| `adapter` | Implementations of the ports that talk to the outside: `payment` (Stripe, fake), `email` (EmailJS, fake) and `health` (probes). |
+| `adapter` | Implementations of the ports that talk to the outside: `payment` (Stripe, fake), `email` (EmailJS, fake), `telemetry` (MQTT) and `health` (probes). |
 | `identity` | `AccountDirectory` port and its Keycloak admin API adapter (`identity.keycloak`). |
 | `security` | Token to user: `CurrentUserProvider` port, `KeycloakCurrentUserProvider`, role converter. |
 | `config` | Spring configuration: security, CORS, clock (Lisbon time), scheduling, payments, OpenAPI. |
@@ -68,6 +68,7 @@ The diagram's service boxes map to these packages:
 | Booking & Itineraries | `service.tourist`: `BookingService`, `ItineraryService`, `CancellationService`, `BookingExpiryJob` |
 | Payments | `service.payment`: `PaymentService`, `BookingRefunds`, `RefundSender`, `RefundRetryJob` |
 | Maintenance | `service.operator`: `MaintenanceTicketService`, `MaintenanceTicketLifecycle`, `MaintenanceSla`; `service.tourist.ProblemReportService` |
+| Telemetry | `service.telemetry`: `TelemetryService` (the telemetry port), `TelemetryRules` |
 | Dashboards | `service.tourist.DashboardService`, `service.operator.OperatorDashboardService`, `RevenueService`, `service.health` (platform health) |
 
 Cross-cutting: `NotificationService` (in-app notifications), `CompanyRulesService` and `RulesOfUseLookup` (each
@@ -83,8 +84,8 @@ The domain never depends on an external system directly:
 | `ReceiptEmailPort` (`service.payment`) | `EmailJsReceiptAdapter`, `FakeReceiptEmailAdapter` (`adapter.email`), chosen by `joyride.email.gateway` | EmailJS REST API |
 | `AccountDirectory` (`identity`) | `KeycloakAccountDirectory` | Keycloak admin REST API, as the `joyride-backend` service account |
 | `CurrentUserProvider` (`security`) | `KeycloakCurrentUserProvider` | The validated access token |
-| `ComponentProbe` (`service.health`) | `DatabaseProbe`, `KeycloakProbe`, `PaymentGatewayProbe` (`adapter.health`), `BackendProbe` | Each monitored component |
-| Telemetry port *(planned)* | Telemetry adapter subscribing to the broker *(planned)* | RabbitMQ (MQTT) |
+| `ComponentProbe` (`service.health`) | `DatabaseProbe`, `KeycloakProbe`, `PaymentGatewayProbe`, `FleetSimulatorProbe` (`adapter.health`), `BackendProbe` | Each monitored component |
+| `TelemetryPort` (`service.telemetry`), implemented by `TelemetryService` | `MqttTelemetryAdapter` (`adapter.telemetry`), on when `joyride.telemetry.enabled` is true; only `SimulatorMessages` knows the simulator's format | RabbitMQ (MQTT), fed by the fleet simulator |
 
 ### Scheduled jobs
 
@@ -147,11 +148,15 @@ OpenStreetMap tiles, Nominatim, the API and Keycloak origins.
 After a payment is committed, the backend sends its receipt through `ReceiptEmailPort` to EmailJS's REST API, which emails
 the tourist from the mailbox connected in EmailJS (SCRUM-279). Off by default (`joyride.email.gateway=fake`).
 
-### Telemetry *(planned)*
+### Telemetry
 
-The fleet simulator will publish telemetry (battery/energy levels, positions, lock state) and events (faults) over MQTT
-to RabbitMQ. A telemetry adapter in the backend will subscribe and update vehicle state through the services. The
-simulator must stay replaceable: business logic reads telemetry only through the telemetry port.
+The fleet simulator (the image Group 11 publishes for the course, configured only by `projI/simulator/scenario.yml`)
+publishes telemetry (battery/energy level, position, lock state, current fault) and events (faults raised and cleared)
+over MQTT to RabbitMQ, on `fleet/{fleetId}/vehicles/{vehicleId}/telemetry` and `.../events` (contract 1.0.0, QoS 1,
+telemetry retained). `MqttTelemetryAdapter` subscribes, with a persistent session, and `SimulatorMessages` turns each
+message into a `VehicleReading` or `VehicleFaultEvent` for the `TelemetryPort`. `TelemetryService` updates the vehicle
+whose code is the `vehicleId`. The simulator stays replaceable: only `adapter.telemetry` knows its format, and the
+backend sends it no commands yet. Details are in [`docs/FEATURES.md`](docs/FEATURES.md#fleet-telemetry-scrum-264).
 
 ### Observability
 
@@ -165,7 +170,7 @@ which Grafana queries. Admins also follow component health in the app (`/admin/h
 
 - PostgreSQL holds two databases: `joyride` (the application) and `keycloak` (Keycloak's users, roles and sessions),
   created by `projI/db/init` on the first start.
-- The application schema is versioned with Flyway (`projI/backend/src/main/resources/db/migration`, `V1` to `V23`).
+- The application schema is versioned with Flyway (`projI/backend/src/main/resources/db/migration`, `V1` to `V24`).
 - Development fixtures (`db/dev/R__dev_data.sql`) are loaded only with the `dev` profile, never in CI or production.
 - The deployed platform starts with no data, only the platform admin. The curated demonstration dataset
   (`db/demo/R__demo_data.sql`, `demo` profile) is not loaded there.
@@ -177,8 +182,11 @@ which Grafana queries. Admins also follow component health in the app (`/admin/h
 | :--- | :--- |
 | `http://localhost` (`JOYRIDE_PROXY_PORT`) | Reverse proxy: the web UI, `/api` and `/auth` |
 | `http://localhost/auth` | Keycloak (login pages; admin console at `/auth/admin`) |
-| `http://localhost:8080` | Backend, for development tools (Swagger UI at `/swagger-ui.html`, curl, `npm run dev`) |
+| `http://localhost:8080` | Backend, for development tools (OpenAPI at `/v3/api-docs`, curl, `npm run dev`) |
+| `http://localhost/swagger/` | Swagger UI (its own container, through the proxy; local only) |
 | `localhost:5432` | PostgreSQL |
+| `localhost:1883` (`RABBITMQ_MQTT_PORT`) | RabbitMQ's MQTT listener (fleet telemetry) |
+| `http://localhost:15672` (`RABBITMQ_MANAGEMENT_PORT`) | RabbitMQ's management UI |
 | `http://localhost/grafana` | Grafana (through the proxy) |
 | `http://localhost:9090` (`PROMETHEUS_PORT`) | Prometheus |
 | `http://localhost:9000` | SonarQube |
