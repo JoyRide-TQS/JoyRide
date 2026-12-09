@@ -7,10 +7,14 @@ export interface Slide {
 
 const AUTOPLAY_MS = 5000
 
-/** Height of the streaks: large on the landing page, compact in the left half of the login split screen */
+/**
+ * Height of the streaks: large on the landing page, compact in the left half of the login split screen. There the
+ * compact streaks shrink on short windows (down to 9 or 10rem), so the headline, text and carousel fit without a
+ * scrollbar; 32rem and 28rem are the panel's padding and the rest of its content.
+ */
 const HEIGHTS = {
   large: 'h-72 sm:h-[26rem] xl:h-[32rem]',
-  compact: 'h-64 xl:h-80',
+  compact: 'h-[clamp(9rem,calc(100dvh-32rem),16rem)] xl:h-[clamp(10rem,calc(100dvh-28rem),20rem)]',
 }
 
 /**
