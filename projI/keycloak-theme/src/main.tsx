@@ -20,18 +20,23 @@ window.addEventListener('pageshow', (event) => {
   if (event.persisted) delete document.documentElement.dataset.leaving
 })
 
-// To preview a page with `npm run dev` (no Keycloak needed), uncomment this block and pick a pageId
-// ("login.ftl", "register.ftl", "error.ftl", ...). Comment it back before building the theme.
-/*
-import { getKcContextMock } from './login/KcPageStory'
-
-if (import.meta.env.DEV) {
-  window.kcContext = getKcContextMock({ pageId: 'register.ftl', overrides: {} })
+function render() {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      {window.kcContext ? <KcPage kcContext={window.kcContext} /> : <h1>No Keycloak context</h1>}
+    </StrictMode>,
+  )
 }
-*/
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    {window.kcContext ? <KcPage kcContext={window.kcContext} /> : <h1>No Keycloak context</h1>}
-  </StrictMode>,
-)
+// Preview a page with `npm run dev`, without Keycloak: http://localhost:5173/?page=register.ftl (login.ftl by
+// default; also error.ftl, ...). Only in development: the theme Keycloak serves never loads the mock.
+if (import.meta.env.DEV && !window.kcContext) {
+  import('./login/KcPageStory').then(({ getKcContextMock }) => {
+    type PageId = Parameters<typeof getKcContextMock>[0]['pageId']
+    const pageId = (new URLSearchParams(window.location.search).get('page') ?? 'login.ftl') as PageId
+    window.kcContext = getKcContextMock({ pageId, overrides: {} })
+    render()
+  })
+} else {
+  render()
+}

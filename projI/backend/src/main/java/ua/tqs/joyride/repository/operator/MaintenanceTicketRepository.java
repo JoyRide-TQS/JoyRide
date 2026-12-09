@@ -20,9 +20,6 @@ import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 @Repository
 public interface MaintenanceTicketRepository extends JpaRepository<MaintenanceTicket, UUID> {
 
-    /** Whether the vehicle has a ticket in one of these states (e.g. the open ones). */
-    boolean existsByVehicleIdAndStatusStatusIn(UUID vehicleId, Collection<MaintenanceTicketState> states);
-
     /**
      * A company's tickets in these states, the most urgent first, with each ticket's vehicle and status loaded in the
      * same query (SCRUM-66).
