@@ -22,7 +22,8 @@ interface RoutePreviewProps {
 
 /**
  * A read-only map of a trip's route: the numbered stops and the line between them, fitted to the box. With
- * {@code place}, a single unnumbered marker, e.g. a hub. With {@code vehicle}, where the vehicle is now, also fitted.
+ * {@code place}, a single unnumbered marker, e.g. a hub. With {@code vehicle}, where the vehicle is now, also fitted;
+ * a new position only moves its marker, so an operator who zoomed or dragged the map keeps their view.
  */
 export function RoutePreview({
   stops,
@@ -35,12 +36,20 @@ export function RoutePreview({
   const containerRef = useRef<HTMLDivElement>(null)
   const vehicleLat = vehicle?.latitude
   const vehicleLng = vehicle?.longitude
+  const hasVehicle = vehicleLat !== undefined && vehicleLng !== undefined
+  // Where the vehicle is now, read by the map below, so that a new reading moves its marker without drawing the map again
+  const vehicleRef = useRef<L.LatLngTuple | null>(null)
+  const drawnRef = useRef<{ marker: L.Marker | null; fit: () => void } | null>(null)
+
+  useEffect(() => {
+    vehicleRef.current = vehicleLat !== undefined && vehicleLng !== undefined ? [vehicleLat, vehicleLng] : null
+  }, [vehicleLat, vehicleLng])
 
   useEffect(() => {
     const container = containerRef.current
-    const points: L.LatLngTuple[] = stops.map((stop) => [stop.latitude, stop.longitude])
-    if (vehicleLat !== undefined && vehicleLng !== undefined) points.push([vehicleLat, vehicleLng])
-    if (!container || points.length === 0) return
+    const stopPoints: L.LatLngTuple[] = stops.map((stop) => [stop.latitude, stop.longitude])
+    const points = () => (vehicleRef.current ? [...stopPoints, vehicleRef.current] : stopPoints)
+    if (!container || points().length === 0) return
     const map = L.map(container, {
       zoomControl: interactive,
       dragging: interactive,
@@ -60,30 +69,41 @@ export function RoutePreview({
         keyboard: false,
       }).addTo(map)
     })
-    if (vehicleLat !== undefined && vehicleLng !== undefined) {
-      L.marker([vehicleLat, vehicleLng], {
-        icon: vehicleIcon(),
-        title: interactive ? 'The vehicle' : undefined,
-        interactive,
-        keyboard: false,
-        zIndexOffset: 1000,
-      }).addTo(map)
-    }
+    const marker = vehicleRef.current
+      ? L.marker(vehicleRef.current, {
+          icon: vehicleIcon(),
+          title: interactive ? 'The vehicle' : undefined,
+          interactive,
+          keyboard: false,
+          zIndexOffset: 1000,
+        }).addTo(map)
+      : null
 
     const fit = () => {
+      const all = points()
       map.invalidateSize()
-      if (points.length === 1) map.setView(points[0], SINGLE_STOP_ZOOM)
-      else map.fitBounds(L.latLngBounds(points), { padding: [24, 24] })
+      if (all.length === 1) map.setView(all[0], SINGLE_STOP_ZOOM)
+      else map.fitBounds(L.latLngBounds(all), { padding: [24, 24] })
     }
     fit()
+    drawnRef.current = { marker, fit }
     // The card may be laid out after the map is created: fit again when its size changes
     const observer = new ResizeObserver(fit)
     observer.observe(container)
     return () => {
+      drawnRef.current = null
       observer.disconnect()
       map.remove()
     }
-  }, [stops, interactive, place, vehicleLat, vehicleLng])
+  }, [stops, interactive, place, hasVehicle])
+
+  // A new reading moves the vehicle (SCRUM-432): a still map follows it, an interactive one keeps the operator's view
+  useEffect(() => {
+    const drawn = drawnRef.current
+    if (!drawn?.marker || vehicleLat === undefined || vehicleLng === undefined) return
+    drawn.marker.setLatLng([vehicleLat, vehicleLng])
+    if (!interactive) drawn.fit()
+  }, [vehicleLat, vehicleLng, interactive])
 
   if (stops.length === 0 && vehicle === undefined) {
     return (

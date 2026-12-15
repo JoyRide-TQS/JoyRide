@@ -14,8 +14,10 @@ import { TripTimesDialog, type TripTimesAction } from '../../components/operator
 import { CourseList, StateTag, VisibilityTag } from '../../components/operator/trips/TripParts'
 import { companyTripKeys, getCompanyTrip } from '../../services/companyTrips'
 import { hubKeys, listHubs } from '../../services/hubs'
+import { listVehicles, vehicleKeys } from '../../services/vehicles'
 import type { CompanyTrip } from '../../types/operator'
 import { formatTime } from '../../utils/tripFormat'
+import { TRIP_VEHICLE_REFRESH_MS, followsVehicle, tripVehiclePosition } from '../../utils/tripVehicle'
 import { useNow } from '../../hooks/useNow'
 
 const route = getRouteApi('/operator/trips_/$tripId')
@@ -25,7 +27,8 @@ const route = getRouteApi('/operator/trips_/$tripId')
  * and stop by stop, its schedule in Portuguese time, seats and price, and its vehicle and driver, which decide
  * whether tourists see it (AC9). A scheduled trip can be edited or cancelled from here (SCRUM-55), and given a vehicle
  * and a driver, or have them replaced (SCRUM-56). Once its time has come it is started and ended here, and its actual
- * times corrected while it runs or up to 24 hours after it ended (SCRUM-57).
+ * times corrected while it runs or up to 24 hours after it ended (SCRUM-57). While it runs, the map also shows where
+ * its vehicle is now (SCRUM-432).
  */
 export function TripDetailsPage() {
   const { tripId } = route.useParams()
@@ -47,6 +50,16 @@ function TripView({ trip }: { trip: CompanyTrip }) {
   const [message, setMessage] = useState<string | null>(null)
   const hubs = useQuery({ queryKey: hubKeys.all, queryFn: ({ signal }) => listHubs(signal) })
   const course = trip.route.map((stop) => stop.name).join(' → ')
+  // While the trip runs, where its vehicle is now, from the fleet's telemetry (SCRUM-432)
+  const following = followsVehicle(trip)
+  const fleet = useQuery({
+    queryKey: vehicleKeys.all,
+    queryFn: ({ signal }) => listVehicles(signal),
+    enabled: following,
+    refetchInterval: following ? TRIP_VEHICLE_REFRESH_MS : false,
+  })
+  const vehicle = tripVehiclePosition(trip, fleet.data)
+  const routeLabel = course ? `Map of the route: ${course}` : 'No route'
   // Kept current, so "Start trip" turns on by itself at the scheduled start (SCRUM-432)
   const now = new Date(useNow(15_000))
   const timesAction = open === 'start' || open === 'end' || open === 'correct' ? open : null
@@ -96,11 +109,17 @@ function TripView({ trip }: { trip: CompanyTrip }) {
           <div className="overflow-hidden border border-gray-200">
             <RoutePreview
               stops={trip.route}
-              label={course ? `Map of the route: ${course}` : 'No route'}
+              label={vehicle ? `${routeLabel}, and where ${trip.vehicleCode} is now` : routeLabel}
               interactive
               height="h-96"
+              vehicle={vehicle}
             />
           </div>
+          {vehicle && (
+            <p className="mt-2 text-sm text-gray-500">
+              The vehicle marker shows where {trip.vehicleCode} is now, from its telemetry.
+            </p>
+          )}
           <h2 className="mt-6 text-lg font-semibold text-brand-navy">Course</h2>
           <CourseList stops={trip.route} showAll showCoordinates />
         </section>

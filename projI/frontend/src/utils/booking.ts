@@ -18,3 +18,13 @@ export function seatLimitMessage(trip: TripDetails): string {
   }
   return `Only ${seatsLabel(trip.seatsLeft)} left on this trip.`
 }
+
+/** When the trip's company closes its bookings, for the booking page: "30 minutes before departure" (BR12). */
+export function bookingCutoffLabel(cutoffMinutes: number): string {
+  if (cutoffMinutes <= 0) return 'at departure'
+  if (cutoffMinutes % 60 === 0) {
+    const hours = cutoffMinutes / 60
+    return `${hours} ${hours === 1 ? 'hour' : 'hours'} before departure`
+  }
+  return `${cutoffMinutes} ${cutoffMinutes === 1 ? 'minute' : 'minutes'} before departure`
+}

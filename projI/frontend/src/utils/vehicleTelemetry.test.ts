@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Vehicle, VehicleState } from '../types/operator'
 import {
   AWAITING_TELEMETRY_REFRESH_MS,
+  IN_USE_REFRESH_MS,
   VEHICLES_REFRESH_MS,
   awaitsTelemetry,
   vehiclesRefreshInterval,
@@ -52,6 +53,16 @@ describe('awaitsTelemetry', () => {
 describe('vehiclesRefreshInterval', () => {
   it('asks again soon while a vehicle waits for its first reading', () => {
     const fleet = [vehicle('AVAILABLE', REPORTED), vehicle('INACTIVE', null)]
+    expect(vehiclesRefreshInterval(fleet)).toBe(AWAITING_TELEMETRY_REFRESH_MS)
+  })
+
+  it('asks again often while a vehicle is out on a trip, to follow it', () => {
+    const fleet = [vehicle('AVAILABLE', REPORTED), vehicle('IN_USE', REPORTED)]
+    expect(vehiclesRefreshInterval(fleet)).toBe(IN_USE_REFRESH_MS)
+  })
+
+  it('asks again sooner for a vehicle waiting for its first reading than for one on a trip', () => {
+    const fleet = [vehicle('IN_USE', REPORTED), vehicle('INACTIVE', null)]
     expect(vehiclesRefreshInterval(fleet)).toBe(AWAITING_TELEMETRY_REFRESH_MS)
   })
 
