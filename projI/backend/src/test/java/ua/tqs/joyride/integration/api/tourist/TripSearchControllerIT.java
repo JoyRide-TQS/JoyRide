@@ -125,7 +125,8 @@ class TripSearchControllerIT {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.departureAddress").value("1 Test Street"))
             .andExpect(jsonPath("$.maxSeatsPerPerson").value(10))
-            .andExpect(jsonPath("$.bookable").value(true));
+            .andExpect(jsonPath("$.bookable").value(true))
+            .andExpect(jsonPath("$.route").isArray());
 
         mvc.perform(fixtures.as(tourist, get(TRIPS + "/" + UUID.randomUUID())))
             .andExpect(status().isNotFound())

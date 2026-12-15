@@ -20,6 +20,10 @@ import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.BookingPayment;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.Bookings;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.DashboardBooking;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.DashboardItinerary;
+import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.TripProgress;
+import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.VehiclePosition;
+import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.tourist.Itinerary;
 import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentAlloc;
@@ -89,7 +93,19 @@ public class DashboardService {
                 booking.getStatus().getStatus(), booking.getCode(),
                 ChargeHistory.itineraryIdOf(booking),
                 BookingDetailsResponse.Trip.from(booking.getTrip()), paidWith,
-                DashboardRules.isCancellable(booking, now), DashboardRules.refundPercentNow(booking, now));
+                DashboardRules.isCancellable(booking, now), DashboardRules.refundPercentNow(booking, now),
+                progressOf(booking));
+    }
+
+    private static TripProgress progressOf(Booking booking) {
+        Trip trip = booking.getTrip();
+        VehiclePosition vehicle = null;
+        if (DashboardRules.showsVehicle(booking)) {
+            Vehicle shown = trip.getVehicle();
+            vehicle = new VehiclePosition(shown.getLatitude(), shown.getLongitude(), shown.getLastTelemetryAt());
+        }
+        return new TripProgress(trip.getStatus() == null ? null : trip.getStatus().getStatus(), trip.getActualStart(),
+                trip.getActualEnd(), vehicle);
     }
 
     /** The itineraries of the listed bookings, in the order of their first listed trip. */

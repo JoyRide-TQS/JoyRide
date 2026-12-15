@@ -187,6 +187,13 @@ html {
   line-height: 1;
 }
 
+.route-vehicle-marker {
+  border: 3px solid white;
+  border-radius: 9999px;
+  background: var(--color-brand-yellow);
+  box-shadow: 0 0 0 2px var(--color-brand-navy), 0 1px 6px rgb(0 0 0 / 0.4);
+}
+
 .route-stop-marker.route-stop-marker--ends {
   background: var(--color-brand-orange);
 }

@@ -1,21 +1,18 @@
 import type { DashboardBooking } from '../../../types/dashboard'
 import { methodLabel } from '../../../utils/dashboard'
 import { formatPrice } from '../../../utils/tripFormat'
+import { bookingProgress, type BookingProgress } from '../../../utils/tripProgress'
 
-const STATUSES = {
+const STATUSES: Record<BookingProgress, { label: string; colours: string }> = {
   completed: { label: 'Completed', colours: 'bg-gray-100 text-gray-700' },
   upcoming: { label: 'Upcoming', colours: 'bg-brand-yellow/30 text-brand-navy' },
+  startingLate: { label: 'Starting late', colours: 'bg-brand-yellow/30 text-brand-navy' },
   underWay: { label: 'Under way', colours: 'bg-brand-orange/20 text-brand-navy' },
 }
 
-/** Completed, upcoming, or under way (it started, so it can no longer be cancelled). */
-function statusOf(booking: DashboardBooking) {
-  if (booking.status === 'COMPLETED') return STATUSES.completed
-  return booking.cancellable ? STATUSES.upcoming : STATUSES.underWay
-}
-
-export function StatusBadge({ booking }: { booking: DashboardBooking }) {
-  const { label, colours } = statusOf(booking)
+/** Upcoming, starting late, under way (the operator started it) or completed: how the trip is really going. */
+export function StatusBadge({ booking, now }: { booking: DashboardBooking; now: Date }) {
+  const { label, colours } = STATUSES[bookingProgress(booking, now)]
   return <span className={`inline-block px-2 py-0.5 text-xs font-semibold ${colours}`}>{label}</span>
 }
 

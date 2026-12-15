@@ -3,7 +3,7 @@ import type { CompanyTrip } from '../../../types/operator'
 import { scheduleText } from '../../../utils/companyTrip'
 import { CalendarIcon } from '../../shared/icons'
 import { wholeCardLink } from '../../shared/ui'
-import { RoutePreview } from './RoutePreview'
+import { RoutePreview } from '../../shared/map/RoutePreview'
 import { StateTag, VisibilityTag } from './TripParts'
 
 /**

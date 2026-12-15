@@ -33,6 +33,7 @@ import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
 import ua.tqs.joyride.service.operator.RulesOfUseLookup;
+import ua.tqs.joyride.service.operator.TripRoute;
 
 /**
  * Search of available trips for tourists (SCRUM-58). Only trips that can still be booked are offered: scheduled,
@@ -73,7 +74,7 @@ public class TripSearchService {
         long seatsHeld = bookings.seatsHeldOnTrip(trip.getId(), now);
         int seatsLeft = seatsLeft(trip, seatsHeld);
         boolean bookable = BookingService.isBookable(trip, now, cutoffOf(trip, new HashMap<>()));
-        return TripDetailsResponse.from(trip, seatsLeft, bookable);
+        return TripDetailsResponse.from(trip, seatsLeft, bookable, TripRoute.fromJson(trip.getRoute()));
     }
 
     /**

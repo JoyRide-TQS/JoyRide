@@ -24,6 +24,16 @@ export function placeIcon(size = MARKER_SIZE): L.DivIcon {
   })
 }
 
+/** Where a vehicle is now, from its telemetry (SCRUM-429): a yellow disc with a white ring. */
+export function vehicleIcon(size = MARKER_SIZE): L.DivIcon {
+  return L.divIcon({
+    className: 'route-vehicle-marker',
+    html: '',
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+  })
+}
+
 /** The dashed line joining the stops, in order. */
 export function routeLine(stops: RouteStop[]): L.Polyline {
   return L.polyline(
