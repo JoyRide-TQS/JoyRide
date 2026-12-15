@@ -37,12 +37,13 @@ class TelemetryConfigTest {
 
         assertThat(properties.reconnectInterval()).isEqualTo(Duration.ofSeconds(5));
         assertThat(properties.silenceAfter()).isEqualTo(Duration.ofMinutes(1));
+        assertThat(properties.commandTtl()).isEqualTo(Duration.ofSeconds(30));
     }
 
     @Test
     void thePasswordIsNeverPrinted() {
         TelemetryProperties properties = new TelemetryProperties(true, "tcp://rabbitmq:1883", "joyride",
-                "test-only-secret", "joyride-backend", "joyride", null, null);
+                "test-only-secret", "joyride-backend", "joyride", null, null, null);
 
         assertThat(properties.toString()).doesNotContain("test-only-secret");
     }
@@ -85,11 +86,12 @@ class TelemetryConfigTest {
     }
 
     private MqttTelemetryAdapter adapter(TelemetryProperties properties) {
-        return config.mqttTelemetryAdapter(properties, port, new TelemetryMessageCounters(new SimpleMeterRegistry()),
+        SimpleMeterRegistry meters = new SimpleMeterRegistry();
+        return config.mqttTelemetryAdapter(properties, port, new TelemetryMessageCounters(meters), meters,
                 Clock.systemUTC());
     }
 
     private static TelemetryProperties properties(String broker, String clientId, String fleet) {
-        return new TelemetryProperties(true, broker, null, null, clientId, fleet, null, null);
+        return new TelemetryProperties(true, broker, null, null, clientId, fleet, null, null, null);
     }
 }

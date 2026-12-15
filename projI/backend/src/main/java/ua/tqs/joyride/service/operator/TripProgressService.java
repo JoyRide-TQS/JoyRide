@@ -27,6 +27,7 @@ import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
+import ua.tqs.joyride.service.telemetry.VehicleCommands;
 
 /**
  * Starting and ending a trip of the operator's company by hand (SCRUM-57), at the time the operator enters: the current
@@ -39,7 +40,9 @@ import ua.tqs.joyride.security.CurrentUserProvider;
  * RESERVED while it has other scheduled trips (BR5), its driver free for other trips, and its paid bookings
  * COMPLETED.</li>
  * </ul>
- * Only the company's own trips (AC8, BR3).
+ * Only the company's own trips (AC8, BR3). Once the change is committed, the vehicle is unlocked when its trip starts
+ * and locked when it ends (SCRUM-429), so its telemetry follows the trip; a command that cannot be sent never stops
+ * the trip.
  */
 @Service
 @Transactional
@@ -55,13 +58,15 @@ public class TripProgressService {
     private final BookingRepository bookings;
     private final BookingStatusRepository bookingStatuses;
     private final VehicleReservations reservations;
+    private final VehicleCommands commands;
     private final CurrentUserProvider currentUser;
     private final Clock clock;
 
-    @SuppressWarnings("java:S107") // the repositories, the vehicles it uses, the user and the clock
+    @SuppressWarnings("java:S107") // the repositories, the vehicles it uses and commands, the user and the clock
     public TripProgressService(TripRepository trips, VehicleRepository vehicles, DriverRepository drivers,
             TripStatusRepository tripStatuses, BookingRepository bookings, BookingStatusRepository bookingStatuses,
-            VehicleReservations reservations, CurrentUserProvider currentUser, Clock clock) {
+            VehicleReservations reservations, VehicleCommands commands, CurrentUserProvider currentUser,
+            Clock clock) {
         this.trips = trips;
         this.vehicles = vehicles;
         this.drivers = drivers;
@@ -69,6 +74,7 @@ public class TripProgressService {
         this.bookings = bookings;
         this.bookingStatuses = bookingStatuses;
         this.reservations = reservations;
+        this.commands = commands;
         this.currentUser = currentUser;
         this.clock = clock;
     }
@@ -101,6 +107,7 @@ public class TripProgressService {
         trip.setActualStart(at);
         reservations.startUsing(vehicle);
         moveBookings(trip, BookingState.PENDING_PAYMENT, BookingState.EXPIRED);
+        commands.unlockAfterCommit(vehicle);
         return TripAccess.toResponse(trip);
     }
 
@@ -122,6 +129,7 @@ public class TripProgressService {
         if (trip.getVehicle() != null) {
             Vehicle vehicle = vehicles.findByIdForUpdate(trip.getVehicle().getId()).orElseThrow();
             reservations.finishUsing(vehicle, trip.getId());
+            commands.lockAfterCommit(vehicle);
         }
         moveBookings(trip, BookingState.CONFIRMED, BookingState.COMPLETED);
         return TripAccess.toResponse(trip);

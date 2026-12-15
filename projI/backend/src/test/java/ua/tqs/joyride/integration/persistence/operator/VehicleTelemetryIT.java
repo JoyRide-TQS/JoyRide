@@ -58,7 +58,7 @@ class VehicleTelemetryIT {
         Vehicle tukTuk = em.persistAndFlush(vehicleWithCode(company, "RT-TUK-01"));
 
         TelemetryOutcome reading = telemetry.record(new VehicleReading("RT-TUK-01", READ_AT, new BigDecimal("78.456"),
-                false, new BigDecimal("40.6405123"), new BigDecimal("-8.6538"), null));
+                false, new BigDecimal("40.6405123"), new BigDecimal("-8.6538"), null, false));
         TelemetryOutcome fault = telemetry.record(new VehicleFaultEvent("RT-TUK-01", READ_AT, "FLAT_TIRE",
                 FaultSeverity.WARNING, FaultChange.RAISED));
         em.flush();

@@ -24,6 +24,7 @@ import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.support.InMemoryAccountDirectory;
 import ua.tqs.joyride.support.MutableClock;
 import ua.tqs.joyride.support.RecordingPaymentGatewayConfiguration;
+import ua.tqs.joyride.support.RecordingVehicleCommands;
 import ua.tqs.joyride.support.ScriptedProbes;
 
 /**
@@ -31,7 +32,8 @@ import ua.tqs.joyride.support.ScriptedProbes;
  * works too) with PostgreSQL (Testcontainers).
  * Keycloak is not started: {@link IssuedTokens} plays its part, handing out access tokens with the same claims, and
  * {@link InMemoryAccountDirectory} keeps the accounts the admin manages, and {@link ScriptedProbes} stands in for the
- * components whose health the admin monitors (SCRUM-46).
+ * components whose health the admin monitors (SCRUM-46). {@link RecordingVehicleCommands} keeps the lock and unlock
+ * commands that would go to the fleet simulator (SCRUM-429).
  */
 @CucumberContextConfiguration
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -102,6 +104,12 @@ public class CucumberSpringConfiguration {
         @Bean
         static ScriptedProbes scriptedProbes() {
             return new ScriptedProbes();
+        }
+
+        /** The fleet simulator's commands (SCRUM-429), recorded instead of sent. */
+        @Bean
+        RecordingVehicleCommands recordingVehicleCommands() {
+            return new RecordingVehicleCommands();
         }
     }
 

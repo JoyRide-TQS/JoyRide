@@ -36,12 +36,13 @@ export function VehicleTable({
   const now = new Date(useNow(30_000))
   return (
     <div className="mt-6 overflow-x-auto border border-gray-200 bg-white">
-      <table className="w-full min-w-[60rem] text-left text-sm" aria-busy={busy}>
+      <table className="w-full min-w-[68rem] text-left text-sm" aria-busy={busy}>
         <thead className={tableHead}>
           <tr>
             <th scope="col" className="px-5 py-3">Vehicle</th>
             <th scope="col" className="px-5 py-3">Details</th>
             <th scope="col" className="px-5 py-3">Hub</th>
+            <th scope="col" className="px-5 py-3">Position</th>
             <th scope="col" className="px-5 py-3">Energy</th>
             <th scope="col" className="px-5 py-3">State</th>
             <th scope="col" className="px-5 py-3 text-right">

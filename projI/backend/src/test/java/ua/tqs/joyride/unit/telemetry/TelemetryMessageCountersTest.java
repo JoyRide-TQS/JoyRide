@@ -22,8 +22,9 @@ class TelemetryMessageCountersTest {
     @Test
     void everyCounterExistsAtZeroBeforeAnyMessage() {
         assertThat(meters.find("joyride.telemetry.messages").counters())
-                .as("6 outcomes for readings, 6 for fault events, and invalid for an unknown kind")
-                .hasSize(13)
+                .as("6 outcomes for readings, 6 for fault events, applied, ignored and invalid for replies to "
+                        + "commands (SCRUM-429), and invalid for an unknown kind")
+                .hasSize(16)
                 .allSatisfy(counter -> assertThat(counter.count()).isZero());
     }
 
@@ -36,6 +37,13 @@ class TelemetryMessageCountersTest {
         assertThat(count("fault_event", "unknown_vehicle")).isEqualTo(2.0);
         assertThat(count("unknown", "invalid")).isEqualTo(1.0);
         assertThat(count("reading", "unknown_vehicle")).isZero();
+    }
+
+    /** SCRUM-429: a reply to a command never changes a vehicle, so it is never stale nor about an unknown one. */
+    @Test
+    void aReplyToACommandIsNeverStale() {
+        assertThatThrownBy(() -> counters.increment(Kind.COMMAND_RESPONSE, Outcome.STALE))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

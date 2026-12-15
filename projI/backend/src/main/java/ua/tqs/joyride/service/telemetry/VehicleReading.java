@@ -14,9 +14,10 @@ import java.util.Objects;
  * @param latitude where it is, or null with {@code longitude} when unknown
  * @param longitude where it is, or null with {@code latitude} when unknown
  * @param faultCode its current fault, or null when it has none
+ * @param atHub whether it is at a hub (parked, or waiting there), rather than riding between hubs (SCRUM-429)
  */
 public record VehicleReading(String vehicleCode, Instant at, BigDecimal energyLevel, boolean locked,
-        BigDecimal latitude, BigDecimal longitude, String faultCode) {
+        BigDecimal latitude, BigDecimal longitude, String faultCode, boolean atHub) {
 
     public VehicleReading {
         Objects.requireNonNull(vehicleCode, "vehicleCode");

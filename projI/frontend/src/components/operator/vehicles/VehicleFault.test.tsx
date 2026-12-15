@@ -20,6 +20,8 @@ function vehicle(fault: Pick<Vehicle, 'faultCode' | 'faultSeverity' | 'faultSinc
     repairable: true,
     lastTelemetryAt: null,
     locked: true,
+    latitude: null,
+    longitude: null,
     ...fault,
   }
 }

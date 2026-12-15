@@ -27,8 +27,10 @@ import org.testcontainers.utility.DockerImageName;
 import org.testcontainers.utility.MountableFile;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import ua.tqs.joyride.adapter.telemetry.CommandReplies;
 import ua.tqs.joyride.adapter.telemetry.MqttTelemetryAdapter;
 import ua.tqs.joyride.adapter.telemetry.SimulatorMessages;
 import ua.tqs.joyride.config.TelemetryProperties;
@@ -37,13 +39,14 @@ import ua.tqs.joyride.service.telemetry.FaultChange;
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryOutcome;
 import ua.tqs.joyride.service.telemetry.TelemetryPort;
+import ua.tqs.joyride.service.telemetry.VehicleCommand;
 import ua.tqs.joyride.service.telemetry.VehicleFaultEvent;
 import ua.tqs.joyride.service.telemetry.VehicleReading;
 
 /**
  * The telemetry adapter against the platform's real broker (SCRUM-264): RabbitMQ with the MQTT plugin and the
- * configuration of projI/rabbitmq. A test client publishes what the fleet simulator would; a recording port stands for
- * the services.
+ * configuration of projI/rabbitmq. A test client publishes what the fleet simulator would, and receives the commands
+ * the adapter sends it (SCRUM-429); a recording port stands for the services.
  */
 @Testcontainers
 class MqttTelemetryAdapterIT {
@@ -67,6 +70,7 @@ class MqttTelemetryAdapterIT {
             .withStartupTimeout(Duration.ofMinutes(2));
 
     private final RecordingPort port = new RecordingPort();
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final List<MqttTelemetryAdapter> adapters = new CopyOnWriteArrayList<>();
     private MqttClient simulator;
 
@@ -97,7 +101,7 @@ class MqttTelemetryAdapterIT {
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(port.readings).contains(new VehicleReading("RT-MOL-01",
                 Instant.parse("2026-12-05T10:00:10Z"), new BigDecimal("64.5"), true, new BigDecimal("40.6411"),
-                new BigDecimal("-8.6536"), null)));
+                new BigDecimal("-8.6536"), null, true)));
         assertThat(port.events.getFirst()).isEqualTo(new VehicleFaultEvent("RT-TUK-01",
                 Instant.parse("2026-12-05T10:00:00Z"), "FLAT_TIRE", FaultSeverity.WARNING, FaultChange.RAISED));
     }
@@ -121,6 +125,35 @@ class MqttTelemetryAdapterIT {
                 .extracting(VehicleFaultEvent::vehicleCode).contains("DK-KRT-02"));
     }
 
+    /**
+     * SCRUM-429 AC3, AC7: the unlock reaches the vehicle's command topic through the broker, and the simulator's
+     * rejection comes back on .../responses and is counted.
+     */
+    @Test
+    void sendsACommandToTheSimulatorAndCountsItsReply() throws MqttException {
+        List<JsonNode> commands = new CopyOnWriteArrayList<>();
+        JsonMapper json = JsonMapper.builder().build();
+        simulator.subscribe("fleet/" + FLEET + "/vehicles/+/commands/+", 1,
+                (topic, message) -> commands.add(json.readTree(message.getPayload())));
+        MqttTelemetryAdapter adapter = started("joyride-it-commands", PASSWORD);
+        await().atMost(WAIT).until(adapter::isConnected);
+
+        adapter.send("DK-KRT-01", VehicleCommand.UNLOCK);
+
+        await().atMost(WAIT).until(() -> !commands.isEmpty());
+        JsonNode unlock = commands.getFirst();
+        assertThat(unlock.get("vehicleId").stringValue()).isEqualTo("DK-KRT-01");
+        String commandId = unlock.get("data").get("commandId").stringValue();
+        // The subscription to the replies is made right after connecting: reply until one is counted
+        await().atMost(WAIT).untilAsserted(() -> {
+            publish("DK-KRT-01", "responses", envelope("response", "DK-KRT-01", "2026-12-05T10:00:01Z",
+                    "{\"commandId\": \"" + commandId + "\", \"command\": \"unlock\", \"status\": \"REJECTED\", "
+                            + "\"reason\": \"VEHICLE_FAULT\"}"));
+            assertThat(meters.get(CommandReplies.METRIC).tag("command", "unlock").tag("status", "rejected").counter()
+                    .count()).isEqualTo(1.0);
+        });
+    }
+
     @Test
     void aWrongPasswordIsRefusedAndTheBackendKeepsRunning() {
         MqttTelemetryAdapter adapter = started("joyride-it-refused", "wrong-password");
@@ -131,10 +164,11 @@ class MqttTelemetryAdapterIT {
 
     private MqttTelemetryAdapter started(String clientId, String password) {
         TelemetryProperties properties = new TelemetryProperties(true, brokerUrl(), USER, password, clientId, FLEET,
-                Duration.ofMillis(500), null);
+                Duration.ofMillis(500), null, null);
         MqttTelemetryAdapter adapter = new MqttTelemetryAdapter(properties,
                 new SimulatorMessages(JsonMapper.builder().build(), FLEET), port,
-                new TelemetryMessageCounters(new SimpleMeterRegistry()), Clock.systemUTC());
+                new TelemetryMessageCounters(meters), new CommandReplies(meters, Duration.ofSeconds(30),
+                        Clock.systemUTC()), Clock.systemUTC());
         adapters.add(adapter);
         adapter.start();
         return adapter;

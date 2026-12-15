@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -14,37 +15,43 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import ua.tqs.joyride.adapter.telemetry.CommandReply;
 import ua.tqs.joyride.adapter.telemetry.InvalidTelemetryMessageException;
 import ua.tqs.joyride.adapter.telemetry.SimulatorMessages;
 import ua.tqs.joyride.entity.operator.FaultSeverity;
 import ua.tqs.joyride.service.telemetry.FaultChange;
+import ua.tqs.joyride.service.telemetry.VehicleCommand;
 import ua.tqs.joyride.service.telemetry.VehicleFaultEvent;
 import ua.tqs.joyride.service.telemetry.VehicleReading;
 
 /**
- * The fleet simulator's messages, contract 1.0.0 (SCRUM-264): what the adapter reads, and what it refuses. The
- * examples follow the contract's own (github.com/o-reis/tqs-telemetry-simulator, contract/README.md).
+ * The fleet simulator's messages, contract 1.0.0 (SCRUM-264): what the adapter reads, and what it refuses; and the
+ * commands it writes and the replies it reads (SCRUM-429). The examples follow the contract's own
+ * (github.com/o-reis/tqs-telemetry-simulator, contract/README.md).
  */
 class SimulatorMessagesTest {
 
     private static final String TELEMETRY_TOPIC = "fleet/joyride/vehicles/RT-TUK-01/telemetry";
     private static final String EVENTS_TOPIC = "fleet/joyride/vehicles/RT-TUK-01/events";
+    private static final String RESPONSES_TOPIC = "fleet/joyride/vehicles/RT-TUK-01/responses";
 
     private final SimulatorMessages messages = new SimulatorMessages(JsonMapper.builder().build(), "joyride");
 
     @Test
-    void subscribesToEveryVehiclesTelemetryAndEventsOfItsFleet() {
-        assertThat(messages.subscriptions())
-                .containsExactly("fleet/joyride/vehicles/+/telemetry", "fleet/joyride/vehicles/+/events");
+    void subscribesToEveryVehiclesTelemetryEventsAndRepliesOfItsFleet() {
+        assertThat(messages.subscriptions()).containsExactly("fleet/joyride/vehicles/+/telemetry",
+                "fleet/joyride/vehicles/+/events", "fleet/joyride/vehicles/+/responses");
     }
 
     @ParameterizedTest(name = "{0}: {1}")
     @CsvSource({
         "fleet/joyride/vehicles/RT-TUK-01/telemetry, telemetry",
         "fleet/joyride/vehicles/RT-TUK-01/events,    events",
-        "fleet/joyride/vehicles/RT-TUK-01/responses, ''",
+        "fleet/joyride/vehicles/RT-TUK-01/responses, responses",
+        "fleet/joyride/vehicles/RT-TUK-01/commands,  ''",
         "fleet/other/vehicles/RT-TUK-01/telemetry,   ''",
         "fleet/joyride/hubs/RT-TUK-01/telemetry,     ''",
         "fleet/joyride/vehicles/telemetry,           ''",
@@ -65,7 +72,27 @@ class SimulatorMessagesTest {
 
             assertThat(reading).isEqualTo(new VehicleReading("RT-TUK-01", Instant.parse("2026-11-10T10:00:00Z"),
                     new BigDecimal("78.5"), true, new BigDecimal("40.6405"), new BigDecimal("-8.6538"),
-                    "FLAT_TIRE"));
+                    "FLAT_TIRE", true));
+        }
+
+        /** SCRUM-429: riding between hubs, the vehicle has no hub; a message without the field is read the same. */
+        @ParameterizedTest(name = "hub \"{0}\"")
+        @ValueSource(strings = {"\"hubId\": null, ", ""})
+        void aReadingWithoutHubIsNotAtAHub(String hub) {
+            VehicleReading reading = messages.reading(TELEMETRY_TOPIC, telemetry("\"batteryPercent\": 64.5, "
+                    + "\"lockState\": \"unlocked\", \"position\": {\"lat\": 40.63, \"lon\": -8.70}, " + hub
+                    + "\"faultCode\": null"));
+
+            assertThat(reading.atHub()).isFalse();
+        }
+
+        @Test
+        void aHubThatIsNotAnIdentifierIsRefused() {
+            byte[] payload = telemetry("\"batteryPercent\": 80, \"lockState\": \"locked\", \"position\": null, "
+                    + "\"hubId\": \"hub/01\", \"faultCode\": null");
+
+            assertThatThrownBy(() -> messages.reading(TELEMETRY_TOPIC, payload))
+                    .isInstanceOf(InvalidTelemetryMessageException.class);
         }
 
         @Test
@@ -151,6 +178,78 @@ class SimulatorMessagesTest {
 
             assertThatThrownBy(() -> messages.faultEvent(EVENTS_TOPIC, payload))
                     .isInstanceOf(InvalidTelemetryMessageException.class);
+        }
+    }
+
+    /** SCRUM-429: the lock and unlock commands, and the simulator's replies. */
+    @Nested
+    class Commands {
+
+        private static final UUID MESSAGE_ID = UUID.fromString("c3a1f8d0-6a24-4f67-b1d2-9e3e4a5b6c03");
+        private static final UUID COMMAND_ID = UUID.fromString("e5b2a9c1-0d3f-4a8e-8b77-1c2d3e4f5a04");
+
+        @ParameterizedTest(name = "{0} -> {1}")
+        @CsvSource({
+            "LOCK,   fleet/joyride/vehicles/RT-TUK-01/commands/lock",
+            "UNLOCK, fleet/joyride/vehicles/RT-TUK-01/commands/unlock",
+        })
+        void aCommandGoesToItsOwnTopic(VehicleCommand command, String topic) {
+            assertThat(messages.commandTopic("RT-TUK-01", command)).isEqualTo(topic);
+        }
+
+        /** The contract's example of a command (contract/README.md, "Commands and responses"). */
+        @Test
+        void aCommandHasTheEnvelopeACommandIdAndAnExpiry() {
+            JsonNode command = JsonMapper.builder().build().readTree(messages.command("RT-TUK-01", MESSAGE_ID,
+                    COMMAND_ID, Instant.parse("2026-11-10T10:10:00Z"), Instant.parse("2026-11-10T10:10:30Z")));
+
+            assertThat(command.toString()).isEqualTo("{\"schemaVersion\":\"1.0.0\","
+                    + "\"messageId\":\"c3a1f8d0-6a24-4f67-b1d2-9e3e4a5b6c03\",\"type\":\"command\","
+                    + "\"timestamp\":\"2026-11-10T10:10:00Z\",\"fleetId\":\"joyride\",\"vehicleId\":\"RT-TUK-01\","
+                    + "\"data\":{\"commandId\":\"e5b2a9c1-0d3f-4a8e-8b77-1c2d3e4f5a04\","
+                    + "\"expiresAt\":\"2026-11-10T10:10:30Z\"}}");
+        }
+
+        @ParameterizedTest(name = "{0} {1} {2}")
+        @CsvSource(nullValues = "null", value = {
+            "lock,   COMPLETED, null",
+            "lock,   REJECTED,  NOT_AT_HUB",
+            "unlock, REJECTED,  UNKNOWN_VEHICLE",
+            "unlock, FAILED,    HARDWARE_FAULT",
+        })
+        void aReplyHasItsCommandStatusAndReason(String command, String status, String reason) {
+            CommandReply reply = messages.reply(RESPONSES_TOPIC, response(command, status,
+                    reason == null ? "null" : "\"" + reason + "\""));
+
+            assertThat(reply).isEqualTo(new CommandReply("RT-TUK-01", COMMAND_ID, command, status, reason));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = {
+            "an unknown status            | lock | DONE      | null",
+            "a reason that is not a code  | lock | REJECTED  | 'not at hub'",
+            "a command that is not a name | LOCK | COMPLETED | null",
+        })
+        void aReplyThatBreaksTheContractIsRefused(String why, String command, String status, String reason) {
+            byte[] payload = response(command, status, "null".equals(reason) ? reason : "\"" + reason + "\"");
+
+            assertThatThrownBy(() -> messages.reply(RESPONSES_TOPIC, payload))
+                    .isInstanceOf(InvalidTelemetryMessageException.class);
+        }
+
+        @Test
+        void aReplyWhoseCommandIdIsNotAUuidIsRefused() {
+            byte[] payload = message("1.0.0", "response", "joyride", "RT-TUK-01", "2026-11-10T10:10:01Z",
+                    "{\"commandId\": \"42\", \"command\": \"lock\", \"status\": \"COMPLETED\", \"reason\": null}");
+
+            assertThatThrownBy(() -> messages.reply(RESPONSES_TOPIC, payload))
+                    .isInstanceOf(InvalidTelemetryMessageException.class);
+        }
+
+        private static byte[] response(String command, String status, String reason) {
+            return message("1.0.0", "response", "joyride", "RT-TUK-01", "2026-11-10T10:10:01Z",
+                    "{\"commandId\": \"" + COMMAND_ID + "\", \"command\": \"" + command + "\", \"status\": \""
+                            + status + "\", \"reason\": " + reason + "}");
         }
     }
 

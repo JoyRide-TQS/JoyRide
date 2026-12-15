@@ -17,14 +17,17 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param fleetId the fleet whose messages are read ({@code fleet/{fleetId}/vehicles/...})
  * @param reconnectInterval how long to wait before trying again when the first connection fails (default 5 s)
  * @param silenceAfter how long without any message before the simulator is shown as down (default 1 min)
+ * @param commandTtl how long a lock or unlock command stays valid: the simulator rejects one it gets later, and a reply
+ *        that comes later is ignored (default 30 s, SCRUM-429)
  */
 @ConfigurationProperties(prefix = "joyride.telemetry")
 public record TelemetryProperties(boolean enabled, String brokerUrl, String username, String password, String clientId,
-        String fleetId, Duration reconnectInterval, Duration silenceAfter) {
+        String fleetId, Duration reconnectInterval, Duration silenceAfter, Duration commandTtl) {
 
     public TelemetryProperties {
         reconnectInterval = reconnectInterval == null ? Duration.ofSeconds(5) : reconnectInterval;
         silenceAfter = silenceAfter == null ? Duration.ofMinutes(1) : silenceAfter;
+        commandTtl = commandTtl == null ? Duration.ofSeconds(30) : commandTtl;
     }
 
     /** Never prints the password. */
