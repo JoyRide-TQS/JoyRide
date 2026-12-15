@@ -124,7 +124,7 @@ services:
 
   # Swagger UI, through the proxy at http://localhost/swagger/, on the backend's OpenAPI document (/v3/api-docs, also
   # through the proxy, so "Try it out" calls /api on the same origin). Kept out of the backend so its JavaScript never
-  # ships with the production image; local only.
+  # ships with the backend image.
   swagger-ui:
     image: swaggerapi/swagger-ui:v5.36.0
     environment:

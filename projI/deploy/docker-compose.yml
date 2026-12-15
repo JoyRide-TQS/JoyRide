@@ -4,9 +4,9 @@
 # A second environment (e.g. staging) only needs another .env, with its own JOYRIDE_PUBLIC_URL and ports, and another
 # project name: nothing here is named per environment (no container_name; volumes and networks get the project prefix).
 #
-# The proxy (nginx) is the only service with published ports. Everything else is reached through it (/, /api, /auth)
+# The proxy (nginx) is the only service with published ports. Everything else is reached through it (/, /api, /auth, /grafana, /swagger)
 # or only inside the Docker networks:
-#   edge     proxy and the services it routes to (frontend, backend, Keycloak, Grafana)
+#   edge     proxy and the services it routes to (frontend, backend, Keycloak, Grafana, Swagger UI)
 #   internal database, Prometheus, Loki, Alloy and the services only other services talk to; no Internet access (internal: true)
 #
 # Images: each service built here is tagged ghcr.io/<owner>/joyride-<service>:<IMAGE_TAG>. Continuous deployment saves
@@ -43,6 +43,7 @@ services:
       - backend
       - keycloak
       - grafana
+      - swagger-ui
 
   frontend:
     build:
@@ -96,6 +97,19 @@ services:
       timeout: 5s
       retries: 12
       start_period: 60s
+
+  # Swagger UI, through the proxy at <public URL>/swagger/, on the backend's OpenAPI document (/v3/api-docs, also
+  # through the proxy, so "Try it out" calls /api on the same origin). Kept out of the backend so its JavaScript never
+  # ships with the backend image.
+  swagger-ui:
+    image: swaggerapi/swagger-ui:v5.36.0
+    restart: unless-stopped
+    environment:
+      BASE_URL: /swagger
+      URL: /v3/api-docs
+    networks: [edge]
+    depends_on:
+      - backend
 
   db:
     image: postgres:17-alpine

@@ -8,6 +8,7 @@ Today there is one environment, project `joyride`, at `https://deti-tqs-11.ua.pt
 | :--- | :--- |
 | `https://deti-tqs-11.ua.pt/` | Web UI |
 | `https://deti-tqs-11.ua.pt/api/` | REST API |
+| `https://deti-tqs-11.ua.pt/swagger/` | Swagger UI (API documentation, on `/v3/api-docs`) |
 | `https://deti-tqs-11.ua.pt/auth/` | Keycloak (login and sign-up pages of the `joyride` realm) |
 | `https://deti-tqs-11.ua.pt/grafana/` | Grafana: dashboards and alerts (`GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD`) |
 

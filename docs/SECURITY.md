@@ -34,7 +34,7 @@ For the planned deployment (only nginx exposed, separate networks, secrets per e
 
 | Endpoint | Protection |
 |---|---|
-| `/v3/api-docs/**` | None: the OpenAPI document (Swagger UI runs in its own local container, not in the backend) |
+| `/v3/api-docs/**` | None: the OpenAPI document (Swagger UI runs in its own container, not in the backend) |
 | `/actuator/health` | Only says up or down, with no component details |
 | `/actuator/prometheus` | Metrics only, with no personal data in tags; scraped by Prometheus inside the Docker network and never forwarded by the deployed proxy |
 | `/error` | None: error responses |
