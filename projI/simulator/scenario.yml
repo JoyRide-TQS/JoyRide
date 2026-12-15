@@ -7,6 +7,10 @@
 # each vehicle. A code JoyRide does not have is ignored. The simulator only knows the types E_BIKE and E_SCOOTER; the type
 # is never sent, so any of the two will do for a moliceiro, a tuk-tuk, a kart or a tourist train.
 #
+# A vehicle added on the platform reaches the simulator without editing this file (SCRUM-429): the backend writes a copy
+# of it with every vehicle at its last state (energy, hub, fault), and run.sh restarts the simulator on that copy. This
+# file still holds the settings, the hubs and the boundary levels below; once edited, it runs again in place of the copy.
+#
 # The telemetry follows JoyRide's trips (SCRUM-429). Every vehicle sends a reading every 10 s, parked, riding or waiting
 # at a hub, always with its position. When the operator starts a trip the backend sends unlock: the simulator takes the
 # vehicle to another hub, its position moving and its battery draining on every reading, and keeps it waiting there,

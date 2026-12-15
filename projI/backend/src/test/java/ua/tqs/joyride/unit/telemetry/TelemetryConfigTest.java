@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -15,6 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import ua.tqs.joyride.adapter.telemetry.MqttTelemetryAdapter;
+import ua.tqs.joyride.config.FleetScenarioProperties;
 import ua.tqs.joyride.config.TelemetryConfig;
 import ua.tqs.joyride.config.TelemetryProperties;
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
@@ -83,6 +88,37 @@ class TelemetryConfigTest {
         String fleet = "f".repeat(64);
 
         assertThat(adapter(properties("tcp://rabbitmq:1883", "joyride-backend", fleet))).isNotNull();
+    }
+
+    /** SCRUM-429: the scenario the backend generates for the simulator starts from the committed one. */
+    @Test
+    void aGeneratedScenarioStartsFromTheCommittedOne(@TempDir Path folder) throws IOException {
+        Path base = Files.writeString(folder.resolve("scenario.yml"), "fleetId: joyride");
+        FleetScenarioProperties properties = new FleetScenarioProperties(base.toString(),
+                folder.resolve("generated.yml").toString(), null);
+
+        assertThat(config.simulatorScenarioFile(properties, Clock.systemUTC()).vehicleCodes()).isEmpty();
+        assertThat(properties.syncInterval()).isEqualTo(Duration.ofSeconds(30));
+    }
+
+    @Test
+    void aGeneratedScenarioWithoutTheCommittedOneStopsTheApplication(@TempDir Path folder) {
+        FleetScenarioProperties properties = new FleetScenarioProperties(folder.resolve("missing.yml").toString(),
+                folder.resolve("generated.yml").toString(), null);
+
+        assertThatThrownBy(() -> config.simulatorScenarioFile(properties, Clock.systemUTC()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("joyride.telemetry.scenario.file");
+    }
+
+    @ParameterizedTest(name = "committed scenario \"{0}\"")
+    @NullSource
+    @ValueSource(strings = {" "})
+    void aGeneratedScenarioWithNoCommittedOneSetStopsTheApplication(String file, @TempDir Path folder) {
+        FleetScenarioProperties properties = new FleetScenarioProperties(file,
+                folder.resolve("generated.yml").toString(), null);
+
+        assertThatThrownBy(() -> config.simulatorScenarioFile(properties, Clock.systemUTC()))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("joyride.telemetry.scenario.file");
     }
 
     private MqttTelemetryAdapter adapter(TelemetryProperties properties) {

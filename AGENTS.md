@@ -58,14 +58,14 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
     ├── keycloak-theme/   # look of Keycloak's login and sign-up pages
     ├── monitoring/       # Prometheus (scrape job, alert rules), Grafana (data sources, dashboards), Loki and Alloy (logs)
     ├── rabbitmq/         # message broker of the fleet telemetry: enabled plugins (MQTT) and rabbitmq.conf
-    ├── simulator/        # scenario.yml: adapts the fleet simulator (Group 11's image) to JoyRide's hubs and vehicles
+    ├── simulator/        # scenario.yml and run.sh: adapt the fleet simulator (Group 11's image) to JoyRide's hubs and vehicles
     ├── proxy/            # nginx.conf of the local stack: the browser's entry point (/, /api, /auth, /grafana)
     ├── deploy/           # the deployed platform: Compose file, HTTPS nginx and manual deploy (README.md)
     ├── import-to-xray.ps1  # imports Cucumber tests and results into Xray
     └── xray-import-test/   # tests of that script against an imitation of Xray and Jira
 ```
 
-The fleet telemetry simulator runs in its own container (Group 11's image), configured by `projI/simulator/scenario.yml`.
+The fleet telemetry simulator runs in its own container (Group 11's image), configured by `projI/simulator/scenario.yml` and started by `projI/simulator/run.sh`, which restarts it on the scenario the backend generates when a vehicle is added.
 
 ## Stack
 

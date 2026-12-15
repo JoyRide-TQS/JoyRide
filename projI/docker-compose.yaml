@@ -54,6 +54,10 @@ services:
       JOYRIDE_TELEMETRY_ENABLED: ${JOYRIDE_TELEMETRY_ENABLED:-true}
       JOYRIDE_TELEMETRY_BROKERURL: tcp://rabbitmq:1883
       JOYRIDE_TELEMETRY_FLEETID: joyride
+      # SCRUM-429: the vehicles added on the platform reach the simulator in a scenario the backend writes from the
+      # committed one, on the volume the simulator reads (simulator/run.sh)
+      JOYRIDE_TELEMETRY_SCENARIO_FILE: /simulator/scenario.yml
+      JOYRIDE_TELEMETRY_SCENARIO_GENERATEDFILE: /simulator/generated/scenario.yml
       RABBITMQ_USER: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
       # JSON logs (docs/OBSERVABILITY.md), also written to a file on a volume that Grafana Alloy reads; the console
@@ -63,6 +67,8 @@ services:
       LOGGING_LOGBACK_ROLLINGPOLICY_TOTAL_SIZE_CAP: 100MB
     volumes:
       - backend-logs:/app/logs
+      - ./simulator/scenario.yml:/simulator/scenario.yml:ro
+      - simulator-scenario:/simulator/generated
     # The browser reaches the API through the proxy (/api). This port is only for development tools: `npm run dev` and
     # curl.
     ports:
@@ -104,7 +110,8 @@ services:
 
   # Fleet simulator (SCRUM-264): the image the course's Group 11 publishes (github.com/o-reis/tqs-telemetry-simulator,
   # contract 1.0.0), adapted to JoyRide only by its scenario (simulator/scenario.yml): JoyRide's hubs and vehicle codes.
-  # Every 10 s it publishes each vehicle's energy, position, lock state and faults to RabbitMQ.
+  # Every 10 s it publishes each vehicle's energy, position, lock state and faults to RabbitMQ. It runs through
+  # simulator/run.sh, which restarts it on the scenario the backend generates when a vehicle is added (SCRUM-429).
   simulator:
     # Pinned by digest too: a third-party tag can be moved.
     image: ghcr.io/o-reis/tqs-telemetry-simulator:1.0.1@sha256:e5ab76aeddb6410dbc81d087d2e217b7956ea5d5f2920ddd17d606322c11440b
@@ -114,12 +121,18 @@ services:
       SIMULATOR_MQTT_USERNAME: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
       SIMULATOR_MQTT_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
       SIMULATOR_MQTT_CLIENT_ID: joyride-simulator
-      SIMULATOR_SCENARIO_FILE: file:/config/scenario.yml
+    # run.sh chooses the scenario (SIMULATOR_SCENARIO_FILE) and starts the image's own command
+    entrypoint: ["/bin/sh", "/config/run.sh"]
     volumes:
       - ./simulator/scenario.yml:/config/scenario.yml:ro
+      - ./simulator/run.sh:/config/run.sh:ro
+      - simulator-scenario:/generated:ro
     depends_on:
       rabbitmq:
         condition: service_healthy
+      # The backend creates the scenario volume, owned by its user, so it can write there
+      backend:
+        condition: service_started
     restart: unless-stopped
 
   # Swagger UI, through the proxy at http://localhost/swagger/, on the backend's OpenAPI document (/v3/api-docs, also
@@ -365,6 +378,8 @@ volumes:
   loki-data:
   alloy-data:
   backend-logs:
+  # The scenario the backend generates for the fleet simulator (SCRUM-429)
+  simulator-scenario:
   sonar-data:
   sonar-extensions:
   sonar-logs:

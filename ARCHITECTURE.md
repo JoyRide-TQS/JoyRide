@@ -24,7 +24,7 @@ Every component runs in its own container, started together by Docker Compose: `
 | Database | PostgreSQL 17 | Application data (`joyride` database, Flyway migrations) and Keycloak's own `keycloak` database | In place |
 | Payment gateway | Stripe (test mode) | Card payments and refunds; reports results by webhook | In place (`fake` gateway by default) |
 | Message broker | RabbitMQ 4 with the MQTT plugin (`projI/rabbitmq`) | Carries telemetry, events and command replies from the fleet simulator to the backend, and the backend's lock and unlock commands to the simulator | In place (local Compose only) |
-| Fleet simulator | Group 11's `ghcr.io/o-reis/tqs-telemetry-simulator`, with JoyRide's scenario (`projI/simulator`) | Publishes battery/energy levels, positions, lock state and fault events; carries out the backend's lock and unlock commands, moving a vehicle between hubs during its trip | In place (local Compose only) |
+| Fleet simulator | Group 11's `ghcr.io/o-reis/tqs-telemetry-simulator`, with JoyRide's scenario and start script (`projI/simulator`) | Publishes battery/energy levels, positions, lock state and fault events; carries out the backend's lock and unlock commands, moving a vehicle between hubs during its trip; restarts on the scenario the backend generates when a vehicle is added | In place (local Compose only) |
 | Metrics | Prometheus (`projI/monitoring/prometheus`) | Scrapes the backend's `/actuator/prometheus`, stores the time series and evaluates the SLO alert rules | In place |
 | Dashboards | Grafana (`projI/monitoring/grafana`, behind the proxy at `/grafana`) | Dashboards and SLO alerts on Prometheus data | In place |
 | Logs | Grafana Alloy and Loki (`projI/monitoring/alloy`, `projI/monitoring/loki`) | Alloy reads the backend's JSON log file from a shared volume; Loki stores it for Grafana | In place |
@@ -87,6 +87,7 @@ The domain never depends on an external system directly:
 | `ComponentProbe` (`service.health`) | `DatabaseProbe`, `KeycloakProbe`, `PaymentGatewayProbe`, `FleetSimulatorProbe` (`adapter.health`), `BackendProbe` | Each monitored component |
 | `TelemetryPort` (`service.telemetry`), implemented by `TelemetryService` | `MqttTelemetryAdapter` (`adapter.telemetry`), on when `joyride.telemetry.enabled` is true; only `SimulatorMessages` knows the simulator's format | RabbitMQ (MQTT), fed by the fleet simulator |
 | `VehicleCommandPort` (`service.telemetry`), used through `VehicleCommands` | `MqttTelemetryAdapter` (`adapter.telemetry`), the same bean; with the telemetry off there is none and commands are only logged | RabbitMQ (MQTT), read by the fleet simulator |
+| `FleetScenarioPort` (`service.telemetry`), used by `FleetScenarioService` | `SimulatorScenarioFile` (`adapter.telemetry`), on when the telemetry is on and `joyride.telemetry.scenario.generated-file` is set | The fleet simulator's scenario file, on a volume its start script reads |
 
 ### Scheduled jobs
 
@@ -151,7 +152,7 @@ the tourist from the mailbox connected in EmailJS (SCRUM-279). Off by default (`
 
 ### Telemetry
 
-The fleet simulator (the image Group 11 publishes for the course, configured only by `projI/simulator/scenario.yml`)
+The fleet simulator (the image Group 11 publishes for the course, unchanged, configured by `projI/simulator/`)
 publishes telemetry (battery/energy level, position, lock state, current fault) and events (faults raised and cleared)
 over MQTT to RabbitMQ, on `fleet/{fleetId}/vehicles/{vehicleId}/telemetry` and `.../events` (contract 1.0.0, QoS 1,
 telemetry retained). `MqttTelemetryAdapter` subscribes, with a persistent session, and `SimulatorMessages` turns each
@@ -163,7 +164,11 @@ transaction commits, `TripProgressService` has `VehicleCommands` send `unlock` t
 They go through the `VehicleCommandPort`, which `MqttTelemetryAdapter` implements, to
 `fleet/{fleetId}/vehicles/{vehicleId}/commands/{lock|unlock}`; the simulator answers on `.../responses`, which the
 adapter reads, logs and counts. `TelemetryService` sends `lock` again when a vehicle on no trip in progress reports
-itself unlocked at a hub. The simulator stays replaceable: only `adapter.telemetry` knows its format. Details are in
+itself unlocked at a hub. The simulator reads its scenario only at start-up, so the vehicles added on the platform
+reach it through a scenario the backend generates (SCRUM-429): `FleetScenarioService` writes it through the
+`FleetScenarioPort` (`SimulatorScenarioFile`) on a volume shared with the simulator, from the committed scenario and
+each vehicle's last state, and the simulator's start script (`projI/simulator/run.sh`) restarts it on the new file.
+The simulator stays replaceable: only `adapter.telemetry` knows its format. Details are in
 [`docs/FEATURES.md`](docs/FEATURES.md#fleet-telemetry-scrum-264).
 
 ### Observability
