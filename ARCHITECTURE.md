@@ -17,7 +17,7 @@ Every component runs in its own container, started together by Docker Compose: `
 
 | Component | Technology | Role | Status |
 | :--- | :--- | :--- | :--- |
-| Reverse proxy | nginx (`projI/proxy/nginx.conf`; `projI/deploy/nginx` with HTTPS) | The browser's single entry point: `/` to the frontend, `/api/` to the backend, `/auth/` to Keycloak, `/grafana/` to Grafana; locally also `/swagger/` to Swagger UI and `/v3/api-docs` to the backend | In place |
+| Reverse proxy | nginx (`projI/proxy/nginx.conf`; `projI/deploy/nginx` with HTTPS) | The browser's single entry point: `/` to the frontend, `/api/` and `/v3/api-docs` to the backend, `/swagger/` to Swagger UI, `/auth/` to Keycloak and `/grafana/` to Grafana | In place |
 | Frontend | React 19, TypeScript, Vite, TanStack Router and Query, Tailwind (`projI/frontend`) | Web UI for tourists, operators and admins, served by its own nginx with a Content Security Policy | In place |
 | Backend | Spring Boot 4.1, Java 21 (`projI/backend`) | REST API (`/api/v1/...`), business rules, scheduled jobs | In place |
 | Identity provider | Keycloak 26 (`projI/keycloak`, `projI/keycloak-theme`) | Sign-up, login (OIDC), users and roles; served under `/auth` behind the proxy | In place |
@@ -183,7 +183,7 @@ which Grafana queries. Admins also follow component health in the app (`/admin/h
 | `http://localhost` (`JOYRIDE_PROXY_PORT`) | Reverse proxy: the web UI, `/api` and `/auth` |
 | `http://localhost/auth` | Keycloak (login pages; admin console at `/auth/admin`) |
 | `http://localhost:8080` | Backend, for development tools (OpenAPI at `/v3/api-docs`, curl, `npm run dev`) |
-| `http://localhost/swagger/` | Swagger UI (its own container, through the proxy; local only) |
+| `http://localhost/swagger/` | Swagger UI (its own container, through the proxy) |
 | `localhost:5432` | PostgreSQL |
 | `localhost:1883` (`RABBITMQ_MQTT_PORT`) | RabbitMQ's MQTT listener (fleet telemetry) |
 | `http://localhost:15672` (`RABBITMQ_MANAGEMENT_PORT`) | RabbitMQ's management UI |
@@ -199,7 +199,7 @@ The platform is deployed on the DETI VM `deti-tqs-11.ua.pt` (University network 
 
 - **Entry point:** only nginx publishes ports. HTTP (80) redirects to HTTPS (443), whose certificate is created on the
   VM by `scripts/create-certificate.sh`.
-- **Routes:** `/` to the frontend, `/api/` to the backend, `/auth/` to Keycloak and `/grafana/` to Grafana. The
+- **Routes:** `/` to the frontend, `/api/` and `/v3/api-docs` to the backend, `/swagger/` to Swagger UI, `/auth/` to Keycloak and `/grafana/` to Grafana. The
   backend's `/actuator`, Prometheus and Loki are never forwarded.
 - **Networks:** `edge` holds nginx and the services it routes to. `internal` holds the database, Prometheus, Loki,
   Alloy and keycloak-init and has no Internet access.
