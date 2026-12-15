@@ -37,25 +37,21 @@ class SimulatorScenarioFileTest {
             # The committed scenario
             fleetId: joyride
             simulation:
-              emissionIntervalSeconds: 10
-              seed: 2026
-              faultProbability: 0
-              drainPercentPerMinute: 1
+                emissionIntervalSeconds: 10
+                seed: 2026
+                faultProbability: 0
+                drainPercentPerMinute: 1
             hubs:
-              - id: hub-ria
-                name: Hub Ria
-                position: { lat: 40.6411, lon: -8.6536 }
-              - id: hub-costa-nova
-                name: Hub Costa Nova
-                position: { lat: 40.6143, lon: -8.7514 }
+                - { id: hub-ria, name: Hub Ria, position: { lat: 40.6411, lon: -8.6536 } }
+                - { id: hub-costa-nova, name: Hub Costa Nova, position: { lat: 40.6143, lon: -8.7514 } }
             vehicles:
-              - { id: RT-MOL-01, type: E_SCOOTER, hub: hub-ria, battery: 85 }
-              - { id: DK-KRT-01, type: E_SCOOTER, hub: hub-costa-nova, battery: 19 }
-              - { id: KEEP-01, type: E_SCOOTER, hub: hub-ria, battery: 50 }
+                - { id: RT-MOL-01, type: E_SCOOTER, hub: hub-ria, battery: 85 }
+                - { id: DK-KRT-01, type: E_SCOOTER, hub: hub-costa-nova, battery: 19 }
+                - { id: KEEP-01, type: E_SCOOTER, hub: hub-ria, battery: 50 }
             faults:
-              - { vehicle: RT-MOL-01, code: FLAT_TIRE, atSeconds: 60, clearAfterSeconds: 300 }
-              - { vehicle: DK-KRT-01, code: BRAKE_WEAR, atSeconds: 120 }
-              - { vehicle: KEEP-01, code: BATTERY_OVERHEAT, atSeconds: 10 }
+                - { vehicle: RT-MOL-01, code: FLAT_TIRE, atSeconds: 60, clearAfterSeconds: 300 }
+                - { vehicle: DK-KRT-01, code: BRAKE_WEAR, atSeconds: 120 }
+                - { vehicle: KEEP-01, code: BATTERY_OVERHEAT, atSeconds: 10 }
             """;
     private static final Instant NOW = Instant.parse("2026-12-15T10:01:40Z");
     /** Files written long before the test runs, whatever the date, so the one the test writes is the newer. */

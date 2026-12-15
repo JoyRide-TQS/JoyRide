@@ -364,7 +364,7 @@ class TripSearchServiceTest {
             Trip trip = anyTripWithCapacity(4);
             trip.setRoute("""
                     {"stops": [{"name": "Canal Central", "lat": 40.641100, "lon": -8.653600},
-                               {"name": "Costa Nova", "lat": 40.612500, "lon": -8.749200}]}""");
+                        {"name": "Costa Nova", "lat": 40.612500, "lon": -8.749200}]}""");
             when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
 
             TripDetailsResponse details = service.getTrip(trip.getId());
