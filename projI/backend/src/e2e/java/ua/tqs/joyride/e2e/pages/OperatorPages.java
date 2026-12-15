@@ -63,6 +63,27 @@ public final class OperatorPages {
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save").setExact(true)).click();
     }
 
+    /** The "Start trip" button of a trip's page, on only from its scheduled start. */
+    public Locator startTripButton() {
+        return page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Start trip").setExact(true));
+    }
+
+    /** Starts the trip on its page now, the time the dialog suggests (SCRUM-57). */
+    public void startTrip(String tripTitle) {
+        startTripButton().click();
+        page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("Start " + tripTitle))
+                .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Start trip").setExact(true))
+                .click();
+    }
+
+    /** Ends the trip in progress on its page now, the time the dialog suggests (SCRUM-57). */
+    public void endTrip(String tripTitle) {
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("End trip").setExact(true)).click();
+        page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("End " + tripTitle))
+                .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("End trip").setExact(true))
+                .click();
+    }
+
     /** Opens a maintenance ticket for {@code vehicleCode} on {@code /operator/vehicles} with the chosen priority. */
     public void openMaintenanceTicket(
             String vehicleCode, String title, String description, String priorityLabel) {

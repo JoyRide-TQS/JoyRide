@@ -18,23 +18,26 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import ua.tqs.joyride.service.telemetry.FleetScenarioService;
-import ua.tqs.joyride.service.telemetry.FleetScenarioTrigger;
+import ua.tqs.joyride.service.telemetry.FleetSyncService;
+import ua.tqs.joyride.service.telemetry.FleetSyncTrigger;
 
-/** SCRUM-429: a vehicle registered or edited reaches the fleet simulator at once, after the commit. */
+/**
+ * SCRUM-429, SCRUM-432: a vehicle registered or edited reaches the fleet simulator at once, after the commit; and a
+ * simulator that starts gets the fleet at once.
+ */
 @ExtendWith(MockitoExtension.class)
-class FleetScenarioTriggerTest {
+class FleetSyncTriggerTest {
 
     @Mock
-    private FleetScenarioService scenario;
+    private FleetSyncService fleet;
     @Mock
     private TaskScheduler scheduler;
 
-    private FleetScenarioTrigger trigger;
+    private FleetSyncTrigger trigger;
 
     @BeforeEach
     void setUp() {
-        trigger = new FleetScenarioTrigger(scenario, scheduler);
+        trigger = new FleetSyncTrigger(fleet, scheduler);
     }
 
     @AfterEach
@@ -49,7 +52,7 @@ class FleetScenarioTriggerTest {
         trigger.syncAfterCommit();
 
         runScheduledTask();
-        verify(scenario).sync();
+        verify(fleet).sync();
     }
 
     @Test
@@ -62,7 +65,17 @@ class FleetScenarioTriggerTest {
         List<TransactionSynchronization> registered = TransactionSynchronizationManager.getSynchronizations();
         registered.forEach(TransactionSynchronization::afterCommit);
         runScheduledTask();
-        verify(scenario).sync();
+        verify(fleet).sync();
+    }
+
+    @Test
+    void syncSoonSyncsOnTheSchedulerEvenInATransaction() {
+        TransactionSynchronizationManager.initSynchronization();
+
+        trigger.syncSoon();
+
+        runScheduledTask();
+        verify(fleet).sync();
     }
 
     @Test

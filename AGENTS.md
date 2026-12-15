@@ -58,20 +58,20 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
     ├── keycloak-theme/   # look of Keycloak's login and sign-up pages
     ├── monitoring/       # Prometheus (scrape job, alert rules), Grafana (data sources, dashboards), Loki and Alloy (logs)
     ├── rabbitmq/         # message broker of the fleet telemetry: enabled plugins (MQTT) and rabbitmq.conf
-    ├── simulator/        # scenario.yml and run.sh: adapt the fleet simulator (Group 11's image) to JoyRide's hubs and vehicles
+    ├── simulator/        # JoyRide's fleet simulator (Spring Boot, MQTT): its own Maven project and README.md (contract)
     ├── proxy/            # nginx.conf of the local stack: the browser's entry point (/, /api, /auth, /grafana)
     ├── deploy/           # the deployed platform: Compose file, HTTPS nginx and manual deploy (README.md)
     ├── import-to-xray.ps1  # imports Cucumber tests and results into Xray
     └── xray-import-test/   # tests of that script against an imitation of Xray and Jira
 ```
 
-The fleet telemetry simulator runs in its own container (Group 11's image), configured by `projI/simulator/scenario.yml` and started by `projI/simulator/run.sh`, which restarts it on the scenario the backend generates when a vehicle is added.
+The fleet telemetry simulator is JoyRide's own (`projI/simulator`, SCRUM-432) and runs in its own container. The backend gives it the vehicles over MQTT, and a vehicle unlocked for a trip rides the trip's route.
 
 ## Stack
 
 - Backend: Spring Boot 4.1.x, Java 21, Maven (wrapper), Spring Data JPA, PostgreSQL, Flyway, Bean Validation, springdoc-openapi (OpenAPI at `/v3/api-docs`; Swagger UI in its own container, `http://localhost/swagger/`).
 - Authentication: Keycloak (OIDC), realm `joyride`.
-- Fleet telemetry: RabbitMQ with the MQTT plugin, Eclipse Paho MQTT client, Group 11's fleet simulator image.
+- Fleet telemetry: RabbitMQ with the MQTT plugin, Eclipse Paho MQTT client, JoyRide's fleet simulator (Spring Boot, `projI/simulator`).
 - Monitoring: Micrometer, Prometheus, Grafana, Loki and Grafana Alloy (`projI/monitoring/`).
 - Web UI: React, TypeScript, Vite, Tailwind.
 - Tests and quality: JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, Cucumber 8, Playwright, Vitest, JaCoCo, SonarQube, OWASP Dependency-Check, Trivy, editorconfig-checker, k6 (load tests).
@@ -87,6 +87,7 @@ Run Maven from `projI/backend/` with the wrapper (`./mvnw`), never a global Mave
 | `./mvnw test` | `projI/backend/` | Unit tests (no Docker) |
 | `./mvnw verify` | `projI/backend/` | Unit and integration tests and coverage check (needs Docker) |
 | `./mvnw verify -Pe2e` | `projI/backend/` | Playwright end-to-end tests against a running Compose stack |
+| `./mvnw verify` | `projI/simulator/` | The fleet simulator's unit and integration tests and coverage check (needs Docker) |
 | `npm run lint`, `npm run typecheck`, `npm test` | `projI/frontend/` | Web UI checks (not run by CI yet) |
 | `docker compose --profile loadtest run --rm k6 run <script>.js` | `projI/` | One k6 load test (see docs/TESTING.md, "Load tests") |
 

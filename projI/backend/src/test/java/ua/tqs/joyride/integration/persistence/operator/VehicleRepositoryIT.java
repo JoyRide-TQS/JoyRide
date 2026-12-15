@@ -79,7 +79,7 @@ class VehicleRepositoryIT {
         em.flush();
         em.clear();
 
-        List<Vehicle> fleet = vehicles.findAllWithCodeForScenario();
+        List<Vehicle> fleet = vehicles.findAllWithCodeForFleetSync();
 
         assertThat(fleet).extracting(Vehicle::getId).containsSubsequence(first.getId(), second.getId())
             .doesNotContain(noCode.getId());

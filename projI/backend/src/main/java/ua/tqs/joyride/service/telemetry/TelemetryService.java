@@ -39,14 +39,16 @@ public class TelemetryService implements TelemetryPort {
     private final Clock clock;
     private final TelemetryMessageCounters counters;
     private final VehicleCommands commands;
+    private final FleetSyncTrigger fleetSync;
     private final Timer delay;
 
     public TelemetryService(VehicleRepository vehicles, Clock clock, MeterRegistry meters,
-            TelemetryMessageCounters counters, VehicleCommands commands) {
+            TelemetryMessageCounters counters, VehicleCommands commands, FleetSyncTrigger fleetSync) {
         this.vehicles = vehicles;
         this.clock = clock;
         this.counters = counters;
         this.commands = commands;
+        this.fleetSync = fleetSync;
         this.delay = Timer.builder(DELAY_METRIC)
                 .description("Time from a vehicle's reading to its state on the platform (SLO2)")
                 .publishPercentileHistogram()
@@ -105,6 +107,12 @@ public class TelemetryService implements TelemetryPort {
             log.info("Vehicle {} reported fault {} ({})", vehicle.getCode(), after.code(), after.severity());
         }
         return counted(Kind.FAULT_EVENT, TelemetryOutcome.APPLIED, event.vehicleCode());
+    }
+
+    @Override
+    public void syncFleet() {
+        log.debug("Giving the fleet simulator the fleet");
+        fleetSync.syncSoon();
     }
 
     /**

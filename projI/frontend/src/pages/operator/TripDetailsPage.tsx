@@ -16,6 +16,7 @@ import { companyTripKeys, getCompanyTrip } from '../../services/companyTrips'
 import { hubKeys, listHubs } from '../../services/hubs'
 import type { CompanyTrip } from '../../types/operator'
 import { formatTime } from '../../utils/tripFormat'
+import { useNow } from '../../hooks/useNow'
 
 const route = getRouteApi('/operator/trips_/$tripId')
 
@@ -46,7 +47,8 @@ function TripView({ trip }: { trip: CompanyTrip }) {
   const [message, setMessage] = useState<string | null>(null)
   const hubs = useQuery({ queryKey: hubKeys.all, queryFn: ({ signal }) => listHubs(signal) })
   const course = trip.route.map((stop) => stop.name).join(' → ')
-  const now = new Date()
+  // Kept current, so "Start trip" turns on by itself at the scheduled start (SCRUM-432)
+  const now = new Date(useNow(15_000))
   const timesAction = open === 'start' || open === 'end' || open === 'correct' ? open : null
 
   function show(panel: TripPanel) {

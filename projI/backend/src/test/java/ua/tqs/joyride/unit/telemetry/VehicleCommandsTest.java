@@ -7,6 +7,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static ua.tqs.joyride.unit.support.TestEntities.vehicle;
 
+import java.math.BigDecimal;
+import java.util.List;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -23,6 +26,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleState;
+import ua.tqs.joyride.service.telemetry.RoutePoint;
 import ua.tqs.joyride.service.telemetry.VehicleCommand;
 import ua.tqs.joyride.service.telemetry.VehicleCommandPort;
 import ua.tqs.joyride.service.telemetry.VehicleCommands;
@@ -33,6 +37,11 @@ import ua.tqs.joyride.service.telemetry.VehicleCommands;
  */
 @ExtendWith(MockitoExtension.class)
 class VehicleCommandsTest {
+
+    /** SCRUM-432: the stops of the trip, which the vehicle rides when it is unlocked. */
+    private static final List<RoutePoint> ROUTE = List.of(
+            new RoutePoint(new BigDecimal("40.641100"), new BigDecimal("-8.653600")),
+            new RoutePoint(new BigDecimal("40.612500"), new BigDecimal("-8.749200")));
 
     @Mock
     private ObjectProvider<VehicleCommandPort> provider;
@@ -66,11 +75,11 @@ class VehicleCommandsTest {
         void theUnlockIsSentOnlyOnceTheTransactionCommits() {
             when(provider.getIfAvailable()).thenReturn(port);
 
-            commands.unlockAfterCommit(tukTuk);
+            commands.unlockAfterCommit(tukTuk, ROUTE);
             verifyNoInteractions(port);
             complete(true);
 
-            verify(port).send("RT-TUK-01", VehicleCommand.UNLOCK);
+            verify(port).send("RT-TUK-01", VehicleCommand.UNLOCK, ROUTE);
         }
 
         @Test
@@ -101,7 +110,7 @@ class VehicleCommandsTest {
 
         commands.lockAfterCommit(tukTuk);
 
-        verify(port).send("RT-TUK-01", VehicleCommand.LOCK);
+        verify(port).send("RT-TUK-01", VehicleCommand.LOCK, List.of());
     }
 
     /** AC8: JOYRIDE_TELEMETRY_ENABLED=false, so there is no port; the trip goes on. */
@@ -109,14 +118,14 @@ class VehicleCommandsTest {
     void withTheTelemetryOffTheCommandIsOnlyLogged() {
         when(provider.getIfAvailable()).thenReturn(null);
 
-        assertThatCode(() -> commands.unlockAfterCommit(tukTuk)).doesNotThrowAnyException();
+        assertThatCode(() -> commands.unlockAfterCommit(tukTuk, ROUTE)).doesNotThrowAnyException();
     }
 
     /** AC8: the broker is down. */
     @Test
     void aCommandThatCannotBeSentIsOnlyLogged() {
         when(provider.getIfAvailable()).thenReturn(port);
-        doThrow(new IllegalStateException("broker down")).when(port).send("RT-TUK-01", VehicleCommand.LOCK);
+        doThrow(new IllegalStateException("broker down")).when(port).send("RT-TUK-01", VehicleCommand.LOCK, List.of());
 
         assertThatCode(() -> commands.lockAfterCommit(tukTuk)).doesNotThrowAnyException();
     }
@@ -128,7 +137,7 @@ class VehicleCommandsTest {
     void aVehicleWithoutACodeGetsNoCommand(String code) {
         tukTuk.setCode(code);
 
-        commands.unlockAfterCommit(tukTuk);
+        commands.unlockAfterCommit(tukTuk, ROUTE);
 
         verifyNoInteractions(provider, port);
     }

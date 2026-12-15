@@ -64,7 +64,7 @@ import ua.tqs.joyride.repository.operator.VehicleTypeRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.service.operator.HubService;
 import ua.tqs.joyride.service.operator.VehicleRegistrationService;
-import ua.tqs.joyride.service.telemetry.FleetScenarioTrigger;
+import ua.tqs.joyride.service.telemetry.FleetSyncTrigger;
 
 /**
  * Registering and editing vehicles (SCRUM-52): a new vehicle starts INACTIVE in the operator's company (AC1), its
@@ -108,7 +108,7 @@ class VehicleRegistrationServiceTest {
     private CurrentUserProvider currentUser;
 
     @Mock
-    private FleetScenarioTrigger fleetScenario;
+    private FleetSyncTrigger fleetSync;
 
     private VehicleRegistrationService service;
 
@@ -123,7 +123,7 @@ class VehicleRegistrationServiceTest {
     @BeforeEach
     void setUp() {
         service = new VehicleRegistrationService(vehicles, hubs, types, statuses, trips, hubService, currentUser,
-                fleetScenario);
+                fleetSync);
         myCompany = company();
         otherCompany = company();
         myHub = hubOf(myCompany);
@@ -195,7 +195,7 @@ class VehicleRegistrationServiceTest {
 
             service.register(request("BUS-01", myHub));
 
-            verify(fleetScenario).syncAfterCommit();
+            verify(fleetSync).syncAfterCommit();
         }
 
         @Test

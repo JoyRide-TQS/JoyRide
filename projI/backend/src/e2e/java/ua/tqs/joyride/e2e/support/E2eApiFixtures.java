@@ -9,6 +9,7 @@ import java.net.URLEncoder;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -151,6 +152,19 @@ public final class E2eApiFixtures {
 
     /** Registers a hub open from 08:00 to 22:00 Lisbon time with room for 10 vehicles. */
     public SeededHub createHub(String operatorToken, String namePrefix) {
+        return createHub(operatorToken, namePrefix, "08:00", "22:00");
+    }
+
+    /**
+     * Registers a hub open from an hour ago to an hour from now, Lisbon time, with room for 10 vehicles: a trip in the
+     * next minutes fits its hours whatever the time of day (a closing time before the opening is after midnight, BR31).
+     */
+    public SeededHub createHubOpenNow(String operatorToken, String namePrefix) {
+        java.time.LocalTime now = java.time.LocalTime.now(LISBON).withSecond(0).withNano(0);
+        return createHub(operatorToken, namePrefix, now.minusHours(1).toString(), now.plusHours(1).toString());
+    }
+
+    private SeededHub createHub(String operatorToken, String namePrefix, String opening, String closing) {
         String name = namePrefix + " " + shortId();
         Response response = request()
                 .auth().oauth2(operatorToken)
@@ -161,8 +175,8 @@ public final class E2eApiFixtures {
                         "latitude", new BigDecimal("40.641200"),
                         "longitude", new BigDecimal("-8.653600"),
                         "maxVehicles", 10,
-                        "openingHours", "08:00",
-                        "closingHours", "22:00"))
+                        "openingHours", opening,
+                        "closingHours", closing))
                 .post("/api/v1/hubs")
                 .then()
                 .statusCode(201)
@@ -232,15 +246,24 @@ public final class E2eApiFixtures {
      */
     public SeededTrip createScheduledTrip(
             String operatorToken, UUID hubId, String titlePrefix, int daysAhead, int capacity, BigDecimal price) {
-        String title = titlePrefix + " " + shortId();
         ZonedDateTime startLisbon = ZonedDateTime.now(LISBON)
                 .plusDays(daysAhead)
                 .withHour(14)
                 .withMinute(0)
                 .withSecond(0)
                 .withNano(0);
-        Instant start = startLisbon.toInstant();
-        Instant end = startLisbon.plusHours(1).toInstant();
+        return createTripStartingAt(operatorToken, hubId, titlePrefix, startLisbon.toInstant(), Duration.ofHours(1),
+                capacity, price);
+    }
+
+    /**
+     * Creates a scheduled trip at an exact time, from Canal Central to Costa Nova (the route its vehicle rides when it
+     * starts, SCRUM-432). The time must fit the company's rules and the hub's hours.
+     */
+    public SeededTrip createTripStartingAt(String operatorToken, UUID hubId, String titlePrefix, Instant start,
+            Duration length, int capacity, BigDecimal price) {
+        String title = titlePrefix + " " + shortId();
+        Instant end = start.plus(length);
 
         Response response = request()
                 .auth().oauth2(operatorToken)
@@ -267,6 +290,26 @@ public final class E2eApiFixtures {
                 .extract()
                 .response();
         return new SeededTrip(UUID.fromString(response.path("id")), title, start, end, price);
+    }
+
+    /**
+     * Sets the operator's company's rules of use (SCRUM-70): bookings close {@code bookingCutoffMinutes} before a trip
+     * and trips last at least {@code minTripMinutes}; the rest keep their defaults.
+     */
+    public void setRules(String operatorToken, int bookingCutoffMinutes, int minTripMinutes) {
+        request()
+                .auth().oauth2(operatorToken)
+                .contentType(ContentType.JSON)
+                .body(Map.of(
+                        "minTripMinutes", minTripMinutes,
+                        "maxTripMinutes", 480,
+                        "bookingCutoffMinutes", bookingCutoffMinutes,
+                        "paymentHoldMinutes", 15,
+                        "minEnergyLevel", 30,
+                        "turnaroundGapMinutes", 15))
+                .put("/api/v1/company/rules")
+                .then()
+                .statusCode(200);
     }
 
     /** Assigns both vehicle and driver to a scheduled trip so tourists can find and book it (SCRUM-54 AC9). */

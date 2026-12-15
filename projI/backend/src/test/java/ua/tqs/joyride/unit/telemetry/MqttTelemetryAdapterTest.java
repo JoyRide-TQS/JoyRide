@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import org.eclipse.paho.client.mqttv3.IMqttActionListener;
 import org.eclipse.paho.client.mqttv3.IMqttToken;
@@ -54,6 +55,9 @@ import ua.tqs.joyride.service.telemetry.TelemetryPort;
 import ua.tqs.joyride.service.telemetry.VehicleCommand;
 import ua.tqs.joyride.service.telemetry.VehicleFaultEvent;
 import ua.tqs.joyride.service.telemetry.VehicleReading;
+import ua.tqs.joyride.service.telemetry.RoutePoint;
+import ua.tqs.joyride.service.telemetry.SimulatedVehicle;
+import ua.tqs.joyride.service.telemetry.SimulatedVehicle.SimulatedHub;
 import ua.tqs.joyride.support.MutableClock;
 
 /**
@@ -265,6 +269,33 @@ class MqttTelemetryAdapterTest {
         assertThat(count("command_response", "invalid")).isEqualTo(1.0);
     }
 
+    /** SCRUM-432: the simulator started and knows no vehicle; the port gives it the fleet. */
+    @Test
+    void aHelloFromTheSimulatorGoesToThePortAndCountsAsActivity() {
+        adapter.messageArrived("fleet/joyride/simulator/hello", new MqttMessage(("{\"schemaVersion\": \"1.1.0\","
+                + " \"messageId\": \"0b8e5a62-5d6e-4c0a-8d11-2f6c0b9f4a02\", \"type\": \"hello\","
+                + " \"timestamp\": \"2026-12-05T10:00:00Z\", \"fleetId\": \"joyride\", \"data\": {}}")
+                .getBytes(StandardCharsets.UTF_8)));
+
+        verify(port).syncFleet();
+        assertThat(adapter.lastActivityAt()).contains(NOW);
+    }
+
+    @Test
+    void aHelloThatBreaksTheContractIsDroppedAndCounted() {
+        adapter.messageArrived("fleet/joyride/simulator/hello", new MqttMessage("not json".getBytes(
+                StandardCharsets.UTF_8)));
+
+        verify(port, never()).syncFleet();
+        assertThat(count("unknown", "invalid")).isEqualTo(1.0);
+    }
+
+    /** SCRUM-432: before it connects, the fleet is dropped; the next sync sends it again. */
+    @Test
+    void theFleetIsNotSentBeforeTheAdapterConnects() {
+        assertThatCode(() -> adapter.publish(List.of())).doesNotThrowAnyException();
+    }
+
     /** SCRUM-429 AC8: the broker cannot be reached; the trip that needs the command goes on. */
     @Test
     void aCommandIsNotSentBeforeTheAdapterConnects() {
@@ -360,6 +391,37 @@ class MqttTelemetryAdapterTest {
                     .isEqualTo("2026-12-05T10:00:35Z");
         }
 
+        /** SCRUM-432: an unlock carries the trip's stops; the vehicle rides them in order. */
+        @Test
+        void anUnlockCarriesTheRoute() throws MqttException {
+            connected.send("RT-TUK-01", VehicleCommand.UNLOCK,
+                    List.of(new RoutePoint(new BigDecimal("40.6411"), new BigDecimal("-8.6536"))));
+
+            JsonNode command = published("fleet/joyride/vehicles/RT-TUK-01/commands/unlock");
+            assertThat(command.get("data").get("route").toString()).isEqualTo("[{\"lat\":40.6411,\"lon\":-8.6536}]");
+        }
+
+        /** SCRUM-432: the fleet goes to the simulator's topic, QoS 1, not retained. */
+        @Test
+        void theFleetIsPublishedToTheSimulator() throws MqttException {
+            connected.publish(List.of(new SimulatedVehicle("RT-TUK-01", "PETROL", null, null, null,
+                    new SimulatedHub("hub-1", new BigDecimal("40.6411"), new BigDecimal("-8.6536")), null)));
+
+            ArgumentCaptor<byte[]> payload = ArgumentCaptor.forClass(byte[].class);
+            verify(client).publish(eq("fleet/joyride/simulator/fleet"), payload.capture(), eq(1), eq(false));
+            JsonNode fleet = json.readTree(payload.getValue());
+            assertThat(fleet.get("type").stringValue()).isEqualTo("fleet");
+            assertThat(fleet.get("data").get("vehicles").get(0).get("vehicleId").stringValue()).isEqualTo("RT-TUK-01");
+        }
+
+        @Test
+        void aFleetThatCannotBePublishedIsDropped() throws MqttException {
+            when(client.publish(anyString(), any(byte[].class), anyInt(), anyBoolean()))
+                    .thenThrow(new MqttException(MqttException.REASON_CODE_CLIENT_NOT_CONNECTED));
+
+            assertThatCode(() -> connected.publish(List.of())).doesNotThrowAnyException();
+        }
+
         /** AC7: a rejected reply is logged and counted by command and status. */
         @Test
         void aReplyToACommandSentIsCountedByCommandAndStatus() throws MqttException {
@@ -423,6 +485,25 @@ class MqttTelemetryAdapterTest {
 
             verify(client, after(200).times(1)).subscribe(any(String[].class), any(int[].class), isNull(),
                     any(IMqttActionListener.class));
+        }
+
+        /** SCRUM-432: a simulator that started before the backend subscribed said hello to no one. */
+        @Test
+        void onceSubscribedTheFleetIsSyncedAtOnce() throws MqttException {
+            connected.connectComplete(false, "tcp://localhost:1883");
+
+            subscriptionListener(1).onSuccess(granted(1, 1, 1, 1));
+
+            verify(port).syncFleet();
+        }
+
+        @Test
+        void aRefusedSubscriptionSyncsNothing() throws MqttException {
+            connected.connectComplete(false, "tcp://localhost:1883");
+
+            subscriptionListener(1).onSuccess(granted(1, 0x80, 1, 1));
+
+            verify(port, never()).syncFleet();
         }
 
         @Test

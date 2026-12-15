@@ -27,6 +27,7 @@ import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
+import ua.tqs.joyride.service.telemetry.RoutePoint;
 import ua.tqs.joyride.service.telemetry.VehicleCommands;
 
 /**
@@ -107,7 +108,7 @@ public class TripProgressService {
         trip.setActualStart(at);
         reservations.startUsing(vehicle);
         moveBookings(trip, BookingState.PENDING_PAYMENT, BookingState.EXPIRED);
-        commands.unlockAfterCommit(vehicle);
+        commands.unlockAfterCommit(vehicle, routeOf(trip));
         return TripAccess.toResponse(trip);
     }
 
@@ -133,6 +134,13 @@ public class TripProgressService {
         }
         moveBookings(trip, BookingState.CONFIRMED, BookingState.COMPLETED);
         return TripAccess.toResponse(trip);
+    }
+
+    /** The trip's stops, in order, for the vehicle to ride (SCRUM-432). */
+    private static List<RoutePoint> routeOf(Trip trip) {
+        return TripRoute.fromJson(trip.getRoute()).stream()
+                .map(stop -> new RoutePoint(stop.latitude(), stop.longitude()))
+                .toList();
     }
 
     private static void ensureVehicleFree(Vehicle vehicle) {

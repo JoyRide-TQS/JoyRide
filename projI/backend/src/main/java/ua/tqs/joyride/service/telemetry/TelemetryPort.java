@@ -12,4 +12,10 @@ public interface TelemetryPort {
 
     /** Records that a vehicle's fault appeared or went away. */
     TelemetryOutcome record(VehicleFaultEvent event);
+
+    /**
+     * The source needs the platform's vehicles now (SCRUM-432): the simulator started and knows none, or the backend
+     * (re)connected and may have missed that. They are given at once.
+     */
+    void syncFleet();
 }
