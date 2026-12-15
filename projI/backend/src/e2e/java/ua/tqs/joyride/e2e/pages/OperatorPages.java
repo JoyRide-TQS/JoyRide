@@ -12,6 +12,8 @@ import com.microsoft.playwright.options.SelectOption;
  */
 public final class OperatorPages {
 
+    private static final Locator.GetByLabelOptions EXACT = new Locator.GetByLabelOptions().setExact(true);
+
     private final Page page;
 
     public OperatorPages(Page page) {
@@ -79,6 +81,31 @@ public final class OperatorPages {
         }
         dialog.getByRole(AriaRole.RADIO, new Locator.GetByRoleOptions().setName(priorityLabel)).check();
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Open ticket").setExact(true)).click();
+    }
+
+    /**
+     * Registers a vehicle on {@code /operator/vehicles} through the "Register a vehicle" form. The type, energy type
+     * and licence category are the API's values (e.g. {@code TUKTUK}, {@code ELECTRIC}, {@code B}).
+     */
+    public void registerVehicle(String code, String type, String energyType, String licenceCategory, int seats,
+            String hubId) {
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register vehicle").setExact(true))
+                .click();
+        Locator dialog = page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("Register a vehicle"));
+        dialog.getByLabel("Code", EXACT).fill(code);
+        dialog.getByLabel("Type", EXACT).selectOption(new SelectOption().setValue(type));
+        dialog.getByLabel("Energy type", EXACT).selectOption(new SelectOption().setValue(energyType));
+        dialog.getByLabel("Required licence", EXACT).selectOption(new SelectOption().setValue(licenceCategory));
+        dialog.getByLabel("Seats", EXACT).fill(Integer.toString(seats));
+        dialog.getByLabel("Hub", EXACT).selectOption(new SelectOption().setValue(hubId));
+        dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Register vehicle").setExact(true))
+                .click();
+    }
+
+    /** The energy level bar of a vehicle's row, shown once its telemetry reported a level. */
+    public Locator energyLevel(String vehicleCode) {
+        return vehicleRow(vehicleCode).getByRole(
+                AriaRole.METER, new Locator.GetByRoleOptions().setName("Energy level"));
     }
 
     public Locator vehicleRow(String vehicleCode) {

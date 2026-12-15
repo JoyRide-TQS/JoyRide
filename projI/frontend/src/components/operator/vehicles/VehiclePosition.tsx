@@ -9,7 +9,8 @@ function coordinate(value: number): string {
 
 /**
  * Where the vehicle is now, from its telemetry (SCRUM-429): its coordinates, whether it is locked, and how old the
- * last reading is. The vehicles page asks again every 30 s, so the position follows a vehicle on a trip.
+ * last reading is. The vehicles page keeps asking again (utils/vehicleTelemetry), so the position follows a vehicle
+ * on a trip.
  */
 export function VehiclePosition({ vehicle, now }: { vehicle: Vehicle; now: Date }) {
   if (vehicle.latitude === null || vehicle.longitude === null) {
