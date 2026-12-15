@@ -8,8 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.PosixFileAttributeView;
-import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -20,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -266,13 +266,12 @@ public class SimulatorScenarioFile implements FleetScenarioPort {
         String yaml = HEADER + new Yaml(new Representer(options), options).dump(scenario);
         try {
             Path directory = generated.toAbsolutePath().getParent();
-            Path temporary = Files.createTempFile(directory, "scenario", ".tmp");
+            // Created like any other file, with the process's default permissions, so the simulator, which runs as
+            // another user, can read it (a Files.createTempFile would be only its owner's)
+            Path temporary = directory.resolve("." + generated.getFileName() + "." + UUID.randomUUID() + ".tmp");
             try {
-                Files.writeString(temporary, yaml, StandardCharsets.UTF_8);
-                if (Files.getFileStore(temporary).supportsFileAttributeView(PosixFileAttributeView.class)) {
-                    // A temporary file is only its owner's; the simulator runs as another user
-                    Files.setPosixFilePermissions(temporary, PosixFilePermissions.fromString("rw-r--r--"));
-                }
+                Files.writeString(temporary, yaml, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW,
+                        StandardOpenOption.WRITE);
                 Files.move(temporary, generated, StandardCopyOption.REPLACE_EXISTING,
                         StandardCopyOption.ATOMIC_MOVE);
             } finally {
