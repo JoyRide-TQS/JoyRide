@@ -26,6 +26,11 @@ const OUT_OF_SERVICE: VehicleState[] = ['INACTIVE', 'RETIRED']
 
 type Message = { tone: 'error' | 'success'; text: string }
 
+/** A vehicle in the fleet that has never reported: the simulator is about to start sending its telemetry. */
+function awaitsTelemetry(vehicle: Vehicle) {
+  return vehicle.state !== 'RETIRED' && vehicle.lastTelemetryAt === null
+}
+
 /** The form is closed, registers a new vehicle, or edits one. */
 type Editing = { mode: 'closed' } | { mode: 'create' } | { mode: 'edit'; vehicle: Vehicle }
 
@@ -47,11 +52,12 @@ export function VehiclesPage() {
   const [editing, setEditing] = useState<Editing>({ mode: 'closed' })
   const [ticketFor, setTicketFor] = useState<Vehicle | null>(null)
 
-  // Asked again every 30 s: the telemetry keeps changing the energy levels and faults (SCRUM-264)
+  // Asked again every 30 s: the telemetry keeps changing the energy levels and faults (SCRUM-264). Every 5 s while a
+  // vehicle still waits for its first reading, so a new one shows its telemetry as soon as the simulator sends it
   const vehicles = useQuery({
     queryKey: vehicleKeys.all,
     queryFn: ({ signal }) => listVehicles(signal),
-    refetchInterval: 30_000,
+    refetchInterval: (query) => (query.state.data?.some(awaitsTelemetry) ? 5_000 : 30_000),
   })
   // For the hub names (without them the column shows a dash) and the form's choice of hub
   const hubs = useQuery({ queryKey: hubKeys.all, queryFn: ({ signal }) => listHubs(signal) })

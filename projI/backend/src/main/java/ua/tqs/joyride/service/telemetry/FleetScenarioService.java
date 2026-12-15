@@ -24,6 +24,8 @@ import ua.tqs.joyride.service.telemetry.ScenarioVehicle.ScenarioHub;
  * changes nothing but the new vehicles. A vehicle with no position and no hub with one cannot be placed, so it waits
  * until its hub has a position.
  *
+ * <p>{@link FleetScenarioTrigger} also runs it right after a vehicle is registered or edited; one run at a time.
+ *
  * <p>With the telemetry off, or no file set for the scenario, there is no {@link FleetScenarioPort} and it does
  * nothing. A scenario that cannot be read or written is logged and tried again at the next run.
  */
@@ -45,7 +47,7 @@ public class FleetScenarioService {
     @Scheduled(initialDelayString = "${joyride.telemetry.scenario.sync-interval:PT30S}",
             fixedDelayString = "${joyride.telemetry.scenario.sync-interval:PT30S}")
     @Transactional(readOnly = true)
-    public void sync() {
+    public synchronized void sync() {
         FleetScenarioPort scenario = port.getIfAvailable();
         if (scenario == null) {
             return;
