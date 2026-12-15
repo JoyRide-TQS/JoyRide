@@ -323,17 +323,15 @@ jobs:
             echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)"
             echo "RABBITMQ_USER=e2e"
             echo "RABBITMQ_PASSWORD=$(openssl rand -hex 16)"
-            echo "JOYRIDE_TELEMETRY_ENABLED=false"
           } >> "$GITHUB_ENV"
 
-      # Docker Compose: database, Keycloak (plus keycloak-init), backend, frontend and the reverse proxy in front of them.
+      # Docker Compose: database, Keycloak (plus keycloak-init), the message broker and the fleet simulator (the vehicles'
+      # telemetry, SCRUM-429), backend, frontend and the reverse proxy in front of them.
       - name: Start the application
         if: steps.tests.outputs.present == 'true'
         working-directory: projI
         run: |
-          # The broker is not started, but Compose requires its user; a throwaway one, and no telemetry
-          export RABBITMQ_USER=e2e RABBITMQ_PASSWORD="$(openssl rand -hex 16)" JOYRIDE_TELEMETRY_ENABLED=false
-          docker compose up -d --build --wait db keycloak backend frontend
+          docker compose up -d --build --wait db keycloak rabbitmq backend simulator frontend
           docker compose up --exit-code-from keycloak-init keycloak-init
           docker compose up -d --no-deps proxy
           for i in $(seq 1 60); do
@@ -344,7 +342,7 @@ jobs:
             sleep 2
           done
           echo "::error::The application did not start."
-          docker compose logs db keycloak keycloak-init backend frontend proxy
+          docker compose logs db keycloak keycloak-init rabbitmq backend simulator frontend proxy
           exit 1
 
       # Playwright: downloads Chromium and the system libraries it needs.
@@ -362,7 +360,7 @@ jobs:
       - name: Print application logs on failure
         if: failure() && steps.tests.outputs.present == 'true'
         working-directory: projI
-        run: docker compose logs --tail=200 keycloak keycloak-init backend frontend proxy
+        run: docker compose logs --tail=200 keycloak keycloak-init rabbitmq backend simulator frontend proxy
 
       - name: Upload end-to-end reports
         if: always() && steps.tests.outputs.present == 'true'
