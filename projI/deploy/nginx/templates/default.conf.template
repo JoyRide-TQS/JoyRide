@@ -4,10 +4,12 @@
 #
 #   HTTP (80)  -> redirect to HTTPS
 #   HTTPS (443), with the certificate of scripts/create-certificate.sh:
-#     /api/      -> backend  (Spring Boot, REST API)
-#     /auth/     -> keycloak (login and sign-up pages; KC_HTTP_RELATIVE_PATH=/auth)
-#     /grafana/  -> grafana  (dashboards and alerts, behind Grafana's own login)
-#     /          -> frontend (the web UI's own nginx, with the Content Security Policy)
+#     /api/      -> backend    (Spring Boot, REST API)
+#     /v3/api-docs -> backend  (OpenAPI document, for Swagger UI)
+#     /swagger/  -> swagger-ui (API documentation)
+#     /auth/     -> keycloak   (login and sign-up pages; KC_HTTP_RELATIVE_PATH=/auth)
+#     /grafana/  -> grafana    (dashboards and alerts, behind Grafana's own login)
+#     /          -> frontend   (the web UI's own nginx, with the Content Security Policy)
 # HTTPS is required: the login (keycloak-js) only works in a secure context (HTTPS or localhost).
 # The backend's /actuator, Prometheus, Keycloak's admin console and API (/auth/admin) and its master realm are never
 # forwarded.
@@ -64,6 +66,22 @@ server {
         set $backend http://backend:8080;
         # No URI part after the variable: the request's path (/api/v1/...) is passed unchanged
         proxy_pass $backend;
+    }
+
+    # The OpenAPI document, for Swagger UI on the same origin
+    location /v3/api-docs {
+        set $backend http://backend:8080;
+        proxy_pass $backend;
+    }
+
+    location = /swagger {
+        return 301 /swagger/;
+    }
+
+    location /swagger/ {
+        set $swagger http://swagger-ui:8080;
+        # No URI part after the variable: Swagger UI serves from /swagger itself (BASE_URL)
+        proxy_pass $swagger;
     }
 
     # Keycloak's admin console and admin API, and the master realm, stay inside the Docker networks: the backend and
