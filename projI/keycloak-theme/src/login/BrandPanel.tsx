@@ -23,7 +23,7 @@ export function BrandPanel({ appUrl }: { appUrl?: string }) {
   const logoImage = <img src={logo} alt="JoyRide" className="h-10 w-auto" />
 
   return (
-    <aside className="fixed inset-y-0 left-0 hidden w-1/2 flex-col justify-center bg-white px-16 py-24 lg:flex">
+    <aside className="fixed inset-y-0 left-0 hidden w-1/2 flex-col justify-center-safe overflow-y-auto bg-white px-16 pt-20 pb-10 lg:flex">
       <div className="absolute top-4 left-6">{appUrl ? <a href={appUrl}>{logoImage}</a> : logoImage}</div>
       <p className="text-4xl leading-tight font-bold text-brand-navy xl:text-5xl">
         Plan your whole trip <span className="text-brand-orange">in one ride</span>

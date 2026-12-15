@@ -12,7 +12,7 @@ import { StreakCarousel } from './StreakCarousel'
 export function AuthSplitPreview() {
   return (
     <div aria-hidden="true" inert className="fixed inset-0 z-50 grid grid-cols-2 bg-white">
-      <div className="relative flex flex-col justify-center px-16 py-24">
+      <div className="relative flex flex-col justify-center-safe overflow-y-auto px-16 pt-20 pb-10">
         <img src={logo} alt="" className="absolute top-4 left-6 h-10 w-auto" />
         <p
           className="text-4xl leading-tight font-bold text-brand-navy xl:text-5xl"

@@ -111,18 +111,23 @@ class VehicleRepositoryIT {
 
     @ParameterizedTest
     @CsvSource({"OPEN, true", "ASSIGNED, true", "IN_PROGRESS, true", "CLOSED, false", "CANCELLED, false"})
-    void findsWhetherAVehicleHasATicketInSomeStates(MaintenanceTicketState state, boolean open) {
+    void findsAVehiclesTicketsInSomeStates(MaintenanceTicketState state, boolean open) {
         Company company = em.persist(TestData.company());
         Vehicle vehicle = em.persist(TestData.vehicle(company, null));
         Vehicle other = em.persist(TestData.vehicle(company, null));
-        em.persist(ticket(company, vehicle, state));
+        MaintenanceTicket ticket = em.persist(ticket(company, vehicle, state));
         em.persist(ticket(company, other, MaintenanceTicketState.OPEN));
         em.flush();
 
         List<MaintenanceTicketState> openStates = List.of(
             MaintenanceTicketState.OPEN, MaintenanceTicketState.ASSIGNED, MaintenanceTicketState.IN_PROGRESS);
 
-        assertThat(tickets.existsByVehicleIdAndStatusStatusIn(vehicle.getId(), openStates)).isEqualTo(open);
+        List<MaintenanceTicket> found = tickets.findByVehicleIdAndStatusStatusIn(vehicle.getId(), openStates);
+        if (open) {
+            assertThat(found).extracting(MaintenanceTicket::getId).containsExactly(ticket.getId());
+        } else {
+            assertThat(found).isEmpty();
+        }
     }
 
     @Test
@@ -132,8 +137,8 @@ class VehicleRepositoryIT {
         em.clear();
 
         assertThat(vehicles.findById(vehicle.getId()).orElseThrow().isRepairable()).isTrue();
-        assertThat(tickets.existsByVehicleIdAndStatusStatusIn(vehicle.getId(),
-            List.of(MaintenanceTicketState.OPEN))).isFalse();
+        assertThat(tickets.findByVehicleIdAndStatusStatusIn(vehicle.getId(),
+            List.of(MaintenanceTicketState.OPEN))).isEmpty();
     }
 
     private MaintenanceTicket withDeadline(MaintenanceTicket ticket, long minutesFromNow) {

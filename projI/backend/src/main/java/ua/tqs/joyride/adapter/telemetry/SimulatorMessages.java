@@ -65,30 +65,11 @@ public class SimulatorMessages {
     public VehicleReading reading(String topic, byte[] payload) {
         Envelope envelope = envelope(topic, payload, "telemetry");
         JsonNode data = envelope.data();
-        BigDecimal battery = number(data, "batteryPercent");
-        if (battery.compareTo(BigDecimal.ZERO) < 0 || battery.compareTo(HUNDRED) > 0) {
-            throw new InvalidTelemetryMessageException("batteryPercent out of 0 to 100");
-        }
-        String lockState = text(data, "lockState");
-        if (!"locked".equals(lockState) && !"unlocked".equals(lockState)) {
-            throw new InvalidTelemetryMessageException("lockState is neither locked nor unlocked");
-        }
-        BigDecimal latitude = null;
-        BigDecimal longitude = null;
-        JsonNode position = data.get("position");
-        if (position == null) {
-            throw new InvalidTelemetryMessageException("position is missing");
-        }
-        if (!position.isNull()) {
-            latitude = number(position, "lat");
-            longitude = number(position, "lon");
-            if (latitude.abs().compareTo(BigDecimal.valueOf(90)) > 0
-                    || longitude.abs().compareTo(BigDecimal.valueOf(180)) > 0) {
-                throw new InvalidTelemetryMessageException("position out of range");
-            }
-        }
-        return new VehicleReading(envelope.vehicleId(), envelope.timestamp(), battery, "locked".equals(lockState),
-                latitude, longitude, faultCode(data, true));
+        BigDecimal battery = batteryPercent(data);
+        boolean locked = locked(data);
+        Position position = position(data);
+        return new VehicleReading(envelope.vehicleId(), envelope.timestamp(), battery, locked,
+                position.latitude(), position.longitude(), faultCode(data, true));
     }
 
     /**
@@ -115,6 +96,22 @@ public class SimulatorMessages {
         if (levels.length != 5) {
             throw new InvalidTelemetryMessageException("Unexpected topic");
         }
+        JsonNode message = jsonObject(payload);
+        ensureVersionAndType(message, type);
+        String vehicleId = text(message, "vehicleId");
+        if (!fleetId.equals(text(message, "fleetId")) || !fleetId.equals(levels[1])
+                || !vehicleId.equals(levels[3]) || !IDENTIFIER.matcher(vehicleId).matches()) {
+            throw new InvalidTelemetryMessageException("Topic and payload do not name the same fleet and vehicle");
+        }
+        Instant timestamp = timestamp(message);
+        JsonNode data = message.get("data");
+        if (data == null || !data.isObject()) {
+            throw new InvalidTelemetryMessageException("data is not an object");
+        }
+        return new Envelope(vehicleId, timestamp, data);
+    }
+
+    private JsonNode jsonObject(byte[] payload) {
         JsonNode message;
         try {
             message = json.readTree(payload);
@@ -124,6 +121,10 @@ public class SimulatorMessages {
         if (message == null || !message.isObject()) {
             throw new InvalidTelemetryMessageException("Not a JSON object");
         }
+        return message;
+    }
+
+    private static void ensureVersionAndType(JsonNode message, String type) {
         String version = text(message, "schemaVersion");
         if (!version.startsWith("1.")) {
             throw new InvalidTelemetryMessageException("Unsupported schemaVersion " + safe(version));
@@ -131,22 +132,48 @@ public class SimulatorMessages {
         if (!type.equals(text(message, "type"))) {
             throw new InvalidTelemetryMessageException("type is not " + type);
         }
-        String vehicleId = text(message, "vehicleId");
-        if (!fleetId.equals(text(message, "fleetId")) || !fleetId.equals(levels[1])
-                || !vehicleId.equals(levels[3]) || !IDENTIFIER.matcher(vehicleId).matches()) {
-            throw new InvalidTelemetryMessageException("Topic and payload do not name the same fleet and vehicle");
-        }
-        Instant timestamp;
+    }
+
+    private static Instant timestamp(JsonNode message) {
         try {
-            timestamp = Instant.parse(text(message, "timestamp"));
+            return Instant.parse(text(message, "timestamp"));
         } catch (DateTimeParseException e) {
             throw new InvalidTelemetryMessageException("timestamp is not a UTC time");
         }
-        JsonNode data = message.get("data");
-        if (data == null || !data.isObject()) {
-            throw new InvalidTelemetryMessageException("data is not an object");
+    }
+
+    private static BigDecimal batteryPercent(JsonNode data) {
+        BigDecimal battery = number(data, "batteryPercent");
+        if (battery.compareTo(BigDecimal.ZERO) < 0 || battery.compareTo(HUNDRED) > 0) {
+            throw new InvalidTelemetryMessageException("batteryPercent out of 0 to 100");
         }
-        return new Envelope(vehicleId, timestamp, data);
+        return battery;
+    }
+
+    private static boolean locked(JsonNode data) {
+        String lockState = text(data, "lockState");
+        if (!"locked".equals(lockState) && !"unlocked".equals(lockState)) {
+            throw new InvalidTelemetryMessageException("lockState is neither locked nor unlocked");
+        }
+        return "locked".equals(lockState);
+    }
+
+    /** The vehicle's position; a JSON null (no position known) has null coordinates. */
+    private static Position position(JsonNode data) {
+        JsonNode position = data.get("position");
+        if (position == null) {
+            throw new InvalidTelemetryMessageException("position is missing");
+        }
+        if (position.isNull()) {
+            return new Position(null, null);
+        }
+        BigDecimal latitude = number(position, "lat");
+        BigDecimal longitude = number(position, "lon");
+        if (latitude.abs().compareTo(BigDecimal.valueOf(90)) > 0
+                || longitude.abs().compareTo(BigDecimal.valueOf(180)) > 0) {
+            throw new InvalidTelemetryMessageException("position out of range");
+        }
+        return new Position(latitude, longitude);
     }
 
     private static String faultCode(JsonNode data, boolean nullable) {
@@ -193,5 +220,8 @@ public class SimulatorMessages {
     }
 
     private record Envelope(String vehicleId, Instant timestamp, JsonNode data) {
+    }
+
+    private record Position(BigDecimal latitude, BigDecimal longitude) {
     }
 }

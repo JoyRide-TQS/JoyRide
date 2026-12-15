@@ -106,7 +106,7 @@ The API documentation is at `http://localhost/swagger/` (the `swagger-ui` contai
 
 ### Login theme
 
-`projI/keycloak-theme` (Keycloakify, React, Tailwind) restyles Keycloak's default pages; only the look changes. After a change, run `docker compose build keycloak`. To preview a page without Keycloak, uncomment the mock in `src/main.tsx` and run `npm run dev` there.
+`projI/keycloak-theme` (Keycloakify, React, Tailwind) restyles Keycloak's default pages; only the look changes. After a change, run `docker compose build keycloak`. To preview a page without Keycloak, run `npm run dev` there and open `http://localhost:5173/?page=register.ftl` (`login.ftl` by default).
 
 ## Payments
 
