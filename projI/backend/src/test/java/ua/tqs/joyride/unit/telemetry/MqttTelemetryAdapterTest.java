@@ -439,6 +439,35 @@ class MqttTelemetryAdapterTest {
             assertThat(count("command_response", "ignored")).as("the same reply again").isEqualTo(1.0);
         }
 
+        /** AC7: a reply that comes after the command expired is ignored, even if no other command was sent since. */
+        @Test
+        void aReplyAfterTheCommandExpiredIsIgnored() throws MqttException {
+            connected.send("RT-TUK-01", VehicleCommand.LOCK);
+            String commandId = published("fleet/joyride/vehicles/RT-TUK-01/commands/lock").get("data")
+                    .get("commandId").stringValue();
+            clock.setInstant(clock.instant().plusSeconds(31));
+
+            connected.messageArrived("fleet/joyride/vehicles/RT-TUK-01/responses",
+                    reply(commandId, "lock", "COMPLETED", "null"));
+
+            assertThat(replies("lock", "completed")).isZero();
+            assertThat(count("command_response", "ignored")).isEqualTo(1.0);
+        }
+
+        /** AC7: a reply that comes exactly when the command expires is still counted. */
+        @Test
+        void aReplyAsTheCommandExpiresIsStillCounted() throws MqttException {
+            connected.send("RT-TUK-01", VehicleCommand.LOCK);
+            String commandId = published("fleet/joyride/vehicles/RT-TUK-01/commands/lock").get("data")
+                    .get("commandId").stringValue();
+            clock.setInstant(clock.instant().plusSeconds(30));
+
+            connected.messageArrived("fleet/joyride/vehicles/RT-TUK-01/responses",
+                    reply(commandId, "lock", "COMPLETED", "null"));
+
+            assertThat(replies("lock", "completed")).isEqualTo(1.0);
+        }
+
         /** AC8: a command the broker does not take is logged; the caller goes on. */
         @Test
         void aCommandThatCannotBePublishedIsDropped() throws MqttException {

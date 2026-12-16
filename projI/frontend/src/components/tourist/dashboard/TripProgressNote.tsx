@@ -3,6 +3,10 @@ import { formatTime } from '../../../utils/tripFormat'
 import { formatRelative } from '../../../utils/relativeTime'
 import { bookingProgress } from '../../../utils/tripProgress'
 import { RoutePreview } from '../../shared/map/RoutePreview'
+import type { RouteStop } from '../../../types/operator'
+
+/** One array for every render, so the map is not made again each time the dashboard refreshes */
+const NO_STOPS: RouteStop[] = []
 
 /**
  * How the booked trip is really going: waiting for a late start, under way since when and, while it is, where its
@@ -22,7 +26,7 @@ export function TripProgressNote({ booking, now }: { booking: DashboardBooking; 
           {progress.vehicle ? (
             <>
               <RoutePreview
-                stops={[]}
+                stops={NO_STOPS}
                 vehicle={progress.vehicle}
                 label={`Where the vehicle of ${trip.title} is now`}
                 height="h-40"
