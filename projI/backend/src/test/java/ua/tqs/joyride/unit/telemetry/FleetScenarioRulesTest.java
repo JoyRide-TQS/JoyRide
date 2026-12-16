@@ -38,10 +38,17 @@ class FleetScenarioRulesTest {
     }
 
     @Test
-    void theMissingCodesAreThoseTheScenarioLacksIgnoringCase() {
-        assertThat(FleetScenarioRules.missing(Set.of("RT-MOL-01", "dk-krt-01"),
-                List.of("rt-mol-01", "DK-KRT-01", "rt-mol-6", "CN-BUS-02")))
+    void theMissingCodesAreThoseTheScenarioLacks() {
+        assertThat(FleetScenarioRules.missing(Set.of("RT-MOL-01", "DK-KRT-01"),
+                List.of("RT-MOL-01", "DK-KRT-01", "RT-MOL-6", "CN-BUS-02")))
                 .containsExactly("CN-BUS-02", "RT-MOL-6");
+    }
+
+    /** MQTT topics are case-sensitive: a scenario id that differs only in case would not get the vehicle's commands. */
+    @Test
+    void aCodeTheScenarioHasInAnotherCaseIsMissing() {
+        assertThat(FleetScenarioRules.missing(Set.of("RT-MOL-01", "dk-krt-01"), List.of("RT-MOL-01", "DK-KRT-01")))
+                .containsExactly("DK-KRT-01");
     }
 
     @Test

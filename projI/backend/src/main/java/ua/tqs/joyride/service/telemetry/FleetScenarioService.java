@@ -9,7 +9,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.Vehicle;
@@ -24,7 +23,9 @@ import ua.tqs.joyride.service.telemetry.ScenarioVehicle.ScenarioHub;
  * changes nothing but the new vehicles. A vehicle with no position and no hub with one cannot be placed, so it waits
  * until its hub has a position.
  *
- * <p>{@link FleetScenarioTrigger} also runs it right after a vehicle is registered or edited; one run at a time.
+ * <p>{@link FleetScenarioTrigger} also runs it right after a vehicle is registered or edited; one run at a time. It
+ * holds no transaction: the fleet comes in one query, with what the scenario needs loaded, so no database connection
+ * stays open while the scenario is read or written.
  *
  * <p>With the telemetry off, or no file set for the scenario, there is no {@link FleetScenarioPort} and it does
  * nothing. A scenario that cannot be read or written is logged and tried again at the next run.
@@ -46,7 +47,6 @@ public class FleetScenarioService {
 
     @Scheduled(initialDelayString = "${joyride.telemetry.scenario.sync-interval:PT30S}",
             fixedDelayString = "${joyride.telemetry.scenario.sync-interval:PT30S}")
-    @Transactional(readOnly = true)
     public synchronized void sync() {
         FleetScenarioPort scenario = port.getIfAvailable();
         if (scenario == null) {

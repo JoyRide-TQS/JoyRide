@@ -1,7 +1,6 @@
 package ua.tqs.joyride.service.telemetry;
 
 import java.util.Collection;
-import java.util.Locale;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -30,12 +29,12 @@ public final class FleetScenarioRules {
     }
 
     /**
-     * The codes the simulator's scenario lacks, in upper case and in order. Codes are compared ignoring case, as the
-     * telemetry finds a vehicle by its code.
+     * The codes the simulator's scenario lacks, in order. Codes are compared exactly: the simulator uses its ids in the
+     * MQTT topics and replies, which are case-sensitive, so a scenario id that differs from JoyRide's code only in case
+     * counts as missing, and the new scenario takes JoyRide's code.
      */
     public static SortedSet<String> missing(Set<String> inScenario, Collection<String> codes) {
-        Set<String> known = inScenario.stream().map(FleetScenarioRules::upper).collect(Collectors.toSet());
-        return codes.stream().map(FleetScenarioRules::upper).filter(code -> !known.contains(code))
+        return codes.stream().filter(code -> !inScenario.contains(code))
                 .collect(Collectors.toCollection(TreeSet::new));
     }
 
@@ -50,9 +49,5 @@ public final class FleetScenarioRules {
 
     private static boolean isInUse(Vehicle vehicle) {
         return vehicle.getStatus() != null && vehicle.getStatus().getStatus() == VehicleState.IN_USE;
-    }
-
-    private static String upper(String code) {
-        return code.toUpperCase(Locale.ROOT);
     }
 }

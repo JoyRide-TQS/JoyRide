@@ -84,11 +84,23 @@ class FleetScenarioServiceTest {
     void aScenarioWithEveryVehicleIsLeftAlone() {
         when(provider.getIfAvailable()).thenReturn(scenario);
         when(vehicles.findAllWithCodeForScenario()).thenReturn(List.of(known));
-        when(scenario.vehicleCodes()).thenReturn(Set.of("rt-mol-01"));
+        when(scenario.vehicleCodes()).thenReturn(Set.of("RT-MOL-01"));
 
         service.sync();
 
         verify(scenario, never()).publish(anyList());
+    }
+
+    /** MQTT topics are case-sensitive: the new scenario gives the simulator JoyRide's code as it is. */
+    @Test
+    void aVehicleTheScenarioHasInAnotherCaseIsGivenAgain() {
+        when(provider.getIfAvailable()).thenReturn(scenario);
+        when(vehicles.findAllWithCodeForScenario()).thenReturn(List.of(known));
+        when(scenario.vehicleCodes()).thenReturn(Set.of("rt-mol-01"));
+
+        service.sync();
+
+        verify(scenario).publish(anyList());
     }
 
     @Test
