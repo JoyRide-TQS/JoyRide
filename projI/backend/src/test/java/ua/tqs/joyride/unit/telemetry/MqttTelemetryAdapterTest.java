@@ -293,7 +293,7 @@ class MqttTelemetryAdapterTest {
     /** SCRUM-432: before it connects, the fleet is dropped; the next sync sends it again. */
     @Test
     void theFleetIsNotSentBeforeTheAdapterConnects() {
-        assertThatCode(() -> adapter.publish(List.of())).doesNotThrowAnyException();
+        assertThat(adapter.publish(List.of())).isFalse();
     }
 
     /** SCRUM-429 AC8: the broker cannot be reached; the trip that needs the command goes on. */
@@ -404,8 +404,10 @@ class MqttTelemetryAdapterTest {
         /** SCRUM-432: the fleet goes to the simulator's topic, QoS 1, not retained. */
         @Test
         void theFleetIsPublishedToTheSimulator() throws MqttException {
-            connected.publish(List.of(new SimulatedVehicle("RT-TUK-01", "PETROL", null, null, null,
+            boolean sent = connected.publish(List.of(new SimulatedVehicle("RT-TUK-01", "PETROL", null, null, null,
                     new SimulatedHub("hub-1", new BigDecimal("40.6411"), new BigDecimal("-8.6536")), null)));
+
+            assertThat(sent).isTrue();
 
             ArgumentCaptor<byte[]> payload = ArgumentCaptor.forClass(byte[].class);
             verify(client).publish(eq("fleet/joyride/simulator/fleet"), payload.capture(), eq(1), eq(false));
@@ -419,7 +421,7 @@ class MqttTelemetryAdapterTest {
             when(client.publish(anyString(), any(byte[].class), anyInt(), anyBoolean()))
                     .thenThrow(new MqttException(MqttException.REASON_CODE_CLIENT_NOT_CONNECTED));
 
-            assertThatCode(() -> connected.publish(List.of())).doesNotThrowAnyException();
+            assertThat(connected.publish(List.of())).isFalse();
         }
 
         /** AC7: a rejected reply is logged and counted by command and status. */

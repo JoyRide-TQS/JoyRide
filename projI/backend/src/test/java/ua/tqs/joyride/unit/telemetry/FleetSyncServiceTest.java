@@ -88,6 +88,7 @@ class FleetSyncServiceTest {
         Vehicle added = newVehicleAtRia();
         when(provider.getIfAvailable()).thenReturn(simulator);
         when(vehicles.findAllWithCodeForFleetSync()).thenReturn(List.of(known, added));
+        when(simulator.publish(anyList())).thenReturn(true);
 
         service.sync();
 
@@ -127,6 +128,22 @@ class FleetSyncServiceTest {
 
         verify(simulator).publish(published.capture());
         assertThat(published.getValue()).extracting(SimulatedVehicle::code).containsExactly("RT-MOL-01");
+    }
+
+    /** The same fleet is given at every run, sent or dropped, so a simulator that missed one gets the next. */
+    @Test
+    void theSameFleetIsGivenAgainAtEveryRun() {
+        when(provider.getIfAvailable()).thenReturn(simulator);
+        when(vehicles.findAllWithCodeForFleetSync()).thenReturn(List.of(known));
+        when(simulator.publish(anyList())).thenReturn(true, true, false, true);
+
+        for (int run = 0; run < 4; run++) {
+            service.sync();
+        }
+
+        verify(simulator, times(4)).publish(published.capture());
+        assertThat(published.getAllValues()).allSatisfy(fleet ->
+                assertThat(fleet).extracting(SimulatedVehicle::code).containsExactly("RT-MOL-01"));
     }
 
     @Test

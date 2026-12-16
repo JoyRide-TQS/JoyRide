@@ -304,17 +304,19 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
      * fleet is sent again at the next sync.
      */
     @Override
-    public void publish(List<SimulatedVehicle> fleet) {
+    public boolean publish(List<SimulatedVehicle> fleet) {
         MqttAsyncClient current = client;
         if (current == null || !current.isConnected()) {
             log.debug("Fleet not sent to the simulator: not connected to the message broker");
-            return;
+            return false;
         }
         try {
             current.publish(messages.fleetTopic(), messages.fleet(fleet, UUID.randomUUID(), clock.instant()), QOS,
                     false);
+            return true;
         } catch (MqttException e) {
             log.warn("Fleet not sent to the simulator ({})", reasonOf(e));
+            return false;
         }
     }
 

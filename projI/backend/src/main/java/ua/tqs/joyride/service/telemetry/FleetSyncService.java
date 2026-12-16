@@ -19,8 +19,9 @@ import ua.tqs.joyride.service.telemetry.SimulatedVehicle.SimulatedHub;
  * Gives the fleet simulator the platform's vehicles (SCRUM-432), through the {@link FleetSyncPort}: every
  * {@code joyride.telemetry.fleet-sync-interval}, and at once when a vehicle is registered or edited or the simulator
  * starts ({@link FleetSyncTrigger}). Each vehicle goes with its last known energy level, position and fault, and its
- * hub; the simulator adds those it does not have and keeps the others as they are. A vehicle with no position and no
- * hub with one cannot be placed, so it waits until its hub has a position.
+ * hub; the simulator adds those it does not have, removes those not given (a retired vehicle leaves at the next run)
+ * and keeps the others as they are. A vehicle with no position and no hub with one cannot be placed, so it waits until
+ * its hub has a position.
  *
  * <p>With the telemetry off there is no {@link FleetSyncPort} and it does nothing. A fleet that cannot be sent is
  * logged and sent again at the next run. One run at a time.
@@ -32,7 +33,7 @@ public class FleetSyncService {
 
     private final VehicleRepository vehicles;
     private final ObjectProvider<FleetSyncPort> port;
-    /** How many vehicles were sent last time, so the log says when that changes, not at every run. */
+    /** How many vehicles were last handed to the broker, so the log says when that changes, not at every run. */
     private int lastSent = -1;
 
     public FleetSyncService(VehicleRepository vehicles, ObjectProvider<FleetSyncPort> port) {
@@ -54,8 +55,8 @@ public class FleetSyncService {
                     .map(FleetSyncService::toSimulated)
                     .filter(SimulatedVehicle::canBePlaced)
                     .toList();
-            simulator.publish(fleet);
-            if (fleet.size() != lastSent) {
+            // A fleet the adapter dropped (broker down) is not logged as given, and goes again at the next run
+            if (simulator.publish(fleet) && fleet.size() != lastSent) {
                 log.info("Fleet simulator given {} vehicles", fleet.size());
                 lastSent = fleet.size();
             }
