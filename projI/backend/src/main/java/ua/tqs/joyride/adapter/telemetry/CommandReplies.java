@@ -58,7 +58,7 @@ public class CommandReplies {
     /** The command was sent and waits for its reply. Commands that waited too long are forgotten. */
     public void sent(UUID commandId, String vehicleCode, VehicleCommand command) {
         Instant now = clock.instant();
-        waiting.values().removeIf(sent -> sent.at().plus(keepFor).isBefore(now));
+        waiting.values().removeIf(sent -> expired(sent, now));
         waiting.put(commandId, new Sent(vehicleCode, SimulatorMessages.commandName(command), now));
     }
 
@@ -68,10 +68,16 @@ public class CommandReplies {
     }
 
     /**
-     * Logs and counts a reply. Returns false when it answers no command this backend waits for: it is ignored.
+     * Logs and counts a reply. Returns false when it answers no command this backend waits for, or one that waited
+     * longer than {@code keepFor}: it is ignored.
      */
     public boolean received(CommandReply reply) {
         Sent sent = waiting.get(reply.commandId());
+        if (sent != null && expired(sent, clock.instant())) {
+            waiting.remove(reply.commandId());
+            log.debug("Late reply {} to command {} ignored", reply.status(), reply.commandId());
+            return false;
+        }
         if (sent == null || !sent.command().equals(reply.command()) || !sent.vehicleCode().equals(reply.vehicleId())) {
             log.debug("Reply {} to an unknown command {} ignored", reply.status(), reply.commandId());
             return false;
@@ -90,6 +96,10 @@ public class CommandReplies {
     /** How many commands wait for a reply. */
     int waiting() {
         return waiting.size();
+    }
+
+    private boolean expired(Sent sent, Instant now) {
+        return sent.at().plus(keepFor).isBefore(now);
     }
 
     private static String key(String command, String status) {
