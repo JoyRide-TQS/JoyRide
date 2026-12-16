@@ -1,8 +1,10 @@
+import { useNow } from '../../../hooks/useNow'
 import type { DashboardBooking } from '../../../types/dashboard'
 import { isReportable, type BookingItem } from '../../../utils/dashboard'
 import { formatDay, formatPrice, formatTime, seatsLabel, vehicleLabel } from '../../../utils/tripFormat'
 import { TripImage } from '../TripImage'
-import { CancelButton, PaymentLine, ReportProblemButton } from './BookingParts'
+import { CancelButton, PaymentLine, ReportProblemButton, StatusBadge } from './BookingParts'
+import { TripProgressNote } from './TripProgressNote'
 import type { DashboardCancellation } from './useDashboardCancel'
 
 interface ItineraryCardProps {
@@ -66,18 +68,20 @@ interface ItineraryTripProps {
 }
 
 /**
- * One trip of the itinerary, with a thumbnail of its image, its price and code, and "Cancel trip" while it can be or,
- * once it is completed, "Report a problem" (SCRUM-65).
+ * One trip of the itinerary, with a thumbnail of its image, how it is really going, its price and code, and "Cancel
+ * trip" while it can be or, once it is completed, "Report a problem" (SCRUM-65).
  */
 function ItineraryTrip({ booking, onCancel, cancelling, onReport }: ItineraryTripProps) {
   const { trip } = booking
+  const now = new Date(useNow(30_000))
   return (
     <div className="flex items-start gap-4 py-3">
       <div className="w-20 shrink-0 sm:w-24">
         <TripImage vehicleType={trip.vehicleType} compact />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-xs text-gray-500">
+        <StatusBadge booking={booking} now={now} />
+        <p className="mt-1 text-xs text-gray-500">
           {formatDay(trip.startTime)} · {formatTime(trip.startTime)}–{formatTime(trip.endTime)}
         </p>
         <p className="font-medium text-brand-navy">{trip.title}</p>
@@ -85,6 +89,7 @@ function ItineraryTrip({ booking, onCancel, cancelling, onReport }: ItineraryTri
           {trip.companyName} · {vehicleLabel(trip.vehicleType)}
         </p>
         {booking.code && <p className="mt-0.5 text-xs text-gray-500">Code {booking.code}</p>}
+        <TripProgressNote booking={booking} now={now} />
       </div>
       <div className="flex shrink-0 flex-col items-end justify-between gap-1.5 self-stretch">
         <p className="text-sm font-semibold text-gray-800">{formatPrice(booking.price)}</p>

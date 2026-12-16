@@ -14,13 +14,15 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 
 import ua.tqs.joyride.entity.operator.Vehicle;
+import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters.Kind;
 
 /**
  * Updates each vehicle from its telemetry (SCRUM-264): energy level, lock state, position, time of the last reading and
  * current fault. A fault is only recorded, for the operator to see: the vehicle keeps its state and no maintenance
- * ticket is opened. The vehicle's hub is the operator's choice and never changes here.
+ * ticket is opened. The vehicle's hub is the operator's choice and never changes here. A vehicle on no trip in progress
+ * that reports itself unlocked at a hub is locked again (SCRUM-429 AC6, {@link TelemetryRules#needsLock}).
  *
  * <p>Metrics (docs/OBSERVABILITY.md): {@link TelemetryMessageCounters} counts the messages;
  * {@code joyride.telemetry.delay} times how long a reading took from the vehicle to its state on the platform (SLO2:
@@ -36,13 +38,15 @@ public class TelemetryService implements TelemetryPort {
     private final VehicleRepository vehicles;
     private final Clock clock;
     private final TelemetryMessageCounters counters;
+    private final VehicleCommands commands;
     private final Timer delay;
 
     public TelemetryService(VehicleRepository vehicles, Clock clock, MeterRegistry meters,
-            TelemetryMessageCounters counters) {
+            TelemetryMessageCounters counters, VehicleCommands commands) {
         this.vehicles = vehicles;
         this.clock = clock;
         this.counters = counters;
+        this.commands = commands;
         this.delay = Timer.builder(DELAY_METRIC)
                 .description("Time from a vehicle's reading to its state on the platform (SLO2)")
                 .publishPercentileHistogram()
@@ -69,6 +73,10 @@ public class TelemetryService implements TelemetryPort {
         }
         vehicle.setLastTelemetryAt(reading.at());
         apply(vehicle, TelemetryRules.afterReading(faultOf(vehicle), reading.faultCode(), reading.at()));
+        if (TelemetryRules.needsLock(isInUse(vehicle), reading.locked(), reading.atHub())) {
+            log.info("Vehicle {} is unlocked at a hub with no trip in progress; locking it", vehicle.getCode());
+            commands.lockAfterCommit(vehicle);
+        }
 
         Duration sinceReading = Duration.between(reading.at(), clock.instant());
         if (!sinceReading.isNegative()) {
@@ -109,6 +117,10 @@ public class TelemetryService implements TelemetryPort {
             log.warn("Telemetry of vehicle {} ignored: {} vehicles have that code", code, found.size());
         }
         return found.size() == 1 ? Optional.of(found.getFirst()) : Optional.empty();
+    }
+
+    private static boolean isInUse(Vehicle vehicle) {
+        return vehicle.getStatus() != null && vehicle.getStatus().getStatus() == VehicleState.IN_USE;
     }
 
     private static FaultState faultOf(Vehicle vehicle) {

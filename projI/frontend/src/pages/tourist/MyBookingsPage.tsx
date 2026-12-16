@@ -13,6 +13,7 @@ import { Toast } from '../../components/tourist/Toast'
 import { dashboardKeys, getDashboard } from '../../services/dashboard'
 import { toBookingItems } from '../../utils/dashboard'
 import { LoadError } from '../../components/shared/PageParts'
+import { bookingsRefreshInterval } from '../../utils/tripProgress'
 
 /**
  * The tourist's dashboard (SCRUM-68): their paid bookings, the trips still ahead ("active") or taken ("past"), and the
@@ -24,8 +25,9 @@ export function MyBookingsPage() {
   const dashboard = useQuery({
     queryKey: dashboardKeys.all,
     queryFn: ({ signal }) => getDashboard(signal),
-    // A trip ends, or a refund goes through, while the page is open: check again now and then
-    refetchInterval: 60_000,
+    // A trip starts or ends, or a refund goes through, while the page is open: check again now and then, and often
+    // while a trip is under way, so its vehicle's position follows it (SCRUM-429)
+    refetchInterval: (query) => bookingsRefreshInterval(query.state.data),
   })
   const [tab, setTab] = useState<BookingTab>('active')
   const cancel = useDashboardCancel()

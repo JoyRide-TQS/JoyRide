@@ -74,6 +74,9 @@ export interface Vehicle {
   lastTelemetryAt: string | null
   /** Whether it is locked, from the telemetry; null until it reports */
   locked: boolean | null
+  /** Where it is (WGS84 degrees), from the telemetry; both null until it reports a position (SCRUM-429) */
+  latitude: number | null
+  longitude: number | null
   /**
    * Its current fault from the telemetry, e.g. FLAT_TIRE; null when it has none (SCRUM-264). Only shown: the vehicle
    * keeps its state, and the operator decides whether to open a maintenance ticket.

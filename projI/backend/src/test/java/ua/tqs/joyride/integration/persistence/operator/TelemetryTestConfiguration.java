@@ -13,13 +13,15 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryService;
+import ua.tqs.joyride.service.telemetry.VehicleCommands;
 
 /**
  * The telemetry service on top of {@code @DataJpaTest} (SCRUM-264), with a fixed clock one second after
- * {@link #READ_AT}. Shared by the telemetry persistence tests, so they share one Spring context.
+ * {@link #READ_AT}. With no vehicle command port, as with the telemetry off, no lock is sent (SCRUM-429). Shared by
+ * the telemetry persistence tests, so they share one Spring context.
  */
 @TestConfiguration(proxyBeanMethods = false)
-@Import({TelemetryService.class, TelemetryMessageCounters.class})
+@Import({TelemetryService.class, TelemetryMessageCounters.class, VehicleCommands.class})
 public class TelemetryTestConfiguration {
 
     public static final Instant READ_AT = Instant.parse("2026-12-05T10:00:00Z");

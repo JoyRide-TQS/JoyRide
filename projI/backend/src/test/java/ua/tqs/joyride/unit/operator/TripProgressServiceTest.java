@@ -7,6 +7,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static ua.tqs.joyride.unit.support.TestEntities.bookingStatus;
 import static ua.tqs.joyride.unit.support.TestEntities.hub;
@@ -57,6 +58,7 @@ import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.service.operator.TripProgressService;
 import ua.tqs.joyride.service.operator.VehicleReservations;
+import ua.tqs.joyride.service.telemetry.VehicleCommands;
 
 /**
  * Starting and ending a trip of the operator's company by hand (SCRUM-57). Starting (AC1) needs a SCHEDULED trip with
@@ -95,6 +97,9 @@ class TripProgressServiceTest {
     private VehicleReservations reservations;
 
     @Mock
+    private VehicleCommands commands;
+
+    @Mock
     private CurrentUserProvider currentUser;
 
     private TripProgressService service;
@@ -107,7 +112,7 @@ class TripProgressServiceTest {
     @BeforeEach
     void setUp() {
         service = new TripProgressService(trips, vehicles, drivers, tripStatuses, bookings, bookingStatuses,
-                reservations, currentUser, Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
+                reservations, commands, currentUser, Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
         myCompany = withId(new Company());
         vehicle = vehicle(VehicleState.RESERVED);
         driver = withId(new Driver());
@@ -187,6 +192,26 @@ class TripProgressServiceTest {
             service.startTrip(trip.getId(), NOW);
 
             verify(reservations).startUsing(vehicle);
+        }
+
+        /** SCRUM-429 AC3: the vehicle is unlocked, once the start is committed. */
+        @Test
+        void unlocksTheVehicleOnceTheStartIsCommitted() {
+            loggedInAsOperatorOf(myCompany);
+
+            service.startTrip(trip.getId(), NOW);
+
+            verify(commands).unlockAfterCommit(vehicle);
+            verify(commands, never()).lockAfterCommit(any());
+        }
+
+        @Test
+        void aTripThatCannotStartSendsNoCommand() {
+            loggedInAsOperatorOf(myCompany);
+
+            assertThatThrownBy(() -> service.startTrip(trip.getId(), NOW.plusSeconds(1)))
+                    .isInstanceOf(BusinessRuleException.class);
+            verifyNoInteractions(commands);
         }
 
         @Test
@@ -349,6 +374,17 @@ class TripProgressServiceTest {
             verify(reservations).finishUsing(vehicle, trip.getId());
         }
 
+        /** SCRUM-429 AC5: the vehicle is locked, once the end is committed. */
+        @Test
+        void locksTheVehicleOnceTheEndIsCommitted() {
+            loggedInAsOperatorOf(myCompany);
+
+            service.endTrip(trip.getId(), NOW);
+
+            verify(commands).lockAfterCommit(vehicle);
+            verify(commands, never()).unlockAfterCommit(any());
+        }
+
         @Test
         void keepsTheDriverOnTheTripSoTheRecordStaysComplete() { // a COMPLETED trip no longer clashes with others
             loggedInAsOperatorOf(myCompany);
@@ -380,6 +416,7 @@ class TripProgressServiceTest {
 
             assertThat(trip.getStatus().getStatus()).isEqualTo(TripState.COMPLETED);
             verify(reservations, never()).finishUsing(any(), any());
+            verifyNoInteractions(commands);
         }
 
         @Test

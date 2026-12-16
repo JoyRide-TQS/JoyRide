@@ -6,6 +6,7 @@ import { STATE_BADGES, STATE_LABELS, vehicleActions, type VehicleAction } from '
 import { secondaryButton } from '../../shared/ui'
 import { EnergyLevel } from './EnergyLevel'
 import { VehicleFault } from './VehicleFault'
+import { VehiclePosition } from './VehiclePosition'
 
 interface VehicleRowProps {
   vehicle: Vehicle
@@ -20,11 +21,14 @@ interface VehicleRowProps {
   onAction: (action: VehicleAction) => void
   onEdit: () => void
   onOpenTicket: () => void
-  /** For "Reported 5 min ago" next to a fault */
+  /** For "Reported 5 min ago" next to a fault, and "Updated 10 s ago" under the position */
   now: Date
 }
 
-/** One vehicle of the fleet: what it is, where it is kept, its energy and state, and what the operator can do. */
+/**
+ * One vehicle of the fleet: what it is, where it is kept and where it is now, its energy and state, and what the
+ * operator can do.
+ */
 export function VehicleRow({
   vehicle,
   hubName,
@@ -62,6 +66,9 @@ export function VehicleRow({
         <span className="block text-xs text-gray-500">{details.join(' · ') || 'No details'}</span>
       </td>
       <td className="px-5 py-4 text-gray-600">{hubName ?? '—'}</td>
+      <td className="px-5 py-4">
+        <VehiclePosition vehicle={vehicle} now={now} />
+      </td>
       <td className="px-5 py-4">
         <EnergyLevel level={vehicle.energyLevel} />
       </td>

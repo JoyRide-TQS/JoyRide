@@ -40,7 +40,7 @@ public interface PaymentAllocRepository extends JpaRepository<PaymentAlloc, UUID
     /**
      * The allocations of the tourist's paid bookings that the dashboard lists (SCRUM-68): a payment that went through
      * (SUCCEEDED, or REFUNDED once its bookings were cancelled) of a CONFIRMED or COMPLETED booking, with the booking,
-     * its trip (company, hub, vehicle type), its itinerary and the payment's method.
+     * its trip (state, company, hub, vehicle and its type), its itinerary and the payment's method.
      */
     @Query("""
             select a from PaymentAlloc a
@@ -50,6 +50,7 @@ public interface PaymentAllocRepository extends JpaRepository<PaymentAlloc, UUID
                 join fetch b.status s
                 left join fetch b.itinerary
                 join fetch b.trip t
+                left join fetch t.status
                 left join fetch t.company
                 left join fetch t.hub
                 left join fetch t.vehicle v

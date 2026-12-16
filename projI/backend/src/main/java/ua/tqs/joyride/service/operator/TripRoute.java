@@ -11,7 +11,7 @@ import ua.tqs.joyride.dto.operator.RouteStopDto;
  * The route of a trip as stored in {@code trip.route} (JSONB): {@code {"stops": [{"name", "lat", "lon"}, ...]}}, the
  * stops in order (SCRUM-54).
  */
-final class TripRoute {
+public final class TripRoute {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -31,7 +31,7 @@ final class TripRoute {
     }
 
     /** The stops in order; none for a trip stored without a route. */
-    static List<RouteStopDto> fromJson(String json) {
+    public static List<RouteStopDto> fromJson(String json) {
         if (json == null || json.isBlank()) {
             return List.of();
         }

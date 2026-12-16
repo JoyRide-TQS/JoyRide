@@ -7,6 +7,17 @@
 # each vehicle. A code JoyRide does not have is ignored. The simulator only knows the types E_BIKE and E_SCOOTER; the type
 # is never sent, so any of the two will do for a moliceiro, a tuk-tuk, a kart or a tourist train.
 #
+# A vehicle added on the platform reaches the simulator without editing this file (SCRUM-429): the backend writes a copy
+# of it with every vehicle at its last state (energy, hub, fault), and run.sh restarts the simulator on that copy. This
+# file still holds the settings, the hubs and the boundary levels below; once edited, it runs again in place of the copy.
+#
+# The telemetry follows JoyRide's trips (SCRUM-429). Every vehicle sends a reading every 10 s, parked, riding or waiting
+# at a hub, always with its position. When the operator starts a trip the backend sends unlock: the simulator takes the
+# vehicle to another hub, its position moving and its battery draining on every reading, and keeps it waiting there,
+# unlocked. When the trip ends the backend sends lock, which the simulator refuses with NOT_AT_HUB while the vehicle is
+# still riding; the backend sends it again once a reading shows the vehicle unlocked at a hub. The simulator picks the
+# destination hub: JoyRide does not send it.
+#
 # All names are fictional and the coordinates approximate.
 
 # Must equal the backend's joyride.telemetry.fleet-id (JOYRIDE_TELEMETRY_FLEETID in docker-compose.yaml)
@@ -16,9 +27,9 @@ simulation:
   emissionIntervalSeconds: 10   # one reading per vehicle every 10 s (the admin's system health expects one a minute)
   seed: 2026                    # the same seed gives the same run
   faultProbability: 0           # no random faults, which never clear: only the scripted ones below
-  drainPercentPerMinute: 0      # vehicles only ride on JoyRide's trips, not on their own...
-  chargePercentPerMinute: 0     # ...and keep their level, so the boundaries below stay put
-  tripProbability: 0            # no trips on their own: a moliceiro does not drive between hubs
+  drainPercentPerMinute: 1      # while riding on a JoyRide trip (15 km/h): about 0.17 % a reading
+  chargePercentPerMinute: 0     # parked vehicles keep their level, so the boundaries below stay put...
+  tripProbability: 0            # ...as they only ride on JoyRide's trips, never on their own
 
 # The hubs of the development and demonstration data (where each vehicle is kept)
 hubs:
