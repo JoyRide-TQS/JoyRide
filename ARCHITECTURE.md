@@ -167,8 +167,8 @@ adapter reads, logs and counts. `TelemetryService` sends `lock` again when a veh
 itself unlocked at a hub. The backend gives the simulator its vehicles (SCRUM-432): `FleetSyncService` publishes them,
 each with its last state and hub, through the `FleetSyncPort` (`MqttTelemetryAdapter`) on
 `fleet/{fleetId}/simulator/fleet`, every 30 s, right after a vehicle is registered or edited, and when the simulator
-says `hello` on `fleet/{fleetId}/simulator/hello`; the simulator adds the vehicles it does not have, without
-restarting. The simulator stays replaceable: only `adapter.telemetry` knows its format. Details are in
+says `hello` on `fleet/{fleetId}/simulator/hello`; the simulator adds the vehicles it does not have and removes those
+no longer given (retired), without restarting. The simulator stays replaceable: only `adapter.telemetry` knows its format. Details are in
 [`docs/FEATURES.md`](docs/FEATURES.md#fleet-telemetry-scrum-264).
 
 ### Observability

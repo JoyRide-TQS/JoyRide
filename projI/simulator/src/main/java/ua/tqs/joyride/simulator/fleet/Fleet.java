@@ -3,11 +3,13 @@ package ua.tqs.joyride.simulator.fleet;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -15,7 +17,8 @@ import java.util.TreeMap;
  * commands. Without I/O and not thread-safe: one thread uses it (the simulation's).
  *
  * <p>The platform gives its vehicles again and again ({@link #apply}): a vehicle the fleet does not have yet starts from
- * its last known state, parked and locked; the others keep their own state, and only follow a change of hub.
+ * its last known state, parked and locked; the others keep their own state, and only follow a change of hub. A vehicle
+ * the platform no longer gives (retired, or its code changed) leaves the fleet.
  */
 public final class Fleet {
 
@@ -37,12 +40,21 @@ public final class Fleet {
     }
 
     /**
-     * Adds the vehicles it does not have yet, each at its last position (or else at its hub), with its last energy
-     * level (or else full) and its fault, parked and locked. A vehicle with neither a position nor a hub is left out.
-     *
-     * @return the codes of the vehicles added
+     * Makes the fleet the platform's: adds the vehicles it does not have yet, each at its last position (or else at its
+     * hub), with its last energy level (or else full) and its fault, parked and locked, and removes those not given. A
+     * vehicle with neither a position nor a hub is left out.
      */
-    public List<String> apply(List<FleetEntry> entries, Instant now) {
+    public Changes apply(List<FleetEntry> entries, Instant now) {
+        Set<String> given = new HashSet<>();
+        entries.forEach(entry -> given.add(entry.vehicleId()));
+        List<String> removed = new ArrayList<>();
+        vehicles.keySet().removeIf(vehicleId -> {
+            boolean gone = !given.contains(vehicleId);
+            if (gone) {
+                removed.add(vehicleId);
+            }
+            return gone;
+        });
         List<String> added = new ArrayList<>();
         for (FleetEntry entry : entries) {
             boolean chargeable = isChargeable(entry.energyType());
@@ -65,7 +77,7 @@ public final class Fleet {
             vehicles.put(entry.vehicleId(), vehicle);
             added.add(entry.vehicleId());
         }
-        return added;
+        return new Changes(added, removed);
     }
 
     /** The vehicle with this code. */
@@ -148,6 +160,10 @@ public final class Fleet {
         }
         String type = energyType.toUpperCase(Locale.ROOT);
         return "ELECTRIC".equals(type) || "HYBRID".equals(type);
+    }
+
+    /** The codes of the vehicles that {@link #apply} added and removed. */
+    public record Changes(List<String> added, List<String> removed) {
     }
 
     /** What one tick publishes. */

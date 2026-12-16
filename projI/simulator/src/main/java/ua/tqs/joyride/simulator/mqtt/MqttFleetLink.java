@@ -36,12 +36,14 @@ import ua.tqs.joyride.simulator.fleet.Reading;
  * <p>Everything that touches the {@link Fleet} runs on one thread, in the order it arrives: a command never runs at the
  * same time as a tick. Paho's callbacks only hand work to that thread. QoS 1 everywhere, nothing retained. The broker
  * may be down: the first connection is tried again every {@code reconnectInterval}, and Paho reconnects by itself
- * after that.
+ * after that. A subscription that fails or that the broker refuses is tried again every {@code reconnectInterval} too.
  */
 public class MqttFleetLink implements SmartLifecycle, MqttCallbackExtended {
 
     private static final Logger log = LoggerFactory.getLogger(MqttFleetLink.class);
     private static final int QOS = 1;
+    /** The granted QoS of a refused subscription, in MQTT 3.1.1's SUBACK. */
+    private static final int REFUSED = 0x80;
     /**
      * How many QoS 1 messages may wait for the broker's acknowledgement. Paho's default, 10, is less than one tick's
      * readings: the rest would be dropped. Each tick publishes one reading per vehicle, so this bounds the fleet a tick
@@ -168,25 +170,54 @@ public class MqttFleetLink implements SmartLifecycle, MqttCallbackExtended {
     @Override
     public void connectComplete(boolean reconnect, String serverUri) {
         log.info("Connected to the message broker{}", reconnect ? " again" : "");
+        subscribe();
+    }
+
+    /** Subscribes to the commands and the fleet, then says hello; tried again until the broker accepts it. */
+    private void subscribe() {
+        MqttAsyncClient current = client;
+        if (!running || current == null || !current.isConnected()) {
+            // a new connection subscribes again
+            return;
+        }
         String[] topics = messages.subscriptions();
         int[] qos = new int[topics.length];
         Arrays.fill(qos, QOS);
         try {
-            client.subscribe(topics, qos, null, new IMqttActionListener() {
+            current.subscribe(topics, qos, null, new IMqttActionListener() {
                 @Override
                 public void onSuccess(IMqttToken token) {
+                    if (isRefused(token.getGrantedQos())) {
+                        subscribeLater("the broker refused it");
+                        return;
+                    }
                     log.info("Listening for commands and the fleet on {}", String.join(", ", topics));
                     publish(messages.helloTopic(), messages.hello(clock.instant()));
                 }
 
                 @Override
                 public void onFailure(IMqttToken token, Throwable cause) {
-                    log.error("Could not subscribe ({})", reasonOf(cause));
+                    subscribeLater(reasonOf(cause));
                 }
             });
         } catch (MqttException e) {
-            log.error("Could not subscribe ({})", reasonOf(e));
+            subscribeLater(reasonOf(e));
         }
+    }
+
+    /** Until it subscribes, the simulator gets no fleet and no command: it says hello only once it has. */
+    private void subscribeLater(String reason) {
+        ScheduledExecutorService thread = simulation;
+        if (!running || thread == null || thread.isShutdown()) {
+            return;
+        }
+        log.error("Could not subscribe ({}); trying again in {}", reason, reconnectInterval);
+        thread.schedule(this::subscribe, reconnectInterval.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    /** Whether the broker refused any of the subscriptions: MQTT 3.1.1's SUBACK grants it QoS 0x80. */
+    static boolean isRefused(int[] grantedQos) {
+        return grantedQos == null || Arrays.stream(grantedQos).anyMatch(granted -> granted == REFUSED);
     }
 
     @Override
@@ -212,9 +243,12 @@ public class MqttFleetLink implements SmartLifecycle, MqttCallbackExtended {
     void handle(String topic, byte[] payload) {
         try {
             if (messages.isFleet(topic)) {
-                List<String> added = fleet.apply(messages.fleet(payload), clock.instant());
-                if (!added.isEmpty()) {
-                    log.info("Vehicles added: {} ({} in the fleet)", added, fleet.size());
+                Fleet.Changes changes = fleet.apply(messages.fleet(payload), clock.instant());
+                if (!changes.added().isEmpty()) {
+                    log.info("Vehicles added: {} ({} in the fleet)", changes.added(), fleet.size());
+                }
+                if (!changes.removed().isEmpty()) {
+                    log.info("Vehicles removed: {} ({} in the fleet)", changes.removed(), fleet.size());
                 }
                 return;
             }

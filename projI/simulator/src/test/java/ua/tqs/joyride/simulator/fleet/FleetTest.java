@@ -64,10 +64,11 @@ class FleetTest {
 
         @Test
         void aVehicleWithNoPlaceIsLeftOut() {
-            List<String> added = fleet.apply(List.of(new FleetEntry("RT-MOL-02", null, 50.0, null, null, null)),
-                    NOW);
+            Fleet.Changes changes = fleet.apply(List.of(
+                    new FleetEntry("RT-TUK-01", "ELECTRIC", 80.0, null, RIA, null),
+                    new FleetEntry("RT-MOL-02", null, 50.0, null, null, null)), NOW);
 
-            assertThat(added).isEmpty();
+            assertThat(changes.added()).isEmpty();
             assertThat(fleet.vehicle("RT-MOL-02")).isEmpty();
         }
 
@@ -76,10 +77,11 @@ class FleetTest {
             fleet.command("RT-TUK-01", "unlock", List.of(STOP_1), null, NOW);
             fleet.tick(NOW.plusSeconds(10), Duration.ofSeconds(10));
 
-            List<String> added = fleet.apply(List.of(new FleetEntry("RT-TUK-01", "ELECTRIC", 10.0, null, RIA, null)),
-                    NOW);
+            Fleet.Changes changes = fleet.apply(
+                    List.of(new FleetEntry("RT-TUK-01", "ELECTRIC", 10.0, null, RIA, null)), NOW);
 
-            assertThat(added).isEmpty();
+            assertThat(changes.added()).isEmpty();
+            assertThat(changes.removed()).isEmpty();
             SimulatedVehicle vehicle = fleet.vehicle("RT-TUK-01").orElseThrow();
             assertThat(vehicle.mode()).isEqualTo(Mode.RIDING);
             assertThat(vehicle.battery()).isGreaterThan(79);
@@ -93,6 +95,34 @@ class FleetTest {
             fleet.apply(List.of(new FleetEntry("RT-TUK-01", "ELECTRIC", 80.0, null, estacao, null)), NOW);
 
             assertThat(only(fleet.tick(NOW, Duration.ZERO).readings()).hubId()).isEqualTo("hub-estacao");
+        }
+
+        @Test
+        void aVehicleNoLongerGivenLeavesTheFleetAndStopsReporting() {
+            Fleet.Changes changes = fleet.apply(
+                    List.of(new FleetEntry("RT-MOL-01", "ELECTRIC", 90.0, null, RIA, null)), NOW);
+
+            assertThat(changes.added()).containsExactly("RT-MOL-01");
+            assertThat(changes.removed()).containsExactly("RT-TUK-01");
+            assertThat(fleet.vehicle("RT-TUK-01")).isEmpty();
+            assertThat(fleet.tick(NOW, Duration.ZERO).readings()).extracting(Reading::vehicleId)
+                    .containsExactly("RT-MOL-01");
+        }
+
+        @Test
+        void anEmptyFleetRemovesEveryVehicle() {
+            Fleet.Changes changes = fleet.apply(List.of(), NOW);
+
+            assertThat(changes.removed()).containsExactly("RT-TUK-01");
+            assertThat(fleet.size()).isZero();
+        }
+
+        @Test
+        void aRemovedVehicleNoLongerAnswersCommands() {
+            fleet.apply(List.of(), NOW);
+
+            assertThat(fleet.command("RT-TUK-01", "ping", null, null, NOW))
+                    .isEqualTo(CommandResult.rejected("UNKNOWN_VEHICLE"));
         }
     }
 

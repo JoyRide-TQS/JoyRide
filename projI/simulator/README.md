@@ -32,7 +32,7 @@ Each one also comes from the environment, as in the second column.
 | `simulator.mqtt.host`, `.port` | `SIMULATOR_MQTT_HOST`, `SIMULATOR_MQTT_PORT` | `localhost`, `1883` | The broker |
 | `simulator.mqtt.username`, `.password` | `SIMULATOR_MQTT_USERNAME`, `SIMULATOR_MQTT_PASSWORD` | none | The broker's user (`RABBITMQ_USER`, `RABBITMQ_PASSWORD` in `projI/.env`); never committed |
 | `simulator.mqtt.client-id` | `SIMULATOR_MQTT_CLIENT_ID` | `joyride-simulator` | Unique on the broker |
-| `simulator.mqtt.reconnect-interval` | `SIMULATOR_MQTT_RECONNECTINTERVAL` | `PT5S` | Wait before trying the first connection again; Paho reconnects by itself after that |
+| `simulator.mqtt.reconnect-interval` | `SIMULATOR_MQTT_RECONNECTINTERVAL` | `PT5S` | Wait before trying the first connection, or a subscription that failed or the broker refused, again; Paho reconnects by itself after that |
 | `simulator.fleet-id` | `SIMULATOR_FLEET_ID` | `joyride` | Must equal the backend's `joyride.telemetry.fleet-id` |
 | `simulator.tick` | `SIMULATOR_TICK` | `PT10S` | How often every vehicle moves on and reports. The admin's system health shows the simulator down after a minute with no message |
 | `simulator.ride-speed-kmh` | `SIMULATOR_RIDE_SPEED_KMH` | `15` | How fast a vehicle rides |
@@ -49,8 +49,9 @@ A setting out of range stops it from starting.
 
 The platform gives the fleet (see `fleet` below): the simulator adds each vehicle it does not have yet, parked and
 locked at its last position (or else at its hub), with its last energy level (or else 100 %) and its current fault. It
-keeps simulating the vehicles it has as they are; nothing restarts. A vehicle with neither a position nor a hub is
-left out. A parked vehicle whose hub changed is taken to the new one.
+keeps simulating the vehicles it has as they are; nothing restarts. A vehicle the fleet no longer has (retired, or its
+code changed) is removed and stops reporting. A vehicle with neither a position nor a hub is left out. A parked vehicle
+whose hub changed is taken to the new one.
 
 | State | Reports | Energy |
 |---|---|---|
@@ -91,7 +92,7 @@ QoS 1 everywhere; nothing is retained. Every message has the same envelope:
 | `fleet/{fleetId}/vehicles/{vehicleId}/events` | simulator → backend | `event` | `eventType` (`FAULT_RAISED`, `FAULT_CLEARED`), `faultCode`, `severity` (`INFO`, `WARNING`, `CRITICAL`), `lockState` (`null`) |
 | `fleet/{fleetId}/vehicles/{vehicleId}/commands/{lock\|unlock\|ping\|repair}` | backend → simulator | `command` | `commandId` (UUID), `expiresAt` (optional, UTC), and for `unlock` the optional `route` (1.1.0): `[{lat, lon}, ...]`, the trip's stops in order |
 | `fleet/{fleetId}/vehicles/{vehicleId}/responses` | simulator → backend | `response` | `commandId`, `command`, `status` (`COMPLETED`, `REJECTED`, `FAILED`), `reason` (`null` when completed) |
-| `fleet/{fleetId}/simulator/fleet` (1.1.0) | backend → simulator | `fleet` | `vehicles`: `[{vehicleId, energyType, batteryPercent, position, hub: {id, lat, lon}, faultCode}, ...]`, each value `null` when not known. A vehicle that breaks the contract is left out, not the others |
+| `fleet/{fleetId}/simulator/fleet` (1.1.0) | backend → simulator | `fleet` | `vehicles`: `[{vehicleId, energyType, batteryPercent, position, hub: {id, lat, lon}, faultCode}, ...]`, each value `null` when not known. The whole fleet: a vehicle not in it is removed. A vehicle that breaks the contract is left out, not the others |
 | `fleet/{fleetId}/simulator/hello` (1.1.0) | simulator → backend | `hello` | `{}`. Sent on every connection: the backend answers with the fleet |
 
 Example of an `unlock` with a route:
