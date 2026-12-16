@@ -20,7 +20,7 @@ class SimulatorConfigTest {
         assertThat(properties.tick()).isEqualTo(Duration.ofSeconds(10));
         assertThat(properties.rideSpeedKmh()).isEqualTo(15.0);
         assertThat(properties.drainPercentPerMinute()).isEqualTo(1.0);
-        assertThat(properties.chargePercentPerMinute()).isZero();
+        assertThat(properties.chargePercentPerMinute()).isEqualTo(2.0);
         assertThat(properties.faultProbability()).isZero();
         assertThat(properties.faultDuration()).isEqualTo(Duration.ofMinutes(10));
         assertThat(properties.hubRadiusMetres()).isEqualTo(25.0);

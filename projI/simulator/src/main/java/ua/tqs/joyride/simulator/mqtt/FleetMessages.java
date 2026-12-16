@@ -20,14 +20,14 @@ import ua.tqs.joyride.simulator.fleet.Hub;
 import ua.tqs.joyride.simulator.fleet.Reading;
 
 /**
- * JoyRide's fleet contract 1.1.0 (README.md): the topics, and the messages the simulator writes (telemetry, fault
+ * JoyRide's fleet contract 1.2.0 (README.md): the topics, and the messages the simulator writes (telemetry, fault
  * events, replies to commands, hello) and reads (commands, the fleet). Only this class knows the format. It is a
  * tolerant reader: unknown fields are ignored; a message that breaks the contract throws
  * {@link InvalidMessageException}.
  */
 public class FleetMessages {
 
-    static final String SCHEMA_VERSION = "1.1.0";
+    static final String SCHEMA_VERSION = "1.2.0";
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
     private final JsonMapper json;
@@ -144,17 +144,7 @@ public class FleetMessages {
         if (expires != null && !expires.isNull()) {
             expiresAt = instant(expires, "expiresAt");
         }
-        List<GeoPoint> route = new ArrayList<>();
-        JsonNode points = data.get("route");
-        if (points != null && !points.isNull()) {
-            if (!points.isArray()) {
-                throw new InvalidMessageException("route is not a list");
-            }
-            for (JsonNode point : points) {
-                route.add(point(point));
-            }
-        }
-        return new Command(vehicleId, levels[5], commandId, expiresAt, route);
+        return new Command(vehicleId, levels[5], commandId, expiresAt, route(data));
     }
 
     /** The fleet, on {@link #fleetTopic()}. An entry that breaks the contract is left out. */
@@ -197,7 +187,22 @@ public class FleetMessages {
         }
         return new FleetEntry(vehicleId, optionalText(vehicle, "energyType"), batteryPercent,
                 position == null || position.isNull() ? null : point(position), kept,
-                optionalText(vehicle, "faultCode"));
+                optionalText(vehicle, "faultCode"), route(vehicle));
+    }
+
+    /** The optional {@code route}: a list of {@code {lat, lon}}; none when missing or null. */
+    private static List<GeoPoint> route(JsonNode node) {
+        List<GeoPoint> route = new ArrayList<>();
+        JsonNode points = node.get("route");
+        if (points != null && !points.isNull()) {
+            if (!points.isArray()) {
+                throw new InvalidMessageException("route is not a list");
+            }
+            for (JsonNode point : points) {
+                route.add(point(point));
+            }
+        }
+        return route;
     }
 
     private JsonNode message(byte[] payload, String type) {

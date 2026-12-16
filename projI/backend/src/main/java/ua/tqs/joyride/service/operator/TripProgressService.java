@@ -108,7 +108,7 @@ public class TripProgressService {
         trip.setActualStart(at);
         reservations.startUsing(vehicle);
         moveBookings(trip, BookingState.PENDING_PAYMENT, BookingState.EXPIRED);
-        commands.unlockAfterCommit(vehicle, routeOf(trip));
+        commands.unlockAfterCommit(vehicle, RoutePoint.stopsOf(trip));
         return TripAccess.toResponse(trip);
     }
 
@@ -134,13 +134,6 @@ public class TripProgressService {
         }
         moveBookings(trip, BookingState.CONFIRMED, BookingState.COMPLETED);
         return TripAccess.toResponse(trip);
-    }
-
-    /** The trip's stops, in order, for the vehicle to ride (SCRUM-432). */
-    private static List<RoutePoint> routeOf(Trip trip) {
-        return TripRoute.fromJson(trip.getRoute()).stream()
-                .map(stop -> new RoutePoint(stop.latitude(), stop.longitude()))
-                .toList();
     }
 
     private static void ensureVehicleFree(Vehicle vehicle) {

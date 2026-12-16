@@ -17,8 +17,9 @@ import java.util.TreeMap;
  * commands. Without I/O and not thread-safe: one thread uses it (the simulation's).
  *
  * <p>The platform gives its vehicles again and again ({@link #apply}): a vehicle the fleet does not have yet starts from
- * its last known state, parked and locked; the others keep their own state, and only follow a change of hub. A vehicle
- * the platform no longer gives (retired, or its code changed) leaves the fleet.
+ * its last known state, parked and locked, or riding on along its trip's route if it is on a trip (the simulator
+ * restarted during it); the others keep their own state, and only follow a change of hub. A vehicle the platform no
+ * longer gives (retired, or its code changed) leaves the fleet.
  */
 public final class Fleet {
 
@@ -41,8 +42,8 @@ public final class Fleet {
 
     /**
      * Makes the fleet the platform's: adds the vehicles it does not have yet, each at its last position (or else at its
-     * hub), with its last energy level (or else full) and its fault, parked and locked, and removes those not given. A
-     * vehicle with neither a position nor a hub is left out.
+     * hub), with its last energy level (or else full) and its fault, parked and locked, or riding on along the route
+     * of its trip in progress; and removes those not given. A vehicle with neither a position nor a hub is left out.
      */
     public Changes apply(List<FleetEntry> entries, Instant now) {
         Set<String> given = new HashSet<>();
@@ -73,6 +74,9 @@ public final class Fleet {
             if (entry.faultCode() != null) {
                 vehicle.raise(new Fault(entry.faultCode(), FAULTS.getOrDefault(entry.faultCode(), "WARNING"), now,
                         now.plus(settings.faultDuration())));
+            }
+            if (!entry.route().isEmpty()) {
+                vehicle.rideOn(entry.route());
             }
             vehicles.put(entry.vehicleId(), vehicle);
             added.add(entry.vehicleId());

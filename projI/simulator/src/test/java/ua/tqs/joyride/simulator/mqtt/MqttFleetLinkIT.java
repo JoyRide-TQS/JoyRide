@@ -169,7 +169,7 @@ class MqttFleetLinkIT {
         await().atMost(WAIT).until(() -> "locked".equals(lastReading("RT-TUK-01").get("lockState").stringValue()));
     }
 
-    /** The trip ends while the vehicle rides: refused, it goes straight back to its hub and is locked there. */
+    /** The trip ends while the vehicle rides: refused, it goes straight back to its hub and locks itself there. */
     @Test
     void aLockWhileRidingIsRefusedAndTheVehicleGoesBack() throws MqttException {
         await().atMost(WAIT).until(() -> topics().contains("fleet/joyride/simulator/hello"));
@@ -188,10 +188,10 @@ class MqttFleetLinkIT {
         JsonNode back = await().atMost(WAIT).until(() -> lastReading("RT-TUK-01"),
                 reading -> !reading.get("hubId").isNull());
         assertThat(readings("RT-TUK-01")).noneMatch(reading -> position(reading).metresTo(STOP_2) < 60);
+        assertThat(back.get("lockState").stringValue()).isEqualTo("locked");
         String again = command("lock", "");
         assertThat(await().atMost(WAIT).until(() -> response(again), reply -> reply != null).get("status")
-                .stringValue()).isEqualTo("COMPLETED");
-        assertThat(back.get("lockState").stringValue()).isEqualTo("unlocked");
+                .stringValue()).as("a lock that comes anyway changes nothing").isEqualTo("COMPLETED");
     }
 
     @Test

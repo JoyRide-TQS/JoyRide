@@ -221,6 +221,22 @@ class TripProgressServiceTest {
                     new RoutePoint(new BigDecimal("40.612500"), new BigDecimal("-8.749200"))));
         }
 
+        /** A stop without coordinates cannot be ridden: the simulator would drop the whole route. */
+        @Test
+        void aStopWithoutCoordinatesIsLeftOutOfTheRoute() {
+            trip.setRoute("""
+                    {"stops": [{"name": "Canal Central", "lat": 40.641100, "lon": -8.653600},
+                                {"name": "Somewhere", "lat": null, "lon": -8.700000},
+                                {"name": "Costa Nova", "lat": 40.612500, "lon": -8.749200}]}""");
+            loggedInAsOperatorOf(myCompany);
+
+            service.startTrip(trip.getId(), NOW);
+
+            verify(commands).unlockAfterCommit(vehicle, List.of(
+                    new RoutePoint(new BigDecimal("40.641100"), new BigDecimal("-8.653600")),
+                    new RoutePoint(new BigDecimal("40.612500"), new BigDecimal("-8.749200"))));
+        }
+
         @Test
         void aTripThatCannotStartSendsNoCommand() {
             loggedInAsOperatorOf(myCompany);

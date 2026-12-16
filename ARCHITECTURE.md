@@ -154,7 +154,7 @@ the tourist from the mailbox connected in EmailJS (SCRUM-279). Off by default (`
 
 The fleet simulator (JoyRide's own, `projI/simulator`, SCRUM-432; its contract is in its README.md) publishes
 telemetry (battery/energy level, position, lock state, current fault) and events (faults raised and cleared) over MQTT
-to RabbitMQ, on `fleet/{fleetId}/vehicles/{vehicleId}/telemetry` and `.../events` (contract 1.1.0, QoS 1). `MqttTelemetryAdapter` subscribes, with a persistent session, and `SimulatorMessages` turns each
+to RabbitMQ, on `fleet/{fleetId}/vehicles/{vehicleId}/telemetry` and `.../events` (contract 1.2.0, QoS 1). `MqttTelemetryAdapter` subscribes, with a persistent session, and `SimulatorMessages` turns each
 message into a `VehicleReading` or `VehicleFaultEvent` for the `TelemetryPort`. `TelemetryService` updates the vehicle
 whose code is the `vehicleId`.
 

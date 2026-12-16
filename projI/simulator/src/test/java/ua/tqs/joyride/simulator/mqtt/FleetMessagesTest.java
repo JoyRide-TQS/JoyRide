@@ -24,7 +24,7 @@ import ua.tqs.joyride.simulator.fleet.GeoPoint;
 import ua.tqs.joyride.simulator.fleet.Hub;
 import ua.tqs.joyride.simulator.fleet.Reading;
 
-/** SCRUM-432: JoyRide's fleet contract 1.1.0 (README.md), as the simulator writes and reads it. */
+/** SCRUM-432: JoyRide's fleet contract 1.2.0 (README.md), as the simulator writes and reads it. */
 class FleetMessagesTest {
 
     private static final Instant AT = Instant.parse("2026-12-15T17:00:00Z");
@@ -59,7 +59,7 @@ class FleetMessagesTest {
             JsonNode reading = json.readTree(messages.reading(new Reading("RT-TUK-01", AT, 79.5, false,
                     new GeoPoint(40.6411, -8.6536), null, 15, "FLAT_TIRE")));
 
-            assertThat(reading.get("schemaVersion").stringValue()).isEqualTo("1.1.0");
+            assertThat(reading.get("schemaVersion").stringValue()).isEqualTo("1.2.0");
             assertThat(reading.get("type").stringValue()).isEqualTo("telemetry");
             assertThat(reading.get("timestamp").stringValue()).isEqualTo("2026-12-15T17:00:00Z");
             assertThat(reading.get("fleetId").stringValue()).isEqualTo("joyride");
@@ -197,11 +197,22 @@ class FleetMessagesTest {
                     new FleetEntry("RT-MOL-6", null, null, null, null, null));
         }
 
+        /** 1.2.0: a vehicle on a trip comes with its trip's stops. */
+        @Test
+        void aVehicleOnATripComesWithItsRoute() {
+            List<FleetEntry> fleet = messages.fleet(fleet("[{\"vehicleId\": \"RT-MOL-01\","
+                    + " \"route\": [{\"lat\": 40.6411, \"lon\": -8.6536}, {\"lat\": 40.6125, \"lon\": -8.7492}]}]"));
+
+            assertThat(fleet).extracting(FleetEntry::route).containsExactly(
+                    List.of(new GeoPoint(40.6411, -8.6536), new GeoPoint(40.6125, -8.7492)));
+        }
+
         @Test
         void aVehicleThatBreaksTheContractIsLeftOut() {
             List<FleetEntry> fleet = messages.fleet(fleet("[{\"vehicleId\": \"RT MOL\"},"
                     + " {\"vehicleId\": \"RT-MOL-02\", \"batteryPercent\": 101},"
                     + " {\"vehicleId\": \"RT-MOL-03\", \"hub\": {\"id\": \"a/b\", \"lat\": 0, \"lon\": 0}},"
+                    + " {\"vehicleId\": \"RT-MOL-05\", \"route\": {\"lat\": 0, \"lon\": 0}},"
                     + " {\"vehicleId\": \"RT-MOL-04\"}]"));
 
             assertThat(fleet).extracting(FleetEntry::vehicleId).containsExactly("RT-MOL-04");

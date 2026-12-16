@@ -212,7 +212,7 @@ class SimulatorMessagesTest {
                     COMMAND_ID, Instant.parse("2026-11-10T10:10:00Z"), Instant.parse("2026-11-10T10:10:30Z"),
                     List.of()));
 
-            assertThat(command.toString()).isEqualTo("{\"schemaVersion\":\"1.1.0\","
+            assertThat(command.toString()).isEqualTo("{\"schemaVersion\":\"1.2.0\","
                     + "\"messageId\":\"c3a1f8d0-6a24-4f67-b1d2-9e3e4a5b6c03\",\"type\":\"command\","
                     + "\"timestamp\":\"2026-11-10T10:10:00Z\",\"fleetId\":\"joyride\",\"vehicleId\":\"RT-TUK-01\","
                     + "\"data\":{\"commandId\":\"e5b2a9c1-0d3f-4a8e-8b77-1c2d3e4f5a04\","
@@ -295,7 +295,7 @@ class SimulatorMessagesTest {
                     new SimulatedVehicle("RT-MOL-6", null, null, null, null, ria, null)),
                     MESSAGE_ID, Instant.parse("2026-11-10T10:10:00Z")));
 
-            assertThat(fleet.toString()).isEqualTo("{\"schemaVersion\":\"1.1.0\","
+            assertThat(fleet.toString()).isEqualTo("{\"schemaVersion\":\"1.2.0\","
                     + "\"messageId\":\"c3a1f8d0-6a24-4f67-b1d2-9e3e4a5b6c03\",\"type\":\"fleet\","
                     + "\"timestamp\":\"2026-11-10T10:10:00Z\",\"fleetId\":\"joyride\",\"data\":{\"vehicles\":["
                     + "{\"vehicleId\":\"RT-MOL-01\",\"energyType\":\"ELECTRIC\",\"batteryPercent\":84.5,"
@@ -303,6 +303,19 @@ class SimulatorMessagesTest {
                     + "\"hub\":{\"id\":\"hub-1\",\"lat\":40.6411,\"lon\":-8.6536},\"faultCode\":\"FLAT_TIRE\"},"
                     + "{\"vehicleId\":\"RT-MOL-6\",\"energyType\":null,\"batteryPercent\":null,\"position\":null,"
                     + "\"hub\":{\"id\":\"hub-1\",\"lat\":40.6411,\"lon\":-8.6536},\"faultCode\":null}]}}");
+        }
+
+        /** SCRUM-432 (1.2.0): a vehicle on a trip goes with its trip's stops, so a restarted simulator rides on. */
+        @Test
+        void aVehicleOnATripHasItsRoute() {
+            JsonNode fleet = JsonMapper.builder().build().readTree(messages.fleet(List.of(
+                    new SimulatedVehicle("RT-MOL-01", "ELECTRIC", null, null, null,
+                            new SimulatedHub("hub-1", new BigDecimal("40.641100"), new BigDecimal("-8.653600")), null,
+                            List.of(new RoutePoint(new BigDecimal("40.612500"), new BigDecimal("-8.749200"))))),
+                    MESSAGE_ID, Instant.parse("2026-11-10T10:10:00Z")));
+
+            assertThat(fleet.get("data").get("vehicles").get(0).get("route").toString())
+                    .isEqualTo("[{\"lat\":40.6125,\"lon\":-8.7492}]");
         }
 
         @Test

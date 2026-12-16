@@ -97,6 +97,21 @@ class FleetTest {
             assertThat(only(fleet.tick(NOW, Duration.ZERO).readings()).hubId()).isEqualTo("hub-estacao");
         }
 
+        /** The simulator restarted during the trip: the vehicle rides on from the stop nearest to it. */
+        @Test
+        void aNewVehicleOnATripRidesOnFromTheNearestStop() {
+            GeoPoint nearStop2 = new GeoPoint(40.6500, -8.6536);
+            fleet.apply(List.of(new FleetEntry("RT-MOL-05", "ELECTRIC", 70.0, nearStop2, RIA, null,
+                    List.of(STOP_1, STOP_2))), NOW);
+
+            SimulatedVehicle vehicle = fleet.vehicle("RT-MOL-05").orElseThrow();
+            assertThat(vehicle.mode()).isEqualTo(Mode.RIDING);
+            assertThat(vehicle.route()).containsExactly(STOP_2, RIA.position());
+            assertThat(fleet.command("RT-MOL-05", "unlock", List.of(STOP_1, STOP_2), null, NOW))
+                    .as("the trip's own unlock, arriving late, changes nothing").isEqualTo(CommandResult.COMPLETED);
+            assertThat(vehicle.route()).containsExactly(STOP_2, RIA.position());
+        }
+
         @Test
         void aVehicleNoLongerGivenLeavesTheFleetAndStopsReporting() {
             Fleet.Changes changes = fleet.apply(
@@ -164,13 +179,49 @@ class FleetTest {
             assertThat(fleet.vehicle("RT-TUK-01").orElseThrow().mode()).isEqualTo(Mode.WAITING);
         }
 
+        /** A repeated message (MQTT QoS 1) must not send the vehicle back to the trip's first stop. */
         @Test
-        void aVehicleAlreadyUnlockedStaysAsItIs() {
+        void theSameTripsUnlockAgainChangesNothing() {
+            fleet.command("RT-TUK-01", "unlock", List.of(STOP_1, STOP_2), null, NOW);
+            fleet.tick(NOW.plusSeconds(60), Duration.ofSeconds(60));
+
+            assertThat(fleet.command("RT-TUK-01", "unlock", List.of(STOP_1, STOP_2), null, NOW))
+                    .isEqualTo(CommandResult.COMPLETED);
+            assertThat(fleet.vehicle("RT-TUK-01").orElseThrow().route()).containsExactly(STOP_2, RIA.position());
+        }
+
+        @Test
+        void anUnlockWithNoRouteLeavesAnUnlockedVehicleAsItIs() {
             fleet.command("RT-TUK-01", "unlock", List.of(STOP_1), null, NOW);
+
+            assertThat(fleet.command("RT-TUK-01", "unlock", List.of(), null, NOW)).isEqualTo(CommandResult.COMPLETED);
+            assertThat(fleet.vehicle("RT-TUK-01").orElseThrow().route()).containsExactly(STOP_1, RIA.position());
+        }
+
+        /** Its last trip ended at the hub and the lock has not come yet when the next trip starts: it rides that. */
+        @Test
+        void aWaitingVehicleRidesTheNextTripsRoute() {
+            fleet.command("RT-TUK-01", "unlock", List.of(STOP_1), null, NOW);
+            fleet.tick(NOW.plusSeconds(200), Duration.ofSeconds(200));
+            assertThat(fleet.vehicle("RT-TUK-01").orElseThrow().mode()).isEqualTo(Mode.WAITING);
 
             assertThat(fleet.command("RT-TUK-01", "unlock", List.of(STOP_2), null, NOW))
                     .isEqualTo(CommandResult.COMPLETED);
-            assertThat(fleet.vehicle("RT-TUK-01").orElseThrow().route()).containsExactly(STOP_1, RIA.position());
+            assertThat(fleet.vehicle("RT-TUK-01").orElseThrow().mode()).isEqualTo(Mode.RIDING);
+            assertThat(fleet.vehicle("RT-TUK-01").orElseThrow().route()).containsExactly(STOP_2, RIA.position());
+        }
+
+        /** Its last trip ended while it rode back to the hub; the next one, even on the same route, is ridden. */
+        @Test
+        void aVehicleGoingBackAfterItsTripRidesTheNextTrip() {
+            fleet.command("RT-TUK-01", "unlock", List.of(STOP_1, STOP_2), null, NOW);
+            fleet.tick(NOW.plusSeconds(20), Duration.ofSeconds(20));
+            fleet.command("RT-TUK-01", "lock", List.of(), null, NOW);
+
+            assertThat(fleet.command("RT-TUK-01", "unlock", List.of(STOP_1, STOP_2), null, NOW))
+                    .isEqualTo(CommandResult.COMPLETED);
+            assertThat(fleet.vehicle("RT-TUK-01").orElseThrow().route()).containsExactly(STOP_1, STOP_2,
+                    RIA.position());
         }
 
         @Test
@@ -211,18 +262,35 @@ class FleetTest {
 
             Reading back = only(fleet.tick(NOW.plusSeconds(60), Duration.ofSeconds(40)).readings());
             assertThat(back.hubId()).isEqualTo("hub-ria");
-            assertThat(back.locked()).isFalse();
-            assertThat(fleet.command("RT-TUK-01", "lock", List.of(), null, NOW)).isEqualTo(CommandResult.COMPLETED);
+            assertThat(back.locked()).as("the platform asked: it locks itself at the hub").isTrue();
+            assertThat(fleet.vehicle("RT-TUK-01").orElseThrow().mode()).isEqualTo(Mode.PARKED);
         }
 
+        /** Out of energy on the way back, it locks itself where it stops: no hub reading would ever ask again. */
         @Test
-        void aRidingVehicleWithNoHubStopsWhereItIs() {
+        void aVehicleRefusedThatRunsOutOfEnergyLocksItselfWhereItStops() {
+            fleet.apply(List.of(new FleetEntry("RT-MOL-04", "ELECTRIC", 0.5, null, RIA, null)), NOW);
+            fleet.command("RT-MOL-04", "unlock", List.of(STOP_2), null, NOW);
+            fleet.tick(NOW.plusSeconds(20), Duration.ofSeconds(20));
+            assertThat(fleet.command("RT-MOL-04", "lock", List.of(), null, NOW))
+                    .isEqualTo(CommandResult.rejected("NOT_AT_HUB"));
+
+            fleet.tick(NOW.plusSeconds(35), Duration.ofSeconds(15));
+
+            SimulatedVehicle vehicle = fleet.vehicle("RT-MOL-04").orElseThrow();
+            assertThat(vehicle.battery()).isZero();
+            assertThat(vehicle.mode()).isEqualTo(Mode.PARKED);
+            assertThat(RIA.position().metresTo(vehicle.position())).as("short of the hub").isGreaterThan(25);
+        }
+
+        /** With no hub to go back to, it is locked where it is. */
+        @Test
+        void aRidingVehicleWithNoHubIsLockedWhereItIs() {
             fleet.apply(List.of(new FleetEntry("RT-MOL-03", "PETROL", 90.0, STOP_1, null, null)), NOW);
             fleet.command("RT-MOL-03", "unlock", List.of(STOP_2), null, NOW);
 
-            assertThat(fleet.command("RT-MOL-03", "lock", List.of(), null, NOW))
-                    .isEqualTo(CommandResult.rejected("NOT_AT_HUB"));
-            assertThat(fleet.vehicle("RT-MOL-03").orElseThrow().mode()).isEqualTo(Mode.WAITING);
+            assertThat(fleet.command("RT-MOL-03", "lock", List.of(), null, NOW)).isEqualTo(CommandResult.COMPLETED);
+            assertThat(fleet.vehicle("RT-MOL-03").orElseThrow().mode()).isEqualTo(Mode.PARKED);
         }
     }
 

@@ -42,7 +42,7 @@ public class SimulatorMessages {
     /** {@code fleet/{fleetId}/simulator/hello}: the simulator started and knows no vehicle yet (SCRUM-432). */
     public static final String HELLO = "hello";
     /** The contract version of the messages the backend writes. */
-    static final String SCHEMA_VERSION = "1.1.0";
+    static final String SCHEMA_VERSION = "1.2.0";
 
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     /** Fault codes and reasons are UPPER_SNAKE_CASE; 64 characters fit {@code vehicle.fault_code}. */
@@ -96,15 +96,20 @@ public class SimulatorMessages {
         data.put("commandId", commandId.toString());
         data.put("expiresAt", expiresAt.toString());
         if (!route.isEmpty()) {
-            ArrayNode points = data.putArray("route");
-            route.forEach(point -> points.addObject().put("lat", point.latitude()).put("lon", point.longitude()));
+            putRoute(data, route);
         }
         return json.writeValueAsBytes(message);
     }
 
+    private static void putRoute(ObjectNode node, List<RoutePoint> route) {
+        ArrayNode points = node.putArray("route");
+        route.forEach(point -> points.addObject().put("lat", point.latitude()).put("lon", point.longitude()));
+    }
+
     /**
      * The fleet the simulator simulates (SCRUM-432), on {@link #fleetTopic()}: each vehicle with its last known energy
-     * level, position and fault, and its hub. A value not known yet is null.
+     * level, position and fault, and its hub; one on a trip also with its trip's stops ({@code route}, 1.2.0). A value
+     * not known yet is null.
      */
     public byte[] fleet(List<SimulatedVehicle> vehicles, UUID messageId, Instant now) {
         ObjectNode message = envelopeOf("fleet", messageId, now);
@@ -126,6 +131,9 @@ public class SimulatorMessages {
                 entry.putNull("hub");
             }
             entry.put("faultCode", vehicle.faultCode());
+            if (!vehicle.route().isEmpty()) {
+                putRoute(entry, vehicle.route());
+            }
         }
         return json.writeValueAsBytes(message);
     }

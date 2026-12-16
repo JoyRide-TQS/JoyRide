@@ -1,6 +1,7 @@
 package ua.tqs.joyride.service.telemetry;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /**
  * A vehicle as the fleet simulator needs it (SCRUM-432): its code and last known state, from its telemetry, and the
@@ -13,9 +14,21 @@ import java.math.BigDecimal;
  * @param longitude the last position; null if it never reported one
  * @param hub the JoyRide hub it is kept at; null if it has none
  * @param faultCode the current fault; null if it has none
+ * @param route the stops of its trip in progress, in order, so a simulator that restarted during the trip rides on;
+ *        empty when it is on no trip
  */
 public record SimulatedVehicle(String code, String energyType, BigDecimal energyLevel, BigDecimal latitude,
-        BigDecimal longitude, SimulatedHub hub, String faultCode) {
+        BigDecimal longitude, SimulatedHub hub, String faultCode, List<RoutePoint> route) {
+
+    public SimulatedVehicle {
+        route = route == null ? List.of() : List.copyOf(route);
+    }
+
+    /** A vehicle on no trip. */
+    public SimulatedVehicle(String code, String energyType, BigDecimal energyLevel, BigDecimal latitude,
+            BigDecimal longitude, SimulatedHub hub, String faultCode) {
+        this(code, energyType, energyLevel, latitude, longitude, hub, faultCode, List.of());
+    }
 
     public boolean hasPosition() {
         return latitude != null && longitude != null;

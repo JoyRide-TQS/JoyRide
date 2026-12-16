@@ -6,7 +6,7 @@ lock and unlock commands. A vehicle unlocked for a trip rides the trip's route, 
 
 It replaces the image Group 11 published for the course, whose `unlock` carried no route (its vehicles rode to a hub
 it chose at random) and which only read its vehicles at start-up. The message contract keeps that image's 1.0.0 one,
-which the backend reads, and adds to it (1.1.0 below).
+which the backend reads, and adds to it (1.1.0 and 1.2.0 below).
 
 Java 21 and Spring Boot, without a web server: it only talks MQTT (Eclipse Paho).
 
@@ -37,7 +37,7 @@ Each one also comes from the environment, as in the second column.
 | `simulator.tick` | `SIMULATOR_TICK` | `PT10S` | How often every vehicle moves on and reports. The admin's system health shows the simulator down after a minute with no message |
 | `simulator.ride-speed-kmh` | `SIMULATOR_RIDE_SPEED_KMH` | `15` | How fast a vehicle rides |
 | `simulator.drain-percent-per-minute` | `SIMULATOR_DRAIN_PERCENT_PER_MINUTE` | `1` | Energy used per minute while riding |
-| `simulator.charge-percent-per-minute` | `SIMULATOR_CHARGE_PERCENT_PER_MINUTE` | `0` | Energy gained per minute while parked at its hub, for an electric or hybrid vehicle |
+| `simulator.charge-percent-per-minute` | `SIMULATOR_CHARGE_PERCENT_PER_MINUTE` | `2` | Energy gained per minute while parked at its hub, for an electric or hybrid vehicle |
 | `simulator.fault-probability` | `SIMULATOR_FAULT_PROBABILITY` | `0` | Chance per tick that a vehicle without a fault gets one (`FLAT_TIRE`, `BRAKE_WEAR` warnings; `BATTERY_OVERHEAT` critical) |
 | `simulator.fault-duration` | `SIMULATOR_FAULT_DURATION` | `PT10M` | How long a fault lasts before it clears by itself |
 | `simulator.hub-radius-metres` | `SIMULATOR_HUB_RADIUS_METRES` | `25` | How close to its hub a vehicle is at the hub |
@@ -51,7 +51,8 @@ The platform gives the fleet (see `fleet` below): the simulator adds each vehicl
 locked at its last position (or else at its hub), with its last energy level (or else 100 %) and its current fault. It
 keeps simulating the vehicles it has as they are; nothing restarts. A vehicle the fleet no longer has (retired, or its
 code changed) is removed and stops reporting. A vehicle with neither a position nor a hub is left out. A parked vehicle
-whose hub changed is taken to the new one.
+whose hub changed is taken to the new one. A vehicle added while it is on a trip (the simulator restarted during it:
+its `route`) rides on along the route, from the stop nearest to it, then back to its hub.
 
 | State | Reports | Energy |
 |---|---|---|
@@ -61,8 +62,8 @@ whose hub changed is taken to the new one.
 
 | Command | Parked | Riding | Waiting |
 |---|---|---|---|
-| `unlock` | With a route: rides its points in order, then back to its hub, and waits there. With none: waits where it is. A vehicle with a fault is `REJECTED` with `VEHICLE_FAULT` | `COMPLETED`, nothing changes | `COMPLETED`, nothing changes |
-| `lock` | `COMPLETED`, nothing changes | `REJECTED` with `NOT_AT_HUB`: the trip is over, so it leaves the rest of its route and goes straight back to its hub (the backend locks it again there: it reports itself unlocked at a hub) | Locked where it is, `COMPLETED` |
+| `unlock` | With a route: rides its points in order, then back to its hub, and waits there. With none: waits where it is. A vehicle with a fault is `REJECTED` with `VEHICLE_FAULT` | With the route of the trip it rides (a repeated message), or none: `COMPLETED`, nothing changes. With another route, or after a refused `lock` (its trip ended): rides the new route, as when parked | Same as riding |
+| `lock` | `COMPLETED`, nothing changes | `REJECTED` with `NOT_AT_HUB`: the trip is over, so it leaves the rest of its route, goes straight back to its hub and locks itself as soon as it stops (at the hub, or wherever its energy runs out). One with no hub is locked where it is, `COMPLETED` | Locked where it is, `COMPLETED` |
 | `ping` | `COMPLETED` | `COMPLETED` | `COMPLETED` |
 | `repair` | Clears its fault (`FAULT_CLEARED`), `COMPLETED` | Same | Same |
 
@@ -72,13 +73,13 @@ unknown command, is logged and dropped, with no reply.
 
 Commands, the fleet and ticks run on one thread, in the order they arrive: a command never runs during a tick.
 
-## Message contract 1.1.0
+## Message contract 1.2.0
 
 QoS 1 everywhere; nothing is retained. Every message has the same envelope:
 
 | Field | Meaning |
 |---|---|
-| `schemaVersion` | `1.1.0`. A reader only rejects another major version, and ignores fields it does not know |
+| `schemaVersion` | `1.2.0`. A reader only rejects another major version, and ignores fields it does not know |
 | `messageId` | A new UUID |
 | `type` | `telemetry`, `event`, `command`, `response`, `fleet` or `hello` |
 | `timestamp` | UTC, ISO 8601, e.g. `2026-12-15T17:00:00Z` |
@@ -92,14 +93,14 @@ QoS 1 everywhere; nothing is retained. Every message has the same envelope:
 | `fleet/{fleetId}/vehicles/{vehicleId}/events` | simulator → backend | `event` | `eventType` (`FAULT_RAISED`, `FAULT_CLEARED`), `faultCode`, `severity` (`INFO`, `WARNING`, `CRITICAL`), `lockState` (`null`) |
 | `fleet/{fleetId}/vehicles/{vehicleId}/commands/{lock\|unlock\|ping\|repair}` | backend → simulator | `command` | `commandId` (UUID), `expiresAt` (optional, UTC), and for `unlock` the optional `route` (1.1.0): `[{lat, lon}, ...]`, the trip's stops in order |
 | `fleet/{fleetId}/vehicles/{vehicleId}/responses` | simulator → backend | `response` | `commandId`, `command`, `status` (`COMPLETED`, `REJECTED`, `FAILED`), `reason` (`null` when completed) |
-| `fleet/{fleetId}/simulator/fleet` (1.1.0) | backend → simulator | `fleet` | `vehicles`: `[{vehicleId, energyType, batteryPercent, position, hub: {id, lat, lon}, faultCode}, ...]`, each value `null` when not known. The whole fleet: a vehicle not in it is removed. A vehicle that breaks the contract is left out, not the others |
+| `fleet/{fleetId}/simulator/fleet` (1.1.0) | backend → simulator | `fleet` | `vehicles`: `[{vehicleId, energyType, batteryPercent, position, hub: {id, lat, lon}, faultCode, route}, ...]`, each value `null` when not known; `route` (1.2.0, optional) is the stops of its trip in progress, `[{lat, lon}, ...]`, absent when it is on no trip. The whole fleet: a vehicle not in it is removed. A vehicle that breaks the contract is left out, not the others |
 | `fleet/{fleetId}/simulator/hello` (1.1.0) | simulator → backend | `hello` | `{}`. Sent on every connection: the backend answers with the fleet |
 
 Example of an `unlock` with a route:
 
 ```json
 {
-  "schemaVersion": "1.1.0",
+  "schemaVersion": "1.2.0",
   "messageId": "c3a1f8d0-6a24-4f67-b1d2-9e3e4a5b6c03",
   "type": "command",
   "timestamp": "2026-12-15T17:00:00Z",

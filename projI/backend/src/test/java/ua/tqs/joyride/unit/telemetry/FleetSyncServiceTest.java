@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static ua.tqs.joyride.unit.support.TestEntities.company;
 import static ua.tqs.joyride.unit.support.TestEntities.hub;
+import static ua.tqs.joyride.unit.support.TestEntities.trip;
 import static ua.tqs.joyride.unit.support.TestEntities.vehicle;
 import static ua.tqs.joyride.unit.support.TestEntities.vehicleStatus;
 
@@ -26,13 +27,17 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 
+import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.TripState;
 import ua.tqs.joyride.entity.operator.EnergyType;
 import ua.tqs.joyride.entity.operator.Hub;
 import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleState;
+import ua.tqs.joyride.repository.TripRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.service.telemetry.FleetSyncPort;
 import ua.tqs.joyride.service.telemetry.FleetSyncService;
+import ua.tqs.joyride.service.telemetry.RoutePoint;
 import ua.tqs.joyride.service.telemetry.SimulatedVehicle;
 import ua.tqs.joyride.service.telemetry.SimulatedVehicle.SimulatedHub;
 
@@ -45,6 +50,8 @@ class FleetSyncServiceTest {
 
     @Mock
     private VehicleRepository vehicles;
+    @Mock
+    private TripRepository trips;
     @Mock
     private ObjectProvider<FleetSyncPort> provider;
     @Mock
@@ -59,7 +66,7 @@ class FleetSyncServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new FleetSyncService(vehicles, provider);
+        service = new FleetSyncService(vehicles, trips, provider);
         ria = hub(company(), "Hub Ria");
         ria.setLatitude(new BigDecimal("40.641100"));
         ria.setLongitude(new BigDecimal("-8.653600"));
@@ -111,6 +118,28 @@ class FleetSyncServiceTest {
 
         verify(simulator).publish(published.capture());
         assertThat(published.getValue()).extracting(SimulatedVehicle::code).containsExactly("RT-MOL-01", "RT-MOL-6");
+    }
+
+    /** A simulator that restarts during a trip adds the vehicle on its route, so it rides on. */
+    @Test
+    void aVehicleOnATripIsGivenItsTripsStops() {
+        known.setStatus(vehicleStatus(VehicleState.IN_USE));
+        Trip running = trip(company(), ria, TripState.IN_PROGRESS, Instant.parse("2026-12-15T10:00:00Z"),
+                Instant.parse("2026-12-15T11:00:00Z"));
+        running.setRoute("""
+                {"stops": [{"name": "Canal Central", "lat": 40.641100, "lon": -8.653600},
+                            {"name": "Costa Nova", "lat": 40.612500, "lon": -8.749200}]}""");
+        when(provider.getIfAvailable()).thenReturn(simulator);
+        when(vehicles.findAllWithCodeForFleetSync()).thenReturn(List.of(known, newVehicleAtRia()));
+        when(trips.findByVehicleIdAndStatusStatus(known.getId(), TripState.IN_PROGRESS)).thenReturn(List.of(running));
+
+        service.sync();
+
+        verify(simulator).publish(published.capture());
+        assertThat(published.getValue()).extracting(SimulatedVehicle::route).containsExactly(
+                List.of(new RoutePoint(new BigDecimal("40.641100"), new BigDecimal("-8.653600")),
+                        new RoutePoint(new BigDecimal("40.612500"), new BigDecimal("-8.749200"))),
+                List.of());
     }
 
     @Test

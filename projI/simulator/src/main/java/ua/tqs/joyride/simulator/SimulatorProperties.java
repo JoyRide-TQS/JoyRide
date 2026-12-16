@@ -13,7 +13,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param tick how often every vehicle moves on and reports (default 10 s)
  * @param rideSpeedKmh how fast a vehicle rides (default 15 km/h)
  * @param drainPercentPerMinute energy used per minute while riding (default 1 %)
- * @param chargePercentPerMinute energy gained per minute while parked at its hub, electric or hybrid (default 0)
+ * @param chargePercentPerMinute energy gained per minute while parked at its hub, electric or hybrid (default 2)
  * @param faultProbability the chance per tick of a random fault (default 0: none)
  * @param faultDuration how long a fault lasts (default 10 min)
  * @param hubRadiusMetres how close to its hub a vehicle is at the hub (default 25 m)
@@ -30,7 +30,7 @@ public record SimulatorProperties(Mqtt mqtt, String fleetId, Duration tick, Doub
         tick = tick == null ? Duration.ofSeconds(10) : tick;
         rideSpeedKmh = rideSpeedKmh == null ? 15.0 : rideSpeedKmh;
         drainPercentPerMinute = drainPercentPerMinute == null ? 1.0 : drainPercentPerMinute;
-        chargePercentPerMinute = chargePercentPerMinute == null ? 0.0 : chargePercentPerMinute;
+        chargePercentPerMinute = chargePercentPerMinute == null ? 2.0 : chargePercentPerMinute;
         faultProbability = faultProbability == null ? 0.0 : faultProbability;
         faultDuration = faultDuration == null ? Duration.ofMinutes(10) : faultDuration;
         hubRadiusMetres = hubRadiusMetres == null ? 25.0 : hubRadiusMetres;

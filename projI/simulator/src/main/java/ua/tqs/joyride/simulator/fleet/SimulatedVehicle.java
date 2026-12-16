@@ -13,10 +13,12 @@ import java.util.Optional;
  *
  * <ul>
  * <li>{@code unlock} with a route: it rides the route's points in order, then back to its hub, and waits there. With
- * no route it waits where it is. A vehicle with a fault is not unlocked ({@code VEHICLE_FAULT}).</li>
+ * no route it waits where it is. A vehicle with a fault is not unlocked ({@code VEHICLE_FAULT}). An unlocked vehicle
+ * takes a new trip's route too (its last trip ended, and the lock has not come yet), but not its current trip's again
+ * (a repeated message).</li>
  * <li>{@code lock} while still: it is locked there. While riding it is refused with {@code NOT_AT_HUB}: the trip is
- * over, so the vehicle leaves the rest of its route and goes straight back to its hub, where the platform locks it
- * again.</li>
+ * over, so the vehicle leaves the rest of its route and goes straight back to its hub, and locks itself as soon as it
+ * stops (there, or wherever its energy runs out). One with no hub is locked where it is.</li>
  * <li>Its energy drains while riding, and charges while parked at its hub if it is electric or hybrid. With no energy
  * left it stops and waits where it is.</li>
  * </ul>
@@ -30,6 +32,10 @@ public final class SimulatedVehicle {
     private boolean chargeable;
     private Mode mode = Mode.PARKED;
     private final Deque<GeoPoint> route = new ArrayDeque<>();
+    /** The stops of the trip it was last unlocked for, to tell a repeated unlock from a new trip's. */
+    private List<GeoPoint> trip = List.of();
+    /** The platform asked to lock it while it rode: it locks itself as soon as it stops. */
+    private boolean lockRequested;
     private Fault fault;
 
     SimulatedVehicle(String id, Hub hub, GeoPoint position, double battery, boolean chargeable) {
@@ -65,33 +71,54 @@ public final class SimulatedVehicle {
         return List.copyOf(route);
     }
 
-    CommandResult unlock(List<GeoPoint> trip) {
-        if (mode != Mode.PARKED) {
+    CommandResult unlock(List<GeoPoint> stops) {
+        boolean unlocked = mode != Mode.PARKED;
+        if (unlocked && (stops.isEmpty() || !lockRequested && stops.equals(trip))) {
+            // Already unlocked: with no route, or for the trip it rides (a repeated unlock), nothing changes
             return CommandResult.COMPLETED;
         }
         if (fault != null) {
             return CommandResult.rejected("VEHICLE_FAULT");
         }
-        route.clear();
-        route.addAll(trip);
-        if (hub != null && !trip.isEmpty()) {
-            route.add(hub.position());
-        }
-        mode = route.isEmpty() ? Mode.WAITING : Mode.RIDING;
+        ride(stops, stops);
         return CommandResult.COMPLETED;
     }
 
-    CommandResult lock() {
-        if (mode == Mode.RIDING) {
-            route.clear();
-            if (hub != null) {
-                route.add(hub.position());
-            } else {
-                mode = Mode.WAITING;
+    /**
+     * Rides on along the trip it was on when the simulator restarted: from the stop nearest to where it is, then back
+     * to its hub.
+     */
+    void rideOn(List<GeoPoint> stops) {
+        int nearest = 0;
+        for (int i = 1; i < stops.size(); i++) {
+            if (position.metresTo(stops.get(i)) < position.metresTo(stops.get(nearest))) {
+                nearest = i;
             }
+        }
+        ride(stops, stops.subList(nearest, stops.size()));
+    }
+
+    private void ride(List<GeoPoint> stops, List<GeoPoint> left) {
+        trip = List.copyOf(stops);
+        lockRequested = false;
+        route.clear();
+        route.addAll(left);
+        if (hub != null && !left.isEmpty()) {
+            route.add(hub.position());
+        }
+        mode = route.isEmpty() ? Mode.WAITING : Mode.RIDING;
+    }
+
+    CommandResult lock() {
+        if (mode == Mode.RIDING && hub != null) {
+            route.clear();
+            route.add(hub.position());
+            lockRequested = true;
             return CommandResult.rejected("NOT_AT_HUB");
         }
+        route.clear();
         mode = Mode.PARKED;
+        lockRequested = false;
         return CommandResult.COMPLETED;
     }
 
@@ -106,18 +133,17 @@ public final class SimulatedVehicle {
     void advance(double seconds, Settings settings) {
         double minutes = seconds / 60;
         if (mode == Mode.RIDING) {
-            ride(seconds * settings.rideSpeedMetresPerSecond());
+            move(seconds * settings.rideSpeedMetresPerSecond());
             battery = clamp(battery - minutes * settings.drainPercentPerMinute());
             if (battery == 0 && mode == Mode.RIDING) {
-                route.clear();
-                mode = Mode.WAITING;
+                stop();
             }
         } else if (mode == Mode.PARKED && chargeable && atHub(settings)) {
             battery = clamp(battery + minutes * settings.chargePercentPerMinute());
         }
     }
 
-    private void ride(double metres) {
+    private void move(double metres) {
         double left = metres;
         while (left > 0 && !route.isEmpty()) {
             GeoPoint next = route.peekFirst();
@@ -132,8 +158,15 @@ public final class SimulatedVehicle {
             }
         }
         if (route.isEmpty()) {
-            mode = Mode.WAITING;
+            stop();
         }
+    }
+
+    /** It stops riding: locked if the platform asked while it rode, else unlocked, waiting for the platform. */
+    private void stop() {
+        route.clear();
+        mode = lockRequested ? Mode.PARKED : Mode.WAITING;
+        lockRequested = false;
     }
 
     /** Whether it is at its hub: still, and close enough. */

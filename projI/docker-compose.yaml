@@ -117,6 +117,7 @@ services:
       # Must equal the backend's JOYRIDE_TELEMETRY_FLEETID
       SIMULATOR_FLEET_ID: joyride
       SIMULATOR_RIDE_SPEED_KMH: ${SIMULATOR_RIDE_SPEED_KMH:-15}
+      SIMULATOR_CHARGE_PERCENT_PER_MINUTE: ${SIMULATOR_CHARGE_PERCENT_PER_MINUTE:-2}
     depends_on:
       rabbitmq:
         condition: service_healthy
