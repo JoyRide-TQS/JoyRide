@@ -83,7 +83,9 @@ public class TripProgressService {
     /**
      * AC1: the trip started at this time. The trip, its vehicle and its driver are locked, in the order of a trip
      * assignment (TripAssignmentService), so two trips can't start with the same vehicle or driver, nor a tourist book
-     * a trip while it starts, and the two never deadlock.
+     * a trip while it starts, and the two never deadlock. Its unpaid bookings are locked last, in the order in which
+     * Stripe's report of a payment locks them (PaymentService): the report comes first and its booking stays
+     * CONFIRMED, or it comes after and finds it EXPIRED, so the payment is refunded (SCRUM-446).
      */
     public CompanyTripResponse startTrip(UUID id, Instant at) {
         Trip trip = TripAccess.findOwnTripForUpdate(trips, id, TripAccess.operatorCompanyId(currentUser));
@@ -107,6 +109,8 @@ public class TripProgressService {
         trip.setStatus(tripStatus(TripState.IN_PROGRESS));
         trip.setActualStart(at);
         reservations.startUsing(vehicle);
+        // Waits for a payment being confirmed, so the bookings read next are the ones still unpaid after it
+        bookings.lockByTripIdAndStatusIn(trip.getId(), List.of(BookingState.PENDING_PAYMENT));
         moveBookings(trip, BookingState.PENDING_PAYMENT, BookingState.EXPIRED);
         commands.unlockAfterCommit(vehicle, RoutePoint.stopsOf(trip));
         return TripAccess.toResponse(trip);

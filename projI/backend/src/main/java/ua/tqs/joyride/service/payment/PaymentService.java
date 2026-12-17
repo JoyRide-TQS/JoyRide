@@ -153,8 +153,9 @@ public class PaymentService {
     /**
      * Stripe reports the payment succeeded. Its bookings become {@code CONFIRMED}, each with a code, and the amount
      * is split between the companies (BR25). Reported again, nothing changes (BR24). When a booking can no longer be
-     * confirmed (its hold expired, BR15; another payment already confirmed it; or the tourist cancelled it while
-     * paying, SCRUM-61), none is: the whole payment is refunded. An unknown payment is ignored.
+     * confirmed (its hold expired, BR15, or its trip started, SCRUM-446; another payment already confirmed it; or the
+     * tourist cancelled it while paying, SCRUM-61), none is: the whole payment is refunded. An unknown payment is
+     * ignored.
      */
     public void paymentConfirmed(UUID paymentId) {
         Optional<Payment> found = payments.findByIdForUpdate(paymentId);
