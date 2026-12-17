@@ -1,0 +1,9 @@
+# BR9: a driver needs a licence of the vehicle's category, valid until the day the trip ends (in Lisbon).
+# Pairwise model, in PICT's format. Cases: TripAssignmentRulesTest.LicencePairwise.
+# Expiry is relative to the day the trip ends.
+# LISBON_NEXT_DAY: ends at 23:30 UTC in summer, already the next day in Lisbon.
+
+Required: B, D, BOAT
+Held:     B, D, B+D, BOAT
+Expiry:   DAY_BEFORE, SAME_DAY, LATER
+Trip:     ONE_DAY, MULTI_DAY, LISBON_NEXT_DAY

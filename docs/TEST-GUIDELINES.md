@@ -37,7 +37,7 @@ The aim is the **smallest set of tests that would catch every relevant fault**, 
 | Boundary values | A rule has a limit | Just below, at and just above it, using the boundaries in [BUSINESS-RULES.md](BUSINESS-RULES.md#rule-catalogue) |
 | Decision table | The result depends on a combination of conditions | One per combination that changes the result |
 | State transitions | Something has a lifecycle | Every allowed transition, and the refused ones the rules name |
-| Pairwise | Several variables make all combinations too many | Every pair of values. The QA Manual plans it for BR9 and BR16, with PICT and parameterized tests *(planned)* |
+| Pairwise | Several variables make all combinations too many | Every pair of values, in a parameterized test, with the model in `src/test/resources/pairwise/` (PICT's format). Used for BR9 (`TripAssignmentRulesTest`) and BR16 (`CancellationServiceTest`). Check that one refusal does not hide another |
 
 For each behaviour, cover the success case, every distinct reason to refuse it, and who may not do it (no token, wrong role, another company's data).
 
