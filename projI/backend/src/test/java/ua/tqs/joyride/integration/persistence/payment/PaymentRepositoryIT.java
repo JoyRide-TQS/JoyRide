@@ -163,9 +163,9 @@ class PaymentRepositoryIT {
         em.flush();
         em.clear();
 
-        assertThat(payments.findFirstByBookingsIdAndStatus(booking.getId(), PaymentStatus.PENDING))
-                .map(Payment::getId).hasValue(pending.getId());
-        assertThat(payments.findFirstByBookingsIdAndStatus(booking.getId(), PaymentStatus.SUCCEEDED)).isEmpty();
+        assertThat(payments.findByBookingsIdAndStatus(booking.getId(), PaymentStatus.PENDING))
+                .extracting(Payment::getId).containsExactly(pending.getId());
+        assertThat(payments.findByBookingsIdAndStatus(booking.getId(), PaymentStatus.SUCCEEDED)).isEmpty();
     }
 
     @Test

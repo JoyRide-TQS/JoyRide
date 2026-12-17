@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -153,8 +154,9 @@ public class PaymentService {
     /**
      * Stripe reports the payment succeeded. Its bookings become {@code CONFIRMED}, each with a code, and the amount
      * is split between the companies (BR25). Reported again, nothing changes (BR24). When a booking can no longer be
-     * confirmed (its hold expired, BR15; another payment already confirmed it; or the tourist cancelled it while
-     * paying, SCRUM-61), none is: the whole payment is refunded. An unknown payment is ignored.
+     * confirmed (its hold expired, BR15; another payment already confirmed it; the tourist cancelled it while
+     * paying, SCRUM-61; or they added seats to it, so the amount is no longer its price, SCRUM-445), none is: the whole
+     * payment is refunded. An unknown payment is ignored.
      */
     public void paymentConfirmed(UUID paymentId) {
         Optional<Payment> found = payments.findByIdForUpdate(paymentId);
@@ -169,7 +171,8 @@ public class PaymentService {
         // Read the bookings afresh, locked: one the tourist cancelled meanwhile is seen as CANCELLED (SCRUM-61).
         bookings.lockAllOfPayment(paymentId);
         Instant now = clock.instant();
-        if (payment.getBookings().stream().allMatch(booking -> isWaitingForPayment(booking, now))) {
+        if (isOfCurrentPrices(payment)
+                && payment.getBookings().stream().allMatch(booking -> isWaitingForPayment(booking, now))) {
             confirm(payment, now);
         } else {
             reject(payment, now);
@@ -203,7 +206,7 @@ public class PaymentService {
         Payment payment = new Payment();
         payment.setMethod(methods.findByMethod(method)
                 .orElseThrow(() -> new IllegalStateException("Missing payment method " + method)));
-        payment.setAmount(paid.stream().map(Booking::getPrice).reduce(BigDecimal.ZERO, BigDecimal::add));
+        payment.setAmount(totalOf(paid));
         payment.setTourist(tourists.getReferenceById(touristId));
         payment.setStatus(PaymentStatus.PENDING);
         payment.setCreatedAt(now);
@@ -243,11 +246,12 @@ public class PaymentService {
                 .toList();
     }
 
-    /** A payment of exactly these bookings still waiting for Stripe. */
+    /** A payment of exactly these bookings, at their current prices, still waiting for Stripe. */
     private Optional<Payment> startedPaymentOf(List<Booking> paid) {
-        return payments.findFirstByBookingsIdAndStatus(paid.get(0).getId(), PaymentStatus.PENDING)
+        return payments.findByBookingsIdAndStatus(paid.get(0).getId(), PaymentStatus.PENDING).stream()
                 .filter(payment -> payment.getBookings().size() == paid.size()
-                        && payment.getBookings().containsAll(paid));
+                        && payment.getBookings().containsAll(paid) && isOfCurrentPrices(payment))
+                .findFirst();
     }
 
     /** Only an unpaid booking within its 15 minutes to pay (BR15); one past them is marked EXPIRED. */
@@ -300,6 +304,15 @@ public class PaymentService {
     }
 
     // ----- Helpers -----
+
+    /** Whether the payment's amount is still the total of its bookings: adding seats changes a booking's price. */
+    private static boolean isOfCurrentPrices(Payment payment) {
+        return payment.getAmount().compareTo(totalOf(payment.getBookings())) == 0;
+    }
+
+    private static BigDecimal totalOf(Collection<Booking> bookings) {
+        return bookings.stream().map(Booking::getPrice).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
 
     private static String newBookingCode() {
         StringBuilder code = new StringBuilder("BK-");
