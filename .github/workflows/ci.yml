@@ -319,8 +319,10 @@ jobs:
   # Playwright (end-to-end tests of the web UI): starts the whole application with Docker Compose
   # and drives it in a headless Chromium on pull requests, pushes to dev or main, and manual runs.
   # It does not wait for the build job (SCRUM-442): the two are the longest jobs, and it takes nothing from build.
+  # It waits only for lint, which takes seconds: that gives it its own box in the run's graph.
   e2e:
     name: End-to-end tests (Playwright)
+    needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:

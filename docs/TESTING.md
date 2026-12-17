@@ -152,7 +152,7 @@ The specification asks for a kind of test for each rule (see its "Covered by" co
 
 Do not rename the workflow: `ai-triage.yml` depends on its name.
 
-The jobs run at the same time, except `xray-import`, which waits for `build`, and `publish-images`, which waits for all the quality and security jobs. So `e2e` also runs when `build` fails.
+The jobs run at the same time, except `e2e`, which waits only for `lint` (seconds, and its own box in the run's graph), `xray-import`, which waits for `build`, and `publish-images`, which waits for all the quality and security jobs. So `e2e` also runs when `build` fails, but not when `lint` does.
 
 | Job | What it does | When |
 |---|---|---|
