@@ -160,7 +160,7 @@ The jobs run at the same time, except `e2e`, which waits only for `lint` (second
 | `build` | Tests, coverage check, SonarQube quality gate; publishes the `test-reports` artifact even when it fails | PRs and pushes to `dev` or `main` (Sonar only on PRs and `main`) |
 | `simulator` | The fleet simulator's tests and coverage check (`projI/simulator`, `./mvnw verify`); publishes `simulator-test-reports` | PRs and pushes to `dev` or `main` |
 | `dependency-check` | OWASP Dependency-Check (`dependency-check-maven`) | PRs and pushes to `dev` or `main` |
-| `container-scan` | Builds `projI/backend/Dockerfile` and `projI/simulator/Dockerfile` and scans the images with Trivy | PRs and pushes to `dev` or `main` |
+| `container-scan` | Builds the backend, simulator, web UI and Keycloak images and scans them with Trivy | PRs and pushes to `dev` or `main` |
 | `xray-script-test` | Tests of the Xray import script | PRs and pushes to `dev` or `main` |
 | `xray-import` | Cucumber results into Xray; only warns when Xray or Jira are down | Pushes to `dev` or `main` (a manual run is a dry run) |
 | `e2e` | Playwright against Docker Compose, with the broker and the fleet simulator; publishes `e2e-reports` (Failsafe reports and failure traces) | PRs and pushes to `dev` or `main`, and manual runs |

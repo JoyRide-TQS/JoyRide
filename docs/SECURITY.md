@@ -117,9 +117,9 @@ The production image (`projI/frontend/nginx.conf.template`) sends a Content Secu
 | Tool | Fails on | Accepted false positives (with a reason) |
 |---|---|---|
 | OWASP Dependency-Check | CVSS 7 or higher | `projI/backend/dependency-check-suppressions.xml` |
-| Trivy (backend image) | High and critical | `.trivyignore` |
+| Trivy (backend, simulator, web UI and Keycloak images) | High and critical | `.trivyignore` |
 
-Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY`. Only the backend image is scanned by Trivy today; scanning the `frontend` and `keycloak` images is tracked as an open risk below.
+Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY`. Trivy scans every image we build (SCRUM-447). It does not scan the ones we only run, such as PostgreSQL, RabbitMQ and the `nginx` proxy.
 
 ## AI agents in CI
 
@@ -168,10 +168,6 @@ Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY
 
 - *Risk:* anyone with write access to this repository (or a compromised token/SSH key with push access) can push an unmerged branch that adds or edits a workflow with `on: push` or `on: pull_request` and `runs-on: [self-hosted, joyride-vm]`. That job runs **before any review or merge**, with access to the Docker daemon (effectively root on the VM), `~/joyride/projI/deploy/.env`, the TLS private key in `certs/`, and a persistent runner host where changes can outlast the job. Code review happens too late to stop it.
 - *Mitigation:* grant repository write access only to trusted team members, protect developer credentials, and revoke access immediately if an account or key is compromised.
-
-**2. Frontend and Keycloak images are deployed without a Trivy scan.** `ci.yml` builds and scans only the backend image (`container-scan`), while `publish-images` and `cd.yml` also build and deploy `joyride-frontend` and `joyride-keycloak`.
-
-- *Mitigation:* extend Trivy image scanning in CI to `joyride-frontend` and `joyride-keycloak` in a follow-up story.
 
 ## Repository protection
 

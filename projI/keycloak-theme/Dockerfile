@@ -13,5 +13,11 @@ COPY src ./src
 RUN npm run build-keycloak-theme
 
 # --- Runtime stage: the same Keycloak image, with the theme as a provider ---
-FROM quay.io/keycloak/keycloak:26.4.0
+FROM quay.io/keycloak/keycloak:26.8.3
+# CVE-2026-91403 (HIGH): Java still trusts the certificate authority eMudhra, and Red Hat will not fix its package.
+# Keycloak does not need it, so it is taken out of Java's truststore (and only then ignored in .trivyignore, SCRUM-447).
+USER root
+RUN keytool -delete -noprompt -alias emsignrootca-g1 -storepass changeit -keystore /etc/pki/java/cacerts \
+    && ! keytool -list -storepass changeit -keystore /etc/pki/java/cacerts | grep -i emsign
+USER 1000
 COPY --from=build /app/dist_keycloak/joyride-keycloak-theme.jar /opt/keycloak/providers/
