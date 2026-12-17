@@ -22,6 +22,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 | Authentication, authorization, personal data, secrets, payments, the web UI's security or AI workflows | [docs/SECURITY.md](docs/SECURITY.md) |
 | Branches, commits and pull requests | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Use of AI | [docs/AI_POLICY.md](docs/AI_POLICY.md) |
+| Fixing a finding of the project review (`REV-<n>`) | [docs/project-review/README.md](docs/project-review/README.md), then only the finding's entry |
 | Several agents on one story (roles, handoffs, human checkpoints) | [docs/AGENT-COORDINATION.md](docs/AGENT-COORDINATION.md) |
 
 - `docs/BUSINESS-RULES.md` wins over any rule wording in the other documents here. It lists where the code differs from the Product Specification: do not settle a difference on your own, ask.
