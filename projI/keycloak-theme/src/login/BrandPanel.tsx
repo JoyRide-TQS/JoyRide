@@ -26,7 +26,7 @@ export function BrandPanel({ appUrl }: { appUrl?: string }) {
     <aside className="fixed inset-y-0 left-0 hidden w-1/2 flex-col justify-center-safe overflow-y-auto bg-white px-16 pt-20 pb-10 lg:flex">
       <div className="absolute top-4 left-6">{appUrl ? <a href={appUrl}>{logoImage}</a> : logoImage}</div>
       <p className="text-4xl leading-tight font-bold text-brand-navy xl:text-5xl">
-        Plan your whole trip <span className="text-brand-orange">in one ride</span>
+        Plan your whole trip <span className="text-brand-orange-dark">in one ride</span>
       </p>
       <p className="mt-5 max-w-lg text-gray-600">
         Search tourist trips, book your seats, combine trips from different companies into one itinerary, rent vehicles

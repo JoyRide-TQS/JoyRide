@@ -44,7 +44,7 @@ export function VehicleRow({
   const actions = vehicleActions(vehicle)
   const details = [energyLabel, vehicle.licenceCategory && licenceText(vehicle.licenceCategory)].filter(Boolean)
   return (
-    <tr className={`${vehicle.state === 'RETIRED' ? 'text-gray-400' : ''} ${highlighted ? 'bg-brand-yellow/15' : ''}`}>
+    <tr className={`${vehicle.state === 'RETIRED' ? 'text-gray-500' : ''} ${highlighted ? 'bg-brand-yellow/15' : ''}`}>
       <td className="px-5 py-4">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-brand-yellow/25 text-brand-navy">
@@ -100,14 +100,14 @@ export function VehicleRow({
               type="button"
               disabled={pending}
               onClick={onOpenTicket}
-              aria-label={`Open a maintenance ticket for ${vehicle.code}`}
+              aria-label={`Open ticket for ${vehicle.code}`}
               className={`${secondaryButton} px-3 py-1.5 text-xs`}
             >
               Open ticket
             </button>
           )}
           {vehicle.state === 'RETIRED' ? (
-            <span className="text-xs text-gray-400">No changes possible</span>
+            <span className="text-xs text-gray-500">No changes possible</span>
           ) : (
             <button
               type="button"

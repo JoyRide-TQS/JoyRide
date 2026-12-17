@@ -14,7 +14,7 @@ function coordinate(value: number): string {
  */
 export function VehiclePosition({ vehicle, now }: { vehicle: Vehicle; now: Date }) {
   if (vehicle.latitude === null || vehicle.longitude === null) {
-    return <span className="text-gray-400">No position</span>
+    return <span className="text-gray-500">No position</span>
   }
   const lock = vehicle.locked === null ? null : vehicle.locked ? 'Locked' : 'Unlocked'
   return (

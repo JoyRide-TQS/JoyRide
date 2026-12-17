@@ -8,6 +8,8 @@
   /* Colours of the JoyRide logo: text-brand-navy, bg-brand-orange, ... */
   --color-brand-yellow: #ffc83a;
   --color-brand-orange: #f59e1b;
+  /* Orange text on a light background: the logo's orange is too light to read there (SCRUM-451) */
+  --color-brand-orange-dark: #b45309;
   --color-brand-navy: #16243f;
 }
 

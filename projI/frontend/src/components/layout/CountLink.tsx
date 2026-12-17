@@ -31,7 +31,7 @@ export function CountLink({ to, label, icon, count, loaded }: CountLinkProps) {
       to={to}
       aria-label={label}
       title={label}
-      className="relative flex items-center p-1.5 text-brand-navy hover:text-brand-orange focus-visible:outline-2 focus-visible:outline-brand-navy"
+      className="relative flex items-center p-1.5 text-brand-navy hover:text-brand-orange-dark focus-visible:outline-2 focus-visible:outline-brand-navy"
     >
       <span key={bumps} className={bumps > 0 ? 'count-bump inline-flex' : 'inline-flex'}>
         {icon}

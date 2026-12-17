@@ -36,6 +36,10 @@ public final class AdminPages {
         return companiesSection().getByRole(AriaRole.ROW).filter(new Locator.FilterOptions().setHasText(companyName));
     }
 
+    public Locator accountsSection() {
+        return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName("Accounts"));
+    }
+
     /** Opens the "Register a company" dialog and registers a company with its first operator (SCRUM-48). */
     public void registerCompanyWithFirstOperator(
             String companyName,

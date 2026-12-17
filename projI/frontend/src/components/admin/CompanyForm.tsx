@@ -78,7 +78,7 @@ export function CompanyForm({ company, onCancel, onSaved }: CompanyFormProps) {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <fieldset className="space-y-5">
-        <legend className="text-sm font-semibold tracking-wide text-brand-orange uppercase">Company</legend>
+        <legend className="text-sm font-semibold tracking-wide text-brand-orange-dark uppercase">Company</legend>
         <FormField
           id="company-name"
           label="Name"
@@ -119,7 +119,7 @@ export function CompanyForm({ company, onCancel, onSaved }: CompanyFormProps) {
 
       {!company && (
         <fieldset className="space-y-5 border-t border-gray-100 pt-5">
-          <legend className="text-sm font-semibold tracking-wide text-brand-orange uppercase">First operator</legend>
+          <legend className="text-sm font-semibold tracking-wide text-brand-orange-dark uppercase">First operator</legend>
           <p className="text-sm text-gray-600">
             Their account is created with the role Operator. They log in with this temporary password and must choose a
             new one.

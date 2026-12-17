@@ -98,7 +98,7 @@ function TripView({ trip }: { trip: CompanyTrip }) {
         <Link
           to="/operator/hubs/$hubId"
           params={{ hubId: trip.hubId }}
-          className="font-medium text-brand-navy underline underline-offset-2 hover:text-brand-orange"
+          className="font-medium text-brand-navy underline underline-offset-2 hover:text-brand-orange-dark"
         >
           {trip.hubName}
         </Link>

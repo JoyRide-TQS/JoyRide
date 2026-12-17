@@ -36,6 +36,8 @@
     <sonar-maven-plugin.version>5.8.0.7211</sonar-maven-plugin.version>
     <dependency-check.version>13.0.0</dependency-check.version>
     <playwright.version>1.65.0</playwright.version>
+    <!-- Accessibility checks of the end-to-end tests (SCRUM-451, NFR9) -->
+    <axe-core.version>4.14.1</axe-core.version>
     <springdoc.version>3.2.0</springdoc.version>
     <!-- Stripe's Java SDK (SCRUM-62): PaymentIntents, refunds and webhook signatures -->
     <stripe-java.version>34.1.0</stripe-java.version>
@@ -397,6 +399,12 @@
           <groupId>com.microsoft.playwright</groupId>
           <artifactId>playwright</artifactId>
           <version>${playwright.version}</version>
+          <scope>test</scope>
+        </dependency>
+        <dependency>
+          <groupId>com.deque.html.axe-core</groupId>
+          <artifactId>playwright</artifactId>
+          <version>${axe-core.version}</version>
           <scope>test</scope>
         </dependency>
       </dependencies>

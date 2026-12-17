@@ -1,10 +1,10 @@
 import { Suspense, lazy } from 'react'
 import type { ClassKey } from 'keycloakify/login'
 import DefaultPage from 'keycloakify/login/DefaultPage'
-import Template from 'keycloakify/login/Template'
 import type { KcContext } from './KcContext'
 import { BackToApp } from './BackToApp'
 import { BrandPanel } from './BrandPanel'
+import { PageTemplate } from './PageTemplate'
 import { useI18n } from './i18n'
 import '../index.css'
 
@@ -29,7 +29,7 @@ export default function KcPage({ kcContext }: { kcContext: KcContext }) {
         kcContext={kcContext}
         i18n={i18n}
         classes={classes}
-        Template={Template}
+        Template={PageTemplate}
         doUseDefaultCss={false}
         UserProfileFormFields={UserProfileFormFields}
         doMakeUserConfirmPassword={true}

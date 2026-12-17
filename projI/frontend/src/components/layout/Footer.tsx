@@ -2,8 +2,8 @@ import { Link } from '@tanstack/react-router'
 import logo from '../../assets/JoyRide-logo.svg'
 
 const columnClass = 'space-y-4'
-const linkClass = 'text-sm font-medium tracking-wide text-brand-navy uppercase hover:text-brand-orange'
-const headingClass = 'text-xs font-semibold tracking-widest text-brand-orange uppercase'
+const linkClass = 'text-sm font-medium tracking-wide text-brand-navy uppercase hover:text-brand-orange-dark'
+const headingClass = 'text-xs font-semibold tracking-widest text-brand-orange-dark uppercase'
 
 /**
  * Footer of every page: the logo, links, legal pages and the copyright, on white. On the home page, the wave at the

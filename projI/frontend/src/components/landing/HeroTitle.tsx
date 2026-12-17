@@ -2,7 +2,7 @@
 export function HeroTitle() {
   return (
     <>
-      Plan your whole trip <span className="text-brand-orange">in one ride</span>
+      Plan your whole trip <span className="text-brand-orange-dark">in one ride</span>
     </>
   )
 }

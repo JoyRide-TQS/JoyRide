@@ -48,6 +48,18 @@ public final class OperatorPages {
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(tripTitle).setExact(true)).click();
     }
 
+    public Locator pageRegion(String name) {
+        return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName(name));
+    }
+
+    public void openCreateTripForm() {
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Create trip").setExact(true)).click();
+    }
+
+    public Locator createTripDialog() {
+        return page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("Create a trip"));
+    }
+
     public Locator crewCard() {
         return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName("Vehicle and driver"));
     }
@@ -90,7 +102,7 @@ public final class OperatorPages {
         page.getByRole(
                         AriaRole.BUTTON,
                         new Page.GetByRoleOptions()
-                                .setName("Open a maintenance ticket for " + vehicleCode)
+                                .setName("Open ticket for " + vehicleCode)
                                 .setExact(true))
                 .click();
         Locator dialog = page.getByRole(

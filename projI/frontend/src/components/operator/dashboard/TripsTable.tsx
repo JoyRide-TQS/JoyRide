@@ -106,7 +106,7 @@ function TripRow({ trip, now }: { trip: DashboardTrip; now: Date }) {
 
 /** AC9: a warning sign that opens the trip to assign one, while it can still get one; a dash once it cannot. */
 function Unassigned({ trip, flagged, what }: { trip: DashboardTrip; flagged: boolean; what: 'vehicle' | 'driver' }) {
-  if (!flagged) return <span className="text-gray-400">—</span>
+  if (!flagged) return <span className="text-gray-500">—</span>
   return (
     <Link
       to="/operator/trips/$tripId"

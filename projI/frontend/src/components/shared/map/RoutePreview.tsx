@@ -107,10 +107,11 @@ export function RoutePreview({
 
   if (stops.length === 0 && vehicle === undefined) {
     return (
-      <div className={`flex ${height} items-center justify-center bg-gray-50 text-sm text-gray-400`}>
+      <div className={`flex ${height} items-center justify-center bg-gray-50 text-sm text-gray-500`}>
         No route on the map
       </div>
     )
   }
-  return <div ref={containerRef} role="img" aria-label={label} className={`z-0 ${height} w-full`} />
+  // A group, not an image: the map has links and buttons inside (attribution, zoom)
+  return <div ref={containerRef} role="group" aria-label={label} className={`z-0 ${height} w-full`} />
 }

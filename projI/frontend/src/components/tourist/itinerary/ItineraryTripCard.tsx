@@ -28,7 +28,7 @@ export function ItineraryTripCard({ trip, onRemove, removing }: ItineraryTripCar
       <div className="flex flex-1 flex-col p-5 pr-14">
         <p className="text-xs font-semibold tracking-widest text-gray-500 uppercase">{trip.departurePoint}</p>
         <h3 className="mt-1 text-lg leading-snug font-semibold text-brand-navy">
-          <Link to="/tourist/trips/$tripId" params={{ tripId: trip.tripId }} className="hover:text-brand-orange">
+          <Link to="/tourist/trips/$tripId" params={{ tripId: trip.tripId }} className="hover:text-brand-orange-dark">
             {trip.title}
           </Link>
         </h3>

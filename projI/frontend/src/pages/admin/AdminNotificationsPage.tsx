@@ -102,7 +102,7 @@ function NotificationCard({ notification, isNew }: { notification: AppNotificati
         {notification.type === 'SYSTEM_COMPONENT_DOWN' && (
           <Link
             to="/admin/health"
-            className="mt-2 inline-block text-sm font-medium text-brand-navy underline underline-offset-2 hover:text-brand-orange focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
+            className="mt-2 inline-block text-sm font-medium text-brand-navy underline underline-offset-2 hover:text-brand-orange-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
           >
             See the system health
           </Link>

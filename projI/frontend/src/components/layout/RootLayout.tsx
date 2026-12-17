@@ -57,7 +57,7 @@ function Header() {
             <Link
               key={role}
               to={ROLE_AREAS[role].to}
-              className="text-sm font-medium text-gray-700 hover:text-brand-orange"
+              className="text-sm font-medium text-gray-700 hover:text-brand-orange-dark"
             >
               {ROLE_AREAS[role].label}
             </Link>
@@ -99,7 +99,7 @@ function AreaNav({ role }: { role: Role }) {
             <Link
               to={page.to}
               activeOptions={{ exact: true }}
-              className="block py-2 text-sm font-medium text-gray-700 hover:text-brand-orange data-[status=active]:font-semibold data-[status=active]:text-brand-navy"
+              className="block py-2 text-sm font-medium text-gray-700 hover:text-brand-orange-dark data-[status=active]:font-semibold data-[status=active]:text-brand-navy"
             >
               {page.label}
             </Link>

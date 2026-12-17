@@ -47,7 +47,7 @@ export function AddressSuggestion({
         <button
           type="button"
           onClick={() => onUse(state.address)}
-          className="font-medium text-brand-navy underline underline-offset-2 hover:text-brand-orange"
+          className="font-medium text-brand-navy underline underline-offset-2 hover:text-brand-orange-dark"
         >
           Use it
         </button>

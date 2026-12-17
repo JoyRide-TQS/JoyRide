@@ -13,7 +13,7 @@ const linkClass =
   'data-[status=active]:border-brand-navy data-[status=active]:font-semibold data-[status=active]:text-brand-navy'
 
 /** A group's title, above its links: small grey spaced capitals, with no background, border or hover. */
-const groupLabelClass = 'cursor-default text-[11px] font-normal tracking-[0.08em] text-[#8c95a6] uppercase select-none'
+const groupLabelClass = 'cursor-default text-[11px] font-normal tracking-[0.08em] text-gray-500 uppercase select-none'
 
 /**
  * The admin's navigation: one white bar with every admin page, in two groups (Management and System, ADMIN_NAV) split
@@ -46,12 +46,17 @@ export function AdminNav() {
                           to={page.to}
                           activeOptions={{ exact: true }}
                           activeProps={{ 'aria-current': 'page' }}
-                          // Read as "Notifications (2 unread)": the badge itself is only seen
-                          aria-label={badge ? `${page.label} (${unread} unread)` : undefined}
                           className={linkClass}
                         >
                           <SteadyLabel text={page.label} />
-                          {badge && <UnreadBadge count={unread} />}
+                          {badge && (
+                            <>
+                              <UnreadBadge count={unread} />
+                              {/* Read as "Notifications (2 unread)": the badge itself is only seen */}
+                              {' '}
+                              <span className="sr-only">({unread} unread)</span>
+                            </>
+                          )}
                         </Link>
                       </li>
                     )

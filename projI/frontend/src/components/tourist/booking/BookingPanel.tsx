@@ -51,7 +51,7 @@ export function BookingPanel({
         <Link
           to="/tourist"
           search={{ departurePoint: trip.departurePoint, vehicleType: trip.vehicleType }}
-          className="mt-2 inline-block text-sm font-medium text-brand-navy underline underline-offset-4 hover:text-brand-orange"
+          className="mt-2 inline-block text-sm font-medium text-brand-navy underline underline-offset-4 hover:text-brand-orange-dark"
         >
           Other dates
         </Link>
