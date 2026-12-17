@@ -94,7 +94,7 @@ QoS 1 everywhere; nothing is retained. Every message has the same envelope:
 | `fleet/{fleetId}/vehicles/{vehicleId}/commands/{lock\|unlock\|ping\|repair}` | backend → simulator | `command` | `commandId` (UUID), `expiresAt` (optional, UTC), and for `unlock` the optional `route` (1.1.0): `[{lat, lon}, ...]`, the trip's stops in order |
 | `fleet/{fleetId}/vehicles/{vehicleId}/responses` | simulator → backend | `response` | `commandId`, `command`, `status` (`COMPLETED`, `REJECTED`, `FAILED`), `reason` (`null` when completed) |
 | `fleet/{fleetId}/simulator/fleet` (1.1.0) | backend → simulator | `fleet` | `vehicles`: `[{vehicleId, energyType, batteryPercent, position, hub: {id, lat, lon}, faultCode, route}, ...]`, each value `null` when not known; `route` (1.2.0, optional) is the stops of its trip in progress, `[{lat, lon}, ...]`, absent when it is on no trip. The whole fleet: a vehicle not in it is removed. A vehicle that breaks the contract is left out, not the others |
-| `fleet/{fleetId}/simulator/hello` (1.1.0) | simulator → backend | `hello` | `{}`. Sent on every connection: the backend answers with the fleet |
+| `fleet/{fleetId}/simulator/hello` (1.1.0) | simulator → backend | `hello` | `{}`. Sent on every connection, and on every tick while it has no vehicles (so the backend knows it is working): the backend answers with the fleet |
 
 Example of an `unlock` with a route:
 

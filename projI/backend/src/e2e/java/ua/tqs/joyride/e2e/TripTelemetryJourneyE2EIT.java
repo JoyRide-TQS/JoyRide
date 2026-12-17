@@ -90,6 +90,7 @@ class TripTelemetryJourneyE2EIT extends BaseE2EIT {
                 new LocatorAssertions.IsEnabledOptions().setTimeout(CLOCK.toMillis()));
         assertThat(tourist.bookingsSection()).containsText("Starting late", SIMULATOR_WAIT);
         operator.startTrip(trip.title());
+        Instant startedMinute = Instant.now().truncatedTo(ChronoUnit.MINUTES);
 
         // The tourist sees it under way, with the vehicle on a map
         assertThat(tourist.bookingsSection()).containsText("Under way since", SIMULATOR_WAIT);
@@ -105,7 +106,10 @@ class TripTelemetryJourneyE2EIT extends BaseE2EIT {
         String riding = coordinates(row);
         assertThat(row).not().containsText(riding, SIMULATOR_WAIT);
 
-        // The operator ends it: the tourist's booking completes, and the vehicle is locked again at its hub
+        // Times are typed to the minute and the end must come after the start, so it ends in a later minute at the
+        // earliest. The operator ends it: the tourist's booking completes, and the vehicle is locked again at its hub
+        page.waitForCondition(() -> Instant.now().truncatedTo(ChronoUnit.MINUTES).isAfter(startedMinute),
+                new Page.WaitForConditionOptions().setTimeout(Duration.ofSeconds(70).toMillis()));
         operator.navigateTo("Trips");
         operator.openTripByTitle(trip.title());
         operator.endTrip(trip.title());

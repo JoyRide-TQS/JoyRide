@@ -31,7 +31,8 @@ import ua.tqs.joyride.simulator.fleet.Reading;
  * Runs the simulation and links it to the platform through the MQTT broker (RabbitMQ): every {@code tick} it moves the
  * fleet on and publishes each vehicle's reading and the fault events; it answers the commands it receives, and adds
  * the vehicles of the fleet the platform publishes. When it connects it says {@code hello}, so the platform gives it
- * the fleet at once.
+ * the fleet at once, and it says it again on every tick while it has no vehicles: with no readings to publish, its
+ * silence would look like a simulator that is down.
  *
  * <p>Everything that touches the {@link Fleet} runs on one thread, in the order it arrives: a command never runs at the
  * same time as a tick. Paho's callbacks only hand work to that thread. QoS 1 everywhere, nothing retained. The broker
@@ -64,6 +65,8 @@ public class MqttFleetLink implements SmartLifecycle, MqttCallbackExtended {
     private volatile ScheduledExecutorService simulation;
     private volatile MqttAsyncClient client;
     private volatile boolean running;
+    /** Whether the broker granted the subscriptions on this connection: before that, an answer to hello is lost. */
+    private volatile boolean listening;
     private Instant lastTick;
 
     @SuppressWarnings("java:S107") // the connection, the fleet and its pace
@@ -83,7 +86,7 @@ public class MqttFleetLink implements SmartLifecycle, MqttCallbackExtended {
     @Override
     public synchronized void start() {
         try {
-            client = new MqttAsyncClient(brokerUrl, clientId, new MemoryPersistence());
+            client = newClient();
         } catch (MqttException e) {
             throw new IllegalStateException("Not a valid MQTT address: " + brokerUrl, e);
         }
@@ -94,6 +97,11 @@ public class MqttFleetLink implements SmartLifecycle, MqttCallbackExtended {
         simulation.scheduleAtFixedRate(this::tick, tick.toMillis(), tick.toMillis(), TimeUnit.MILLISECONDS);
         connect();
         log.info("Simulation started, one tick every {}", tick);
+    }
+
+    /** The MQTT client; a test can hand over its own. */
+    protected MqttAsyncClient newClient() throws MqttException {
+        return new MqttAsyncClient(brokerUrl, clientId, new MemoryPersistence());
     }
 
     @Override
@@ -170,6 +178,7 @@ public class MqttFleetLink implements SmartLifecycle, MqttCallbackExtended {
     @Override
     public void connectComplete(boolean reconnect, String serverUri) {
         log.info("Connected to the message broker{}", reconnect ? " again" : "");
+        listening = false;
         subscribe();
     }
 
@@ -192,7 +201,8 @@ public class MqttFleetLink implements SmartLifecycle, MqttCallbackExtended {
                         return;
                     }
                     log.info("Listening for commands and the fleet on {}", String.join(", ", topics));
-                    publish(messages.helloTopic(), messages.hello(clock.instant()));
+                    listening = true;
+                    sayHello();
                 }
 
                 @Override
@@ -222,6 +232,7 @@ public class MqttFleetLink implements SmartLifecycle, MqttCallbackExtended {
 
     @Override
     public void connectionLost(Throwable cause) {
+        listening = false;
         log.warn("Connection to the message broker lost; reconnecting");
     }
 
@@ -270,7 +281,7 @@ public class MqttFleetLink implements SmartLifecycle, MqttCallbackExtended {
         }
     }
 
-    /** One tick, on the simulation's thread: the fleet moves on and every vehicle reports. */
+    /** One tick, on the simulation's thread: the fleet moves on and every vehicle reports; with none, it says hello. */
     void tick() {
         try {
             Instant now = clock.instant();
@@ -282,9 +293,16 @@ public class MqttFleetLink implements SmartLifecycle, MqttCallbackExtended {
             for (Reading reading : result.readings()) {
                 publish(messages.vehicleTopic(reading.vehicleId(), "telemetry"), messages.reading(reading));
             }
+            if (fleet.size() == 0 && listening) {
+                sayHello();
+            }
         } catch (RuntimeException e) {
             log.error("Tick failed", e);
         }
+    }
+
+    private void sayHello() {
+        publish(messages.helloTopic(), messages.hello(clock.instant()));
     }
 
     private void publish(String topic, byte[] payload) {

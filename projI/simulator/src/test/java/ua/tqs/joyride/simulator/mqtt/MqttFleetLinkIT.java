@@ -122,6 +122,20 @@ class MqttFleetLinkIT {
         assertThat(parked.get("batteryPercent").doubleValue()).isEqualTo(80.0);
     }
 
+    /** With no vehicles there are no readings: the hello, on every tick, shows the platform it is working. */
+    @Test
+    void keepsSayingHelloUntilItHasAVehicle() throws MqttException {
+        await().atMost(WAIT).until(() -> hellos() >= 3);
+
+        giveTheFleet();
+
+        await().atMost(WAIT).until(() -> lastReading("RT-TUK-01"), reading -> reading != null);
+        long hellosWithAVehicle = hellos();
+        int readings = readings("RT-TUK-01").size();
+        await().atMost(WAIT).until(() -> readings("RT-TUK-01").size() >= readings + 3);
+        assertThat(hellos()).isEqualTo(hellosWithAVehicle);
+    }
+
     /** Every vehicle of a large fleet reports on every tick: none is dropped for too many messages in flight. */
     @Test
     void everyVehicleOfALargeFleetReports() throws MqttException {
@@ -230,6 +244,10 @@ class MqttFleetLinkIT {
 
     private void publish(String topic, String payload) throws MqttException {
         backend.publish(topic, payload.getBytes(StandardCharsets.UTF_8), 1, false);
+    }
+
+    private long hellos() {
+        return topics().stream().filter("fleet/joyride/simulator/hello"::equals).count();
     }
 
     private List<String> topics() {
