@@ -152,6 +152,8 @@ The specification asks for a kind of test for each rule (see its "Covered by" co
 
 Do not rename the workflow: `ai-triage.yml` depends on its name.
 
+The jobs run at the same time, except `xray-import`, which waits for `build`, and `publish-images`, which waits for all the quality and security jobs. So `e2e` also runs when `build` fails.
+
 | Job | What it does | When |
 |---|---|---|
 | `lint` | `editorconfig-checker` | PRs and pushes to `dev` or `main` |
