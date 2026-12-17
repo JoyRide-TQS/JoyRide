@@ -1,5 +1,7 @@
 package ua.tqs.joyride.service.telemetry;
 
+import java.util.List;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -30,39 +32,39 @@ public class VehicleCommands {
 
     /** Locks the vehicle after the commit: its trip ended, or it is unlocked with no trip in progress. */
     public void lockAfterCommit(Vehicle vehicle) {
-        afterCommit(vehicle.getCode(), VehicleCommand.LOCK);
+        afterCommit(vehicle.getCode(), VehicleCommand.LOCK, List.of());
     }
 
-    /** Unlocks the vehicle after the commit: its trip started. */
-    public void unlockAfterCommit(Vehicle vehicle) {
-        afterCommit(vehicle.getCode(), VehicleCommand.UNLOCK);
+    /** Unlocks the vehicle after the commit: its trip started, and the vehicle rides its route (SCRUM-432). */
+    public void unlockAfterCommit(Vehicle vehicle, List<RoutePoint> route) {
+        afterCommit(vehicle.getCode(), VehicleCommand.UNLOCK, List.copyOf(route));
     }
 
-    private void afterCommit(String vehicleCode, VehicleCommand command) {
+    private void afterCommit(String vehicleCode, VehicleCommand command, List<RoutePoint> route) {
         if (vehicleCode == null || vehicleCode.isBlank()) {
             log.debug("No {} sent: the vehicle has no code", command);
             return;
         }
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            send(vehicleCode, command);
+            send(vehicleCode, command, route);
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                send(vehicleCode, command);
+                send(vehicleCode, command, route);
             }
         });
     }
 
-    private void send(String vehicleCode, VehicleCommand command) {
+    private void send(String vehicleCode, VehicleCommand command, List<RoutePoint> route) {
         VehicleCommandPort commands = port.getIfAvailable();
         if (commands == null) {
             log.warn("Command {} of vehicle {} not sent: the fleet telemetry is off", command, vehicleCode);
             return;
         }
         try {
-            commands.send(vehicleCode, command);
+            commands.send(vehicleCode, command, route);
         } catch (RuntimeException e) {
             log.warn("Command {} of vehicle {} not sent ({})", command, vehicleCode, e.getClass().getSimpleName());
         }

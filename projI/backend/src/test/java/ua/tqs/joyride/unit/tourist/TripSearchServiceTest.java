@@ -191,6 +191,31 @@ class TripSearchServiceTest {
             assertThat(service.search(TripSearchFilters.none())).hasSize(1);
         }
 
+        /** The trip's page says how long before the departure its company closes the bookings, and follows it. */
+        @Test
+        void theTripsPageGivesItsCompanysCutoff() {
+            Company company = companyWithId();
+            savedRules.put(company.getId(), withCutoff(Duration.ofMinutes(1)));
+            Trip trip = tripLeavingIn(Duration.ofMinutes(5), company);
+            when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+
+            TripDetailsResponse details = service.getTrip(trip.getId());
+
+            assertThat(details.bookingCutoffMinutes()).isEqualTo(1);
+            assertThat(details.bookable()).isTrue();
+        }
+
+        @Test
+        void theTripsPageGivesTheDefaultCutoffOfACompanyWithoutRules() {
+            Trip trip = tripLeavingIn(Duration.ofMinutes(5), companyWithId());
+            when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+
+            TripDetailsResponse details = service.getTrip(trip.getId());
+
+            assertThat(details.bookingCutoffMinutes()).isEqualTo(30);
+            assertThat(details.bookable()).isFalse();
+        }
+
         private Trip tripLeavingIn(Duration toDeparture, Company company) {
             Trip trip = trip("Synthetic trip", "Company A", "Hub Ria", VehicleCategory.TUKTUK, NOW.plus(toDeparture),
                     NOW.plus(toDeparture).plus(Duration.ofHours(1)), 10);

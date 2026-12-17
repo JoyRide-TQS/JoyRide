@@ -20,12 +20,10 @@ import ua.tqs.joyride.entity.operator.MaintenancePriority;
 import ua.tqs.joyride.entity.operator.MaintenanceTicket;
 import ua.tqs.joyride.entity.operator.MaintenanceTicketState;
 import ua.tqs.joyride.entity.operator.Vehicle;
-import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.integration.persistence.TestData;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketRepository;
 import ua.tqs.joyride.repository.operator.MaintenanceTicketStatusRepository;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
-import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
 
 /**
  * Vehicle and maintenance ticket queries and database constraints on PostgreSQL.
@@ -42,9 +40,6 @@ class VehicleRepositoryIT {
 
     @Autowired
     private MaintenanceTicketStatusRepository ticketStatuses;
-
-    @Autowired
-    private VehicleStatusRepository vehicleStatuses;
 
     @Autowired
     private TestEntityManager em;
@@ -84,31 +79,11 @@ class VehicleRepositoryIT {
         em.flush();
         em.clear();
 
-        List<Vehicle> fleet = vehicles.findAllWithCodeForScenario();
+        List<Vehicle> fleet = vehicles.findAllWithCodeForFleetSync();
 
         assertThat(fleet).extracting(Vehicle::getId).containsSubsequence(first.getId(), second.getId())
             .doesNotContain(noCode.getId());
         assertThat(fleet).extracting(Vehicle::getCode).doesNotContainNull();
-    }
-
-    /** SCRUM-429: a retired vehicle left the fleet, so the simulator's scenario does not get it. */
-    @Test
-    void theSimulatorsFleetLeavesOutRetiredVehicles() {
-        Company company = em.persist(TestData.company());
-        Vehicle available = vehicleWithCode(company, "SIM-0003");
-        available.setStatus(vehicleStatuses.findByStatus(VehicleState.AVAILABLE).orElseThrow());
-        em.persist(available);
-        Vehicle retired = vehicleWithCode(company, "SIM-0004");
-        retired.setStatus(vehicleStatuses.findByStatus(VehicleState.RETIRED).orElseThrow());
-        em.persist(retired);
-        em.flush();
-        em.clear();
-
-        List<Vehicle> fleet = vehicles.findAllWithCodeForScenario();
-
-        assertThat(fleet).extracting(Vehicle::getId).contains(available.getId()).doesNotContain(retired.getId());
-        assertThat(fleet).filteredOn(vehicle -> vehicle.getId().equals(available.getId()))
-                .extracting(vehicle -> vehicle.getStatus().getStatus()).containsExactly(VehicleState.AVAILABLE);
     }
 
     /** Verifies PostgreSQL CHECK constraints accept every EnergyType and LicenceCategory enum value. */

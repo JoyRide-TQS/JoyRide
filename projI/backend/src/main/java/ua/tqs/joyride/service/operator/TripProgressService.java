@@ -27,6 +27,7 @@ import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
+import ua.tqs.joyride.service.telemetry.RoutePoint;
 import ua.tqs.joyride.service.telemetry.VehicleCommands;
 
 /**
@@ -107,7 +108,7 @@ public class TripProgressService {
         trip.setActualStart(at);
         reservations.startUsing(vehicle);
         moveBookings(trip, BookingState.PENDING_PAYMENT, BookingState.EXPIRED);
-        commands.unlockAfterCommit(vehicle);
+        commands.unlockAfterCommit(vehicle, RoutePoint.stopsOf(trip));
         return TripAccess.toResponse(trip);
     }
 

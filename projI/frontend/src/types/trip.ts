@@ -65,8 +65,10 @@ export interface TripDetails {
   full: boolean
   /** Most seats one person may book on this trip (BR33) */
   maxSeatsPerPerson: number
-  /** Scheduled, not started and departing in 30 minutes or more (BR12) */
+  /** Scheduled, not started and with at least its company's booking cutoff left before it departs (BR12) */
   bookable: boolean
+  /** How long before the departure its company closes the bookings (BR12, SCRUM-70) */
+  bookingCutoffMinutes: number
   /** The stops of its route, in order: the first is the departure point; empty if it has no route */
   route: RouteStop[]
 }

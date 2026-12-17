@@ -27,6 +27,7 @@ import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.service.telemetry.FaultChange;
+import ua.tqs.joyride.service.telemetry.FleetSyncTrigger;
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryOutcome;
 import ua.tqs.joyride.service.telemetry.TelemetryService;
@@ -49,6 +50,8 @@ class TelemetryServiceTest {
     private VehicleRepository vehicles;
     @Mock
     private VehicleCommands commands;
+    @Mock
+    private FleetSyncTrigger fleetSync;
 
     private SimpleMeterRegistry meters;
     private TelemetryService service;
@@ -57,8 +60,17 @@ class TelemetryServiceTest {
     @BeforeEach
     void setUp() {
         meters = new SimpleMeterRegistry();
-        service = new TelemetryService(vehicles, CLOCK, meters, new TelemetryMessageCounters(meters), commands);
+        service = new TelemetryService(vehicles, CLOCK, meters, new TelemetryMessageCounters(meters), commands,
+                fleetSync);
         tukTuk = vehicle("RT-TUK-01", VehicleState.AVAILABLE);
+    }
+
+    /** SCRUM-432: a simulator that starts knows no vehicle, so it is given the fleet at once. */
+    @Test
+    void aSimulatorThatStartsIsGivenTheFleet() {
+        service.syncFleet();
+
+        verify(fleetSync).syncSoon();
     }
 
     @Test

@@ -11,11 +11,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.paho.client.mqttv3.MqttClient;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttException;
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
+import org.eclipse.paho.client.mqttv3.IMqttMessageListener;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,9 @@ import ua.tqs.joyride.service.telemetry.TelemetryPort;
 import ua.tqs.joyride.service.telemetry.VehicleCommand;
 import ua.tqs.joyride.service.telemetry.VehicleFaultEvent;
 import ua.tqs.joyride.service.telemetry.VehicleReading;
+import ua.tqs.joyride.service.telemetry.RoutePoint;
+import ua.tqs.joyride.service.telemetry.SimulatedVehicle;
+import ua.tqs.joyride.service.telemetry.SimulatedVehicle.SimulatedHub;
 
 /**
  * The telemetry adapter against the platform's real broker (SCRUM-264): RabbitMQ with the MQTT plugin and the
@@ -154,6 +159,36 @@ class MqttTelemetryAdapterIT {
         });
     }
 
+    /**
+     * SCRUM-432: the unlock carries the trip's route; the fleet reaches the simulator; and the simulator's hello, like
+     * the backend's own subscription, asks for the fleet.
+     */
+    @Test
+    void sendsTheRouteAndTheFleetAndHearsTheSimulatorsHello() throws MqttException {
+        List<String> received = new CopyOnWriteArrayList<>();
+        simulator.subscribe(new String[] {"fleet/" + FLEET + "/vehicles/+/commands/+", "fleet/" + FLEET
+                + "/simulator/fleet"}, new int[] {1, 1}, new IMqttMessageListener[] {
+                    (topic, message) -> received.add(new String(message.getPayload(), StandardCharsets.UTF_8)),
+                    (topic, message) -> received.add(new String(message.getPayload(), StandardCharsets.UTF_8))});
+        MqttTelemetryAdapter adapter = started("joyride-it-fleet", PASSWORD);
+        await().atMost(WAIT).until(() -> port.syncs.get() >= 1);
+
+        adapter.send("DK-KRT-01", VehicleCommand.UNLOCK,
+                List.of(new RoutePoint(new BigDecimal("40.6411"), new BigDecimal("-8.6536"))));
+        adapter.publish(List.of(new SimulatedVehicle("DK-KRT-01", "PETROL", null, null, null,
+                new SimulatedHub("hub-1", new BigDecimal("40.6411"), new BigDecimal("-8.6536")), null)));
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(received)
+                .anyMatch(payload -> payload.contains("\"route\":[{\"lat\":40.6411,\"lon\":-8.6536}]"))
+                .anyMatch(payload -> payload.contains("\"type\":\"fleet\"") && payload.contains("DK-KRT-01")));
+
+        int before = port.syncs.get();
+        simulator.publish("fleet/" + FLEET + "/simulator/hello", ("{\"schemaVersion\": \"1.1.0\", \"messageId\": \""
+                + UUID.randomUUID() + "\", \"type\": \"hello\", \"timestamp\": \"2026-12-15T17:00:00Z\", "
+                + "\"fleetId\": \"" + FLEET + "\", \"data\": {}}").getBytes(StandardCharsets.UTF_8), 1, false);
+        await().atMost(WAIT).until(() -> port.syncs.get() > before);
+    }
+
     @Test
     void aWrongPasswordIsRefusedAndTheBackendKeepsRunning() {
         MqttTelemetryAdapter adapter = started("joyride-it-refused", "wrong-password");
@@ -212,6 +247,7 @@ class MqttTelemetryAdapterIT {
 
         private final List<VehicleReading> readings = new CopyOnWriteArrayList<>();
         private final List<VehicleFaultEvent> events = new CopyOnWriteArrayList<>();
+        private final AtomicInteger syncs = new AtomicInteger();
 
         @Override
         public TelemetryOutcome record(VehicleReading reading) {
@@ -223,6 +259,11 @@ class MqttTelemetryAdapterIT {
         public TelemetryOutcome record(VehicleFaultEvent event) {
             events.add(event);
             return TelemetryOutcome.APPLIED;
+        }
+
+        @Override
+        public void syncFleet() {
+            syncs.incrementAndGet();
         }
     }
 }

@@ -88,7 +88,8 @@ public class TripController {
     @Operation(summary = "One trip, for its booking page",
             description = "The trip whatever its state, with the seats left (BR11, BR15), the most seats one person "
                     + "may book on it (maxSeatsPerPerson, BR33) and whether it can still be booked (bookable: "
-                    + "scheduled, not started and departing in 30 minutes or more, BR12).")
+                    + "scheduled, not started and with at least its company's booking cutoff left before it departs, "
+                    + "BR12) and that cutoff (bookingCutoffMinutes, 30 unless the company set another).")
     @ApiResponse(responseCode = "200", description = "The trip")
     @ApiResponse(responseCode = "404", description = "No such trip",
             content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON,

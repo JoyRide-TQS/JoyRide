@@ -75,8 +75,8 @@ Each area has:
 - A vehicle edit is refused if its new seats do not hold every scheduled trip, or a driver of one lacks the new licence category.
 - A vehicle taken out of service leaves its scheduled trips. They keep their driver; the tourists keep their bookings and are notified.
 - Drivers have no account. A licence number is stored trimmed and in upper case.
-- The fleet telemetry (SCRUM-264) sets a vehicle's energy level, position and lock state. BR7 uses that energy level. Its hub stays the one the operator chose, even when the simulator leaves the vehicle at another hub after a trip.
-- The telemetry follows the trips (SCRUM-429): a vehicle is unlocked when its trip starts and locked when it ends, once the change is committed. A vehicle on no trip in progress that reports itself unlocked at a hub is locked again, so one whose lock was refused while it still rode is never left unlocked. A command that cannot be sent (broker down, telemetry off) never stops the trip from starting or ending.
+- The fleet telemetry (SCRUM-264) sets a vehicle's energy level, position and lock state. BR7 uses that energy level. Its hub stays the one the operator chose; the telemetry never changes it.
+- The telemetry follows the trips (SCRUM-429): a vehicle is unlocked when its trip starts and locked when it ends, once the change is committed. Unlocked, it rides the trip's route and goes back to its hub (SCRUM-432). A vehicle on no trip in progress that reports itself unlocked at a hub is locked again, so one whose lock was refused while it still rode is never left unlocked. A command that cannot be sent (broker down, telemetry off) never stops the trip from starting or ending.
 - A fault reported by the telemetry is only recorded and shown to the operator. The vehicle keeps its state and no maintenance ticket is opened: the operator decides (team decision for SCRUM-264).
 - A licence already expired cannot be registered (expiring today is accepted). One that expires later is flagged.
 - A driver holds one or more of the platform's licence categories.

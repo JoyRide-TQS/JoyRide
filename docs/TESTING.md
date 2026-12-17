@@ -43,6 +43,7 @@ Run Maven from `projI/backend/`. Integration tests need Docker.
 | `./mvnw verify` | Unit and integration tests, JaCoCo report and coverage check |
 | `./mvnw test -Dtest=<TestClass>#<testMethod>` | A single unit test |
 | `./mvnw verify -Pe2e` | End-to-end tests, after `docker compose up -d` in `projI/` |
+| `./mvnw verify` in `projI/simulator/` | The fleet simulator's unit tests, integration tests against RabbitMQ (Testcontainers) and coverage check (80% of lines) |
 
 - `./mvnw verify` without `clean` can pick up stale files left in `target/` by another branch (for example, a feature file that no longer exists, which fails with undefined steps). Use `./mvnw clean verify` after switching branches.
 - End-to-end tests use `http://localhost` by default (override with `-De2e.baseUrl=...`, or `-De2e.headless=false` to watch the browser) and read `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD` and `STRIPE_WEBHOOK_SECRET` from the environment or `projI/.env` (with `JOYRIDE_BACKEND_CLIENT_SECRET` set for Compose). Failing runs save Playwright traces to `target/playwright-traces/`. They do not count towards coverage. Install the browser once:
@@ -155,11 +156,12 @@ Do not rename the workflow: `ai-triage.yml` depends on its name.
 |---|---|---|
 | `lint` | `editorconfig-checker` | PRs and pushes to `dev` or `main` |
 | `build` | Tests, coverage check, SonarQube quality gate; publishes the `test-reports` artifact even when it fails | PRs and pushes to `dev` or `main` (Sonar only on PRs and `main`) |
+| `simulator` | The fleet simulator's tests and coverage check (`projI/simulator`, `./mvnw verify`); publishes `simulator-test-reports` | PRs and pushes to `dev` or `main` |
 | `dependency-check` | OWASP Dependency-Check (`dependency-check-maven`) | PRs and pushes to `dev` or `main` |
-| `container-scan` | Builds `projI/backend/Dockerfile` and scans the image with Trivy | PRs and pushes to `dev` or `main` |
+| `container-scan` | Builds `projI/backend/Dockerfile` and `projI/simulator/Dockerfile` and scans the images with Trivy | PRs and pushes to `dev` or `main` |
 | `xray-script-test` | Tests of the Xray import script | PRs and pushes to `dev` or `main` |
 | `xray-import` | Cucumber results into Xray; only warns when Xray or Jira are down | Pushes to `dev` or `main` (a manual run is a dry run) |
-| `e2e` | Playwright against Docker Compose; publishes `e2e-reports` (Failsafe reports and failure traces) | PRs and pushes to `dev` or `main`, and manual runs |
+| `e2e` | Playwright against Docker Compose, with the broker and the fleet simulator; publishes `e2e-reports` (Failsafe reports and failure traces) | PRs and pushes to `dev` or `main`, and manual runs |
 | `publish-images` | Builds and pushes `backend`, `frontend` and `keycloak` images to GHCR (`sha-<commit>`, `latest`) | Pushes to `main` after all quality and security checks pass |
 
 ### Delivery and runner workflows

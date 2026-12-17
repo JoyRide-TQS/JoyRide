@@ -63,7 +63,7 @@ public class TripSearchService {
 
     /**
      * One trip, for its booking page (SCRUM-59), whatever its state: the page says when it can no longer be booked
-     * ({@code bookable}, BR12). Seats left are counted like for booking (BR11, BR15); the limit per person is BR33.
+     * ({@code bookable}, BR12), and how long before the departure its company closes the bookings. Seats left are counted like for booking (BR11, BR15); the limit per person is BR33.
      */
     @Transactional(readOnly = true)
     public TripDetailsResponse getTrip(UUID id) {
@@ -73,8 +73,9 @@ public class TripSearchService {
         Instant now = clock.instant();
         long seatsHeld = bookings.seatsHeldOnTrip(trip.getId(), now);
         int seatsLeft = seatsLeft(trip, seatsHeld);
-        boolean bookable = BookingService.isBookable(trip, now, cutoffOf(trip, new HashMap<>()));
-        return TripDetailsResponse.from(trip, seatsLeft, bookable, TripRoute.fromJson(trip.getRoute()));
+        Duration cutoff = cutoffOf(trip, new HashMap<>());
+        boolean bookable = BookingService.isBookable(trip, now, cutoff);
+        return TripDetailsResponse.from(trip, seatsLeft, bookable, cutoff, TripRoute.fromJson(trip.getRoute()));
     }
 
     /**

@@ -34,15 +34,12 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     List<Vehicle> findAllByCodeForUpdate(@Param("code") String code);
 
     /**
-     * Every vehicle with a code that is not retired, by code, with its status and hub loaded in the same query: the
-     * fleet the simulator's scenario must have (SCRUM-429). A retired vehicle left the fleet and reports nothing.
+     * Every vehicle with a code, by code, with its status and hub loaded in the same query: the fleet the simulator
+     * is given (SCRUM-432).
      */
     @EntityGraph(attributePaths = {"status", "hub"})
-    @Query("""
-            select v from Vehicle v left join v.status s
-            where v.code is not null and (s is null or s.status <> ua.tqs.joyride.entity.operator.VehicleState.RETIRED)
-            order by v.code, v.id""")
-    List<Vehicle> findAllWithCodeForScenario();
+    @Query("select v from Vehicle v where v.code is not null order by v.code, v.id")
+    List<Vehicle> findAllWithCodeForFleetSync();
 
     /** The fleet of a company, with each vehicle's status and type loaded in the same query. */
     @EntityGraph(attributePaths = {"status", "type"})

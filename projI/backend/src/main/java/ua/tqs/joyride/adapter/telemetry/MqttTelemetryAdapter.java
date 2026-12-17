@@ -3,6 +3,7 @@ package ua.tqs.joyride.adapter.telemetry;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -23,6 +24,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 
 import ua.tqs.joyride.config.TelemetryProperties;
+import ua.tqs.joyride.service.telemetry.FleetSyncPort;
+import ua.tqs.joyride.service.telemetry.RoutePoint;
+import ua.tqs.joyride.service.telemetry.SimulatedVehicle;
 import ua.tqs.joyride.service.telemetry.TelemetryPort;
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters.Kind;
@@ -36,7 +40,9 @@ import ua.tqs.joyride.service.telemetry.VehicleReading;
  * The telemetry adapter (SCRUM-264): subscribes to the fleet simulator's telemetry and events on the MQTT broker
  * (RabbitMQ) and hands them to the {@link TelemetryPort}. Started with the application, after the services, when
  * {@code joyride.telemetry.enabled} is true. It is also the {@link VehicleCommandPort} (SCRUM-429): it publishes the
- * lock and unlock commands, which expire after {@code command-ttl}, and reads their replies ({@link CommandReplies}).
+ * lock and unlock commands, which expire after {@code command-ttl}, and reads their replies ({@link CommandReplies});
+ * and the {@link FleetSyncPort} (SCRUM-432): it publishes the fleet the simulator simulates, and tells the port when
+ * the simulator says it started.
  *
  * <ul>
  * <li>QoS 1 and a persistent session (same client id, no clean session): the broker keeps the events that arrive
@@ -52,7 +58,7 @@ import ua.tqs.joyride.service.telemetry.VehicleReading;
  * its current fault back, but a fault from a reading has no severity until another event says.</li>
  * </ul>
  */
-public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtended, VehicleCommandPort {
+public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtended, VehicleCommandPort, FleetSyncPort {
 
     private static final Logger log = LoggerFactory.getLogger(MqttTelemetryAdapter.class);
     private static final int QOS = 1;
@@ -209,7 +215,9 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
                     if (Arrays.stream(token.getGrantedQos()).anyMatch(granted -> granted == REFUSED)) {
                         subscribeLater("the broker refused it");
                     } else {
-                        log.info("Subscribed to the fleet's telemetry, events and replies to commands");
+                        log.info("Subscribed to the fleet's telemetry, events, replies to commands and simulator");
+                        // A simulator that started before this subscription said hello to no one
+                        port.syncFleet();
                     }
                 }
 
@@ -258,7 +266,7 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
      * when its readings show it (AC6).
      */
     @Override
-    public void send(String vehicleCode, VehicleCommand command) {
+    public void send(String vehicleCode, VehicleCommand command, List<RoutePoint> route) {
         UUID commandId = UUID.randomUUID();
         String name = SimulatorMessages.commandName(command);
         MqttAsyncClient current = client;
@@ -268,7 +276,7 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
         }
         Instant now = clock.instant();
         byte[] payload = messages.command(vehicleCode, UUID.randomUUID(), commandId, now,
-                now.plus(properties.commandTtl()));
+                now.plus(properties.commandTtl()), route);
         replies.sent(commandId, vehicleCode, command);
         try {
             current.publish(messages.commandTopic(vehicleCode, command), payload, QOS, false, null,
@@ -292,6 +300,27 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
     }
 
     /**
+     * Publishes the fleet (QoS 1, not retained) and does not wait. If the broker cannot be reached it is dropped: the
+     * fleet is sent again at the next sync.
+     */
+    @Override
+    public boolean publish(List<SimulatedVehicle> fleet) {
+        MqttAsyncClient current = client;
+        if (current == null || !current.isConnected()) {
+            log.debug("Fleet not sent to the simulator: not connected to the message broker");
+            return false;
+        }
+        try {
+            current.publish(messages.fleetTopic(), messages.fleet(fleet, UUID.randomUUID(), clock.instant()), QOS,
+                    false);
+            return true;
+        } catch (MqttException e) {
+            log.warn("Fleet not sent to the simulator ({})", reasonOf(e));
+            return false;
+        }
+    }
+
+    /**
      * Reads one message and hands it to the port; never throws, so the connection survives any message. Only a message
      * that keeps the contract shows that the simulator is working, even if the port then cannot record it.
      */
@@ -300,6 +329,10 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
         if (kind.isEmpty()) {
             counters.increment(Kind.UNKNOWN, Outcome.INVALID);
             log.warn("Telemetry message on unexpected topic {} dropped", printable(topic));
+            return;
+        }
+        if (SimulatorMessages.HELLO.equals(kind.get())) {
+            handleHello(topic, payload);
             return;
         }
         Kind metricKind = switch (kind.get()) {
@@ -331,6 +364,20 @@ public class MqttTelemetryAdapter implements SmartLifecycle, MqttCallbackExtende
         } catch (RuntimeException e) {
             counters.increment(metricKind, Outcome.FAILED);
             log.error("Telemetry message on {} could not be recorded", printable(topic), e);
+        }
+    }
+
+    /** The simulator started: it is given the fleet. Like any valid message, it shows the simulator works. */
+    private void handleHello(String topic, byte[] payload) {
+        try {
+            messages.hello(topic, payload);
+            lastActivityAt = clock.instant();
+            port.syncFleet();
+        } catch (InvalidTelemetryMessageException e) {
+            counters.increment(Kind.UNKNOWN, Outcome.INVALID);
+            log.warn("Simulator hello dropped: {}", e.getMessage());
+        } catch (RuntimeException e) {
+            log.error("Simulator hello could not be handled", e);
         }
     }
 

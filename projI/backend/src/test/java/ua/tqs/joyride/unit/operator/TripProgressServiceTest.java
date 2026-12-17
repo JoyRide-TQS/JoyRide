@@ -58,6 +58,7 @@ import ua.tqs.joyride.repository.tourist.BookingStatusRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
 import ua.tqs.joyride.service.operator.TripProgressService;
 import ua.tqs.joyride.service.operator.VehicleReservations;
+import ua.tqs.joyride.service.telemetry.RoutePoint;
 import ua.tqs.joyride.service.telemetry.VehicleCommands;
 
 /**
@@ -201,8 +202,39 @@ class TripProgressServiceTest {
 
             service.startTrip(trip.getId(), NOW);
 
-            verify(commands).unlockAfterCommit(vehicle);
+            verify(commands).unlockAfterCommit(vehicle, List.of());
             verify(commands, never()).lockAfterCommit(any());
+        }
+
+        /** SCRUM-432: the vehicle rides the trip's route, its stops in order. */
+        @Test
+        void theUnlockCarriesTheTripsRoute() {
+            trip.setRoute("""
+                    {"stops": [{"name": "Canal Central", "lat": 40.641100, "lon": -8.653600},
+                                {"name": "Costa Nova", "lat": 40.612500, "lon": -8.749200}]}""");
+            loggedInAsOperatorOf(myCompany);
+
+            service.startTrip(trip.getId(), NOW);
+
+            verify(commands).unlockAfterCommit(vehicle, List.of(
+                    new RoutePoint(new BigDecimal("40.641100"), new BigDecimal("-8.653600")),
+                    new RoutePoint(new BigDecimal("40.612500"), new BigDecimal("-8.749200"))));
+        }
+
+        /** A stop without coordinates cannot be ridden: the simulator would drop the whole route. */
+        @Test
+        void aStopWithoutCoordinatesIsLeftOutOfTheRoute() {
+            trip.setRoute("""
+                    {"stops": [{"name": "Canal Central", "lat": 40.641100, "lon": -8.653600},
+                                {"name": "Somewhere", "lat": null, "lon": -8.700000},
+                                {"name": "Costa Nova", "lat": 40.612500, "lon": -8.749200}]}""");
+            loggedInAsOperatorOf(myCompany);
+
+            service.startTrip(trip.getId(), NOW);
+
+            verify(commands).unlockAfterCommit(vehicle, List.of(
+                    new RoutePoint(new BigDecimal("40.641100"), new BigDecimal("-8.653600")),
+                    new RoutePoint(new BigDecimal("40.612500"), new BigDecimal("-8.749200"))));
         }
 
         @Test
@@ -382,7 +414,7 @@ class TripProgressServiceTest {
             service.endTrip(trip.getId(), NOW);
 
             verify(commands).lockAfterCommit(vehicle);
-            verify(commands, never()).unlockAfterCommit(any());
+            verify(commands, never()).unlockAfterCommit(any(), any());
         }
 
         @Test

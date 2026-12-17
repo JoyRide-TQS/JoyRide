@@ -85,6 +85,11 @@ public final class TouristPages {
                 .click();
     }
 
+    /** Shows the "Past bookings" tab of My bookings. */
+    public void openPastBookings() {
+        bookingsSection().getByRole(AriaRole.TAB, new Locator.GetByRoleOptions().setName("Past bookings")).click();
+    }
+
     public Locator bookingsSection() {
         return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName("Your bookings"));
     }

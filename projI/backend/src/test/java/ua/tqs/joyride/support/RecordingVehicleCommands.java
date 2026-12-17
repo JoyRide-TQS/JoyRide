@@ -3,6 +3,7 @@ package ua.tqs.joyride.support;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import ua.tqs.joyride.service.telemetry.RoutePoint;
 import ua.tqs.joyride.service.telemetry.VehicleCommand;
 import ua.tqs.joyride.service.telemetry.VehicleCommandPort;
 
@@ -18,9 +19,17 @@ public class RecordingVehicleCommands implements VehicleCommandPort {
 
     private final List<Sent> sent = new CopyOnWriteArrayList<>();
 
+    private final List<List<RoutePoint>> routes = new CopyOnWriteArrayList<>();
+
     @Override
-    public void send(String vehicleCode, VehicleCommand command) {
+    public void send(String vehicleCode, VehicleCommand command, List<RoutePoint> route) {
         sent.add(new Sent(vehicleCode, command));
+        routes.add(List.copyOf(route));
+    }
+
+    /** The route each command carried (SCRUM-432), in the order of {@link #sent()}. */
+    public List<List<RoutePoint>> routes() {
+        return List.copyOf(routes);
     }
 
     /** The commands sent so far, oldest first. */
@@ -30,5 +39,6 @@ public class RecordingVehicleCommands implements VehicleCommandPort {
 
     public void reset() {
         sent.clear();
+        routes.clear();
     }
 }
