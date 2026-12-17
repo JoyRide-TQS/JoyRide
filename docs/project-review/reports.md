@@ -2,16 +2,18 @@
 
 Text to correct in the Product Specification, the Quality Manual and the documentation. Index: [README.md](README.md).
 
-## REV-13 The repository holds an old Product Specification
+## REV-13 The documents follow the old Product Specification
 
-**Report, High.**
+**Report, Medium.**
 
-The team's current specification is not in the repository. The one in `docs/` has empty limitations and references, the old rules, and other differences. Both say "v2026-11-03", so the version does not tell them apart. [BUSINESS-RULES.md](../BUSINESS-RULES.md) and [OBSERVABILITY.md](../OBSERVABILITY.md) cite that version, so people and agents follow the old text.
+The repository had an old Product Specification, with empty limitations and references and the old rules. The current one replaced it in `docs/` with this review. Still open:
 
-The Quality Manual has a smaller case: the edits of 17 December to T7 and D5 were not committed when this review was made.
+- Both versions say "v2026-11-03", so the version does not tell them apart.
+- [BUSINESS-RULES.md](../BUSINESS-RULES.md) and [OBSERVABILITY.md](../OBSERVABILITY.md) cite that version and were written from the old text, so people and agents still follow it.
+- The Quality Manual's edits of 17 December to T7 and D5 were not committed when this review was made.
 
-- **Recommendation:** commit both current reports with a new version date, after the corrections below.
-- **Follow-up ticket:** "Update both reports in the repository"
+- **Recommendation:** give the specification a new version date. After [REV-14](#rev-14-the-specifications-rules-were-renumbered) is settled, update both documents from it. Commit the Quality Manual with the corrections of [REV-16](#rev-16-quality-manual-statements-to-correct).
+- **Follow-up ticket:** "Update the repository's documents from the current Product Specification"
 
 ## REV-14 The specification's rules were renumbered
 
@@ -28,7 +30,7 @@ The specification's "Covered by" column still has the old tags: its BR22, for ex
 - **Recommendation:** put the old numbers back in the specification and mark the removed rules as "out of scope". It changes one table, instead of the code, the tests and the history in Xray. Never use a rule's number again.
 - **Follow-up ticket:** "Restore the rule numbers in the Product Specification"
 
-Once the new text is in the repository, update [Open differences](../BUSINESS-RULES.md#open-differences): BR13, BR28 and BR29 now agree with the code, and BR7 has a new one ([REV-05](product.md#rev-05-the-default-minimum-energy-level-is-30-not-20)).
+Then update [Open differences](../BUSINESS-RULES.md#open-differences): BR13, BR28 and BR29 now agree with the code, and BR7 has a new one ([REV-05](product.md#rev-05-the-default-minimum-energy-level-is-30-not-20)).
 
 ## REV-15 The specification's architecture and deployment are outdated
 

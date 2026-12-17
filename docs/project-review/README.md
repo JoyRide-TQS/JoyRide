@@ -5,7 +5,7 @@
 | **Status** | **Open / Ready for Review** |
 | Story | SCRUM-441 |
 | Reviewed on | 2026-12-17, `dev` at `33c7473` |
-| Reference reports | Product Specification report, the team's current copy (not yet in the repository, [REV-13](reports.md#rev-13-the-repository-holds-an-old-product-specification)); Quality Manual v2026-12-08, with its edits of 17 December |
+| Reference reports | Product Specification report, the team's current copy, committed to `docs/` with this review ([REV-13](reports.md#rev-13-the-documents-follow-the-old-product-specification)); Quality Manual v2026-12-08, with its edits of 17 December |
 | Approved by | *(a teammate who is not the author)* |
 
 What works, what is missing and what needs a fix, compared with the two reports. This page is the index: to fix one finding, read only its entry.
@@ -46,8 +46,8 @@ Kind: **Bug** (the code is wrong), **Difference** (code and report disagree: the
 | [REV-10](delivery.md#rev-10-web-ui-and-keycloak-images-are-not-checked) | Web UI and Keycloak images are not checked | Gap | Medium | CI and `npm audit` |
 | [REV-11](delivery.md#rev-11-planned-tests-do-not-exist) | Accessibility, pairwise, SLO2 and SLO6 checks do not exist | Gap | Medium | Code and CI |
 | [REV-12](delivery.md#rev-12-nine-operator-controllers-have-no-role-check) | Nine operator controllers have no role check on the endpoint | Difference | Low | Code |
-| [REV-13](reports.md#rev-13-the-repository-holds-an-old-product-specification) | The repository holds an old Product Specification | Report | High | Both files |
-| [REV-14](reports.md#rev-14-the-specifications-rules-were-renumbered) | The specification's rules were renumbered | Report | High | Both files |
+| [REV-13](reports.md#rev-13-the-documents-follow-the-old-product-specification) | The documents follow the old Product Specification | Report | Medium | Both versions |
+| [REV-14](reports.md#rev-14-the-specifications-rules-were-renumbered) | The specification's rules were renumbered | Report | High | Both versions |
 | [REV-15](reports.md#rev-15-the-specifications-architecture-and-deployment-are-outdated) | The specification's architecture and deployment are outdated | Report | Medium | Code |
 | [REV-16](reports.md#rev-16-quality-manual-statements-to-correct) | Quality Manual statements to correct | Report | Medium | Code and CI |
 | [REV-17](reports.md#rev-17-small-corrections) | Small corrections to the reports and documents | Report | Low | Both files |
@@ -56,7 +56,7 @@ Kind: **Bug** (the code is wrong), **Difference** (code and report disagree: the
 
 One ticket for each finding, with the title and the recommendation of its entry. Proposed order:
 
-1. **Before the delivery:** REV-09, REV-01, REV-02, REV-13 and REV-14.
+1. **Before the delivery:** REV-09, REV-01, REV-02 and REV-14, then REV-13.
 2. **Product Owner decisions:** REV-03, REV-04, REV-05 and REV-06. No code changes until they are decided.
 3. **Next:** REV-08, REV-10, REV-11, REV-15 and REV-16.
 4. **When there is time:** REV-07, REV-12 and REV-17.
