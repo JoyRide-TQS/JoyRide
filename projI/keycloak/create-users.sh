@@ -71,6 +71,11 @@ configure_backend_client() {
     kcadm update "clients/${client_id}" -r joyride -s serviceAccountsEnabled=true -s "secret=${secret}"
     kcadm add-roles -r joyride --uusername service-account-joyride-backend --cclientid realm-management \
         --rolename manage-users --rolename view-users --rolename query-users --rolename view-realm
+    # Since Keycloak 26.8.2 the admin API only takes tokens meant for it: this built-in scope says so (SCRUM-447)
+    local scope_id
+    scope_id=$(kcadm get client-scopes -r joyride --fields id,name --format csv --noquotes \
+        | sed -n 's/,kc-admin-api$//p')
+    kcadm update "clients/${client_id}/default-client-scopes/${scope_id}" -r joyride
 
     echo "joyride-backend client configured to manage accounts."
 }

@@ -229,7 +229,7 @@ The diagram also shows the parts that will join the deployment later *(planned)*
 
 The CI pipeline (`.github/workflows/ci.yml`) lints, builds and tests the backend (unit, integration with
 Testcontainers, Cucumber), checks JaCoCo coverage, runs the SonarQube quality gate, OWASP Dependency-Check and a Trivy
-scan of the backend image, imports Cucumber results into Xray, and — on pushes to `main` after all quality and security
+scan of the four images it builds, imports Cucumber results into Xray, and — on pushes to `main` after all quality and security
 checks pass — publishes the container images to GHCR (`publish-images`). When CI succeeds on `main`,
 `.github/workflows/cd.yml` deploys those images to the DETI VM through the `joyride-vm` self-hosted runner. See
 [`docs/TESTING.md`](docs/TESTING.md) for the details and [`docs/TEST-GUIDELINES.md`](docs/TEST-GUIDELINES.md) for the
