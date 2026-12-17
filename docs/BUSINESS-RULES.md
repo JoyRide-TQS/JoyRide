@@ -207,7 +207,7 @@ The diagram needs fixing: both arrows to `CONFIRMED` are labelled "pay in person
 **As built:**
 
 - A tourist pays a booking, a whole booked itinerary, or a cart of single trips and whole itineraries, never part of an itinerary, and only within the time to pay.
-- A successful payment that arrives after expiry, or for a paid booking, is refunded automatically.
+- A successful payment that arrives after expiry or after its trip started, or for a paid booking, is refunded automatically.
 - Payments are Stripe test mode or a fake gateway: no real money.
 - A tourist cancels a single booking, an itinerary trip, or a whole booked itinerary (not once under way). A started trip cannot be cancelled.
 - A cancelled booking is kept and releases its seats. An unpaid one has no refund.
