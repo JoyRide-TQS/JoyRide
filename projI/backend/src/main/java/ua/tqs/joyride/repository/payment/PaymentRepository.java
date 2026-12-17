@@ -31,8 +31,11 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     /** The tourist's own payment; another tourist's is not found, so its existence is not revealed. */
     Optional<Payment> findByIdAndTouristUserId(UUID id, UUID touristUserId);
 
-    /** A payment of the booking in this state, e.g. one already started and still waiting for Stripe. */
-    Optional<Payment> findFirstByBookingsIdAndStatus(UUID bookingId, PaymentStatus status);
+    /**
+     * The payments of the booking in this state, e.g. those started and still waiting for Stripe: there may be more
+     * than one, such as one of the booking alone and one of the whole cart, or one from before its price changed.
+     */
+    List<Payment> findByBookingsIdAndStatus(UUID bookingId, PaymentStatus status);
 
     /**
      * The payment with one of these methods that paid the booking (the one allocated to it, BR25), locked until the
