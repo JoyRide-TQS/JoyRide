@@ -18,7 +18,13 @@ ARG STRIPE_PUBLIC_KEY=
 RUN VITE_API_URL="$VITE_API_URL" STRIPE_PUBLIC_KEY="$STRIPE_PUBLIC_KEY" npm run build
 
 # --- Runtime stage ---
-FROM nginxinc/nginx-unprivileged:1.30-alpine
+# The official image, which is rebuilt with each nginx release and its security fixes (nginx-unprivileged falls months
+# behind, SCRUM-447), made to run without root: the server listens on 8080 and writes only where the nginx user may.
+FROM nginx:1.30-alpine
+RUN apk upgrade --no-cache \
+    && sed -i -e '/^user /d' -e 's,^pid .*,pid /tmp/nginx.pid;,' /etc/nginx/nginx.conf \
+    && rm /etc/nginx/conf.d/default.conf && chown nginx /etc/nginx/conf.d /var/cache/nginx
+USER nginx
 # The API and Keycloak the app talks to, allowed by the Content Security Policy (nginx.conf.template). They must match
 # VITE_API_URL and VITE_KEYCLOAK_URL of the build; override them with environment variables when they differ. Both are
 # on the app's own origin by default (/api and /auth, behind the reverse proxy: 'self' in the policy), so both are

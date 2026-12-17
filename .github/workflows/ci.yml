@@ -6,7 +6,8 @@
 #                     JaCoCo coverage check, SonarQube analysis and quality gate
 #                     (pull requests and main only: SonarCloud analyses no other branch)
 #   dependency-check  OWASP Dependency-Check on the Maven dependencies (fails on CVSS >= 7)
-#   container-scan    builds the backend Docker image and scans it with Trivy (fails on HIGH/CRITICAL)
+#   container-scan    builds the backend, simulator, web UI and Keycloak images and scans them with Trivy
+#                     (fails on HIGH/CRITICAL)
 #   xray-script-test  tests of projI/import-to-xray.ps1 against an imitation of Xray and Jira
 #   e2e               Playwright end-to-end tests of the web UI against the Docker Compose stack
 # Push to dev or main only (a manual run only does a dry run of it):
@@ -288,33 +289,52 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Docker + Trivy: builds the backend and fleet simulator images and scans the operating system
-  # packages and the Java libraries inside them for known vulnerabilities.
+  # Docker + Trivy: builds every image of ours that is deployed or runs the fleet simulator, and scans
+  # the operating system packages and the libraries inside them for known vulnerabilities.
   container-scan:
     name: Docker image build and scan (Trivy)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      # Docker: builds the image from projI/backend/Dockerfile.
-      - name: Build the backend image
-        run: docker build -t joyride-backend:${{ github.sha }} "$BACKEND_DIR"
+      # Docker: builds the four images at the same time; the log of one that fails is printed.
+      - name: Build the images
+        run: |
+          build() {
+            docker build -t "joyride-$1:${{ github.sha }}" "$2" > "$RUNNER_TEMP/build-$1.log" 2>&1
+          }
+          declare -A builds
+          build backend "$BACKEND_DIR" & builds[backend]=$!
+          build simulator "$SIMULATOR_DIR" & builds[simulator]=$!
+          build frontend projI/frontend & builds[frontend]=$!
+          build keycloak projI/keycloak-theme & builds[keycloak]=$!
+          failed=0
+          for image in backend simulator frontend keycloak; do
+            if ! wait "${builds[$image]}"; then
+              echo "::error::The $image image could not be built."
+              cat "$RUNNER_TEMP/build-$image.log"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       # Trivy, run from its Docker image. Accepted false positives: .trivyignore
-      - name: Build the fleet simulator image
-        run: docker build -t joyride-simulator:${{ github.sha }} "$SIMULATOR_DIR"
-
+      # Every image is scanned, also after one fails, so one run shows everything there is to fix.
       - name: Trivy scan (fails on HIGH and CRITICAL)
         run: |
-          for image in joyride-backend joyride-simulator; do
+          failed=0
+          for image in backend simulator frontend keycloak; do
             docker run --rm \
               -v /var/run/docker.sock:/var/run/docker.sock \
               -v "$PWD:/repo" -w /repo \
+              -v "$RUNNER_TEMP/trivy:/root/.cache" \
               aquasec/trivy:0.76.2 image \
               --exit-code 1 --severity HIGH,CRITICAL --no-progress \
               --ignorefile /repo/.trivyignore \
-              "$image:${{ github.sha }}"
+              "joyride-$image:${{ github.sha }}" \
+              || { echo "::error::Trivy found problems in the $image image."; failed=1; }
           done
+          exit "$failed"
 
   # Playwright (end-to-end tests of the web UI): starts the whole application with Docker Compose
   # and drives it in a headless Chromium on pull requests, pushes to dev or main, and manual runs.

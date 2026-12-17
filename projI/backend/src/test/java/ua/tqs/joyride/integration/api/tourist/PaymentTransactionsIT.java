@@ -2,10 +2,12 @@ package ua.tqs.joyride.integration.api.tourist;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -104,6 +106,36 @@ class PaymentTransactionsIT {
             UUID.fromString(paymentId))).isEqualTo(1);
         assertThat(jdbc.queryForObject("select code from booking where id = ?", String.class,
             UUID.fromString(bookingId))).isNotBlank();
+    }
+
+    /**
+     * SCRUM-445: seats added after a payment started. Paying again charges the new price in a payment of its own; the
+     * old one, if Stripe still reports it paid, is refunded and leaves the booking waiting, and the new one confirms it.
+     */
+    @Test
+    void seatsAddedAfterAPaymentStartedArePaidAtTheNewPrice() throws Exception {
+        Jwt me = fixtures.tourist();
+        Trip trip = fixtures.trip(VehicleCategory.MOLICEIRO, NOW.plus(Duration.ofHours(2)), 10);
+        String bookingId = book(me, trip);
+        String oldPayment = pay(me, bookingId);
+        mvc.perform(fixtures.as(me, patch("/api/v1/bookings/" + bookingId)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"seats\": 4}")))
+            .andExpect(status().isOk());
+
+        String newPayment = pay(me, bookingId);
+
+        assertThat(newPayment).isNotEqualTo(oldPayment);
+        assertThat(pay(me, bookingId)).as("a second click").isEqualTo(newPayment);
+        assertThat(amountOf(newPayment)).isEqualByComparingTo(priceOf(bookingId))
+            .isEqualByComparingTo(amountOf(oldPayment).multiply(BigDecimal.TWO));
+
+        report(oldPayment);
+        assertThat(paymentStatus(oldPayment)).isEqualTo("REFUNDED");
+        assertThat(bookingState(bookingId)).isEqualTo("PENDING_PAYMENT");
+
+        report(newPayment);
+        assertThat(paymentStatus(newPayment)).isEqualTo("SUCCEEDED");
+        assertThat(bookingState(bookingId)).isEqualTo("CONFIRMED");
     }
 
     /** BR15: the refusal commits the booking as EXPIRED instead of rolling it back with the error. */
@@ -279,6 +311,25 @@ class PaymentTransactionsIT {
 
     private String bookingCode(String bookingId) {
         return jdbc.queryForObject("select code from booking where id = ?", String.class,
+            UUID.fromString(bookingId));
+    }
+
+    /** Stripe reports the payment succeeded; its webhook is accepted. */
+    private void report(String paymentId) throws Exception {
+        String event = StripeWebhooks.paymentIntentEvent(StripeWebhooks.PAYMENT_SUCCEEDED, paymentId,
+            amountOf(paymentId).movePointRight(2).intValueExact());
+        mvc.perform(post(WEBHOOK).contentType(MediaType.APPLICATION_JSON)
+                .header("Stripe-Signature", StripeWebhooks.signature(event, SECRET)).content(event))
+            .andExpect(status().isOk());
+    }
+
+    private BigDecimal amountOf(String paymentId) {
+        return jdbc.queryForObject("select amount from payment where id = ?", BigDecimal.class,
+            UUID.fromString(paymentId));
+    }
+
+    private BigDecimal priceOf(String bookingId) {
+        return jdbc.queryForObject("select price from booking where id = ?", BigDecimal.class,
             UUID.fromString(bookingId));
     }
 
