@@ -73,7 +73,9 @@ function Invoke-Import([string[]]$Extra) {
     # um erro do script (stderr) e um resultado a verificar, nao um erro destes testes (Windows PowerShell 5.1)
     $ErrorActionPreference = "Continue"
     $output = (& $shell @args 2>&1 | Out-String)
-    return [pscustomobject]@{ Output = $output; Exit = $LASTEXITCODE; Summary = [System.IO.File]::ReadAllText($summaryFile) }
+    # o pwsh parte as mensagens de erro longas em varias linhas ("    | ..."): juntas numa so, para as procurar
+    $flat = $output -replace '\s*\r?\n\s*(\|\s*)?', ' '
+    return [pscustomobject]@{ Output = $output; Flat = $flat; Exit = $LASTEXITCODE; Summary = [System.IO.File]::ReadAllText($summaryFile) }
 }
 
 function Get-ResultScenarios($State) {
@@ -171,20 +173,20 @@ try {
     Reset-Mock "down"
     $r = Invoke-Import @()
     Check ($r.Exit -ne 0) "termina com erro (o job fica vermelho)"
-    Check ($r.Output -match "O Xray recusou os resultados \(HTTP 503\)") "diz porque falhou"
+    Check ($r.Flat -match "O Xray recusou os resultados \(HTTP 503\)") "diz porque falhou"
     Check ($r.Output -notmatch [regex]::Escape($secret)) "nenhum segredo nos logs"
 
     Write-Host "9. A Test Execution fica sem todos os resultados"
     Reset-Mock "lose"
     $r = Invoke-Import @()
     Check ($r.Exit -ne 0) "termina com erro"
-    Check ($r.Output -match "A Test Execution SCRUM-999 tem 4 Tests no Xray, mas foram enviados resultados de 5") "diz quantos Tests faltam"
+    Check ($r.Flat -match "A Test Execution SCRUM-999 tem 4 Tests no Xray, mas foram enviados resultados de 5") "diz quantos Tests faltam"
 
     Write-Host "10. O Xray aceita os resultados mas nao devolve a Test Execution"
     Reset-Mock "nokey"
     $r = Invoke-Import @()
     Check ($r.Exit -ne 0) "termina com erro"
-    Check ($r.Output -match "sem a chave da Test Execution") "diz porque falhou"
+    Check ($r.Flat -match "sem a chave da Test Execution") "diz porque falhou"
 
     Write-Host "11. Nenhum cenario tem Test: nada chega ao Xray"
     $noTests = $initialState.Clone()

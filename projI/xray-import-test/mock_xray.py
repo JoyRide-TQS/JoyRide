@@ -2,8 +2,8 @@
 
 Only what the script uses, with synthetic data:
     POST /api/v2/authenticate                         -> a fake token
-    POST /api/v2/graphql                              -> getTests (all, or "key in (...)"), and
-                                                         getTestExecutions ("key = <key>": its number of Tests)
+    POST /api/v2/graphql                              -> getTests (all, or "key in (...)")
+        (also getTestExecutions with "key = <key>": its Tests)
     POST /api/v2/import/feature                       -> creates Tests from the .feature sent
     POST /api/v2/import/execution/cucumber/multipart  -> records the results, returns a key
     GET  /rest/agile/1.0/board/<id>/sprint            -> one active sprint
