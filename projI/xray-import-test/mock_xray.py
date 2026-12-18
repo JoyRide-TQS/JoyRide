@@ -2,7 +2,8 @@
 
 Only what the script uses, with synthetic data:
     POST /api/v2/authenticate                         -> a fake token
-    POST /api/v2/graphql                              -> getTests (all, or "key in (...)")
+    POST /api/v2/graphql                              -> getTests (all, or "key in (...)"), and
+                                                         getTestExecutions ("key = <key>": its number of Tests)
     POST /api/v2/import/feature                       -> creates Tests from the .feature sent
     POST /api/v2/import/execution/cucumber/multipart  -> records the results, returns a key
     GET  /rest/agile/1.0/board/<id>/sprint            -> one active sprint
@@ -11,7 +12,10 @@ Only what the script uses, with synthetic data:
 Test control: POST /__reset (new state, JSON), GET /__state.
 
 State: {"tests": [{"key", "summary", "stories": [...], "preconditions": [...]}],
-        "preconditions": ["PRE-1"], "mode": "ok" | "fail" | "duplicate", plus what was recorded}.
+        "preconditions": ["PRE-1"], "mode": "ok" | "fail" | "duplicate" | "down" | "lose" | "nokey",
+        plus what was recorded}.
+Modes: "fail" refuses to create Tests, "duplicate" creates each Test twice, "down" refuses the results
+(HTTP 503), "lose" keeps one Test fewer than the results sent, "nokey" answers the results with no key.
 
 Usage:
     python mock_xray.py serve <port>
@@ -31,7 +35,7 @@ def reset(state):
     STATE.clear()
     STATE.update({"tests": [], "preconditions": [], "mode": "ok"})
     STATE.update(state)
-    STATE.update({"feature_imports": [], "result_imports": [], "sprint_moves": []})
+    STATE.update({"feature_imports": [], "result_imports": [], "sprint_moves": [], "executions": {}})
 
 
 def new_key(prefix="SCRUM"):
@@ -110,7 +114,18 @@ def import_feature(text):
     }
 
 
+def execution_test_count(results):
+    """Distinct Tests of an imported Cucumber report (one per @TEST_ tag), as Xray counts them."""
+    keys = {t["name"] for f in results for e in f.get("elements", []) for t in e.get("tags", [])
+            if t["name"].startswith("@TEST_")}
+    return len(keys) - (1 if STATE["mode"] == "lose" and keys else 0)
+
+
 def graphql(query):
+    if "getTestExecutions" in query:
+        key = re.search(r'key = ([A-Z]+-\d+)', query).group(1)
+        found = [{"tests": {"total": STATE["executions"][key]}}] if key in STATE["executions"] else []
+        return {"data": {"getTestExecutions": {"total": len(found), "results": found}}}
     tests = STATE["tests"]
     m = re.search(r'key in \(([^)]*)\)', query)
     if m:
@@ -173,7 +188,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(status, payload)
         if path == "/api/v2/import/execution/cucumber/multipart":
             files = multipart_files(raw, self.headers["Content-Type"])
-            STATE["result_imports"].append(json.loads(files["results"]))
+            if STATE["mode"] == "down":
+                return self.send(503, "Service Unavailable")
+            results = json.loads(files["results"])
+            STATE["result_imports"].append(results)
+            if STATE["mode"] == "nokey":
+                return self.send(200, {"id": "1"})
+            STATE["executions"]["SCRUM-999"] = execution_test_count(results)
             return self.send(200, {"id": "1", "key": "SCRUM-999", "self": ""})
         m = re.match(r"/rest/agile/1.0/sprint/(\d+)/issue", path)
         if m:
