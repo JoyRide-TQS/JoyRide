@@ -13,7 +13,7 @@
 # Push to dev or main only (a manual run only does a dry run of it):
 #   xray-import       Cucumber results imported into Xray, in the active Jira sprint (never fails the run)
 # Push to main only (after all quality and security jobs pass):
-#   publish-images    builds and pushes backend, frontend and keycloak images to GHCR (sha-<commit> and latest)
+#   publish-images    builds and pushes backend, frontend, keycloak and simulator images to GHCR (sha-<commit> and latest)
 #
 # Repository secrets: SONAR_TOKEN, SONAR_HOST_URL, NVD_API_KEY, XRAY_CLIENT_ID, XRAY_CLIENT_SECRET,
 #                     JIRA_EMAIL, JIRA_API_TOKEN
@@ -471,6 +471,8 @@ jobs:
             context: projI/frontend
           - service: keycloak
             context: projI/keycloak-theme
+          - service: simulator
+            context: projI/simulator
     steps:
       - uses: actions/checkout@v7
 

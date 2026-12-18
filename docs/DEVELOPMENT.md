@@ -218,7 +218,6 @@ The Product Specification report (version 2026-11-03, section 4) describes more 
 
 | Topic | Still planned |
 |---|---|
-| Telemetry | The fleet simulator and RabbitMQ on the deployed platform (`projI/deploy`); today they run only with the local Compose file |
 | Monitoring | Alert notifications (Alertmanager or Grafana contact points) and a probe of `/actuator/health` |
 | Delivery | CI pushes images to GHCR and a self-hosted runner deploys them automatically |
 | Environments | A staging environment, with the verified image promoted to production |

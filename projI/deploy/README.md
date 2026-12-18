@@ -13,7 +13,7 @@ Today there is one environment, project `joyride`, at `https://deti-tqs-11.ua.pt
 | `https://deti-tqs-11.ua.pt/grafana/` | Grafana: dashboards and alerts (`GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD`) |
 
 HTTP (port 80) only redirects to HTTPS. HTTPS is required: the login (keycloak-js) only works in a secure context.
-Only the proxy publishes ports; the database, the backend's `/actuator`, Prometheus, Loki, Keycloak's admin console and API
+Only the proxy publishes ports; the database, RabbitMQ (MQTT and its management UI), the backend's `/actuator`, Prometheus, Loki, Keycloak's admin console and API
 (`/auth/admin`) and its `master` realm are reachable only inside the Docker networks (the proxy answers 404). Query
 Prometheus and Loki from Grafana (Explore).
 
@@ -58,6 +58,22 @@ On the VM, as the deploy account:
 6. Open `https://deti-tqs-11.ua.pt` and accept the certificate warning, or import `certs/ca.crt` into the browser as a
     trusted authority (it can only vouch for `deti-tqs-11.ua.pt`). Log in with `JOYRIDE_ADMIN_EMAIL`.
 7. Register the companies with their first operators (Companies); tourists sign up themselves.
+
+## Fleet telemetry
+
+RabbitMQ (with MQTT, configured by `../rabbitmq`) and JoyRide's fleet simulator (`../simulator`) run here too, on the
+`internal` network only. The backend and the simulator log in to RabbitMQ as `RABBITMQ_USER` with `RABBITMQ_PASSWORD`
+(required in `.env`), and the backend gives the simulator every vehicle the companies register: a vehicle reports its
+energy and position within 10 s, and rides its trip's route when the operator starts the trip.
+
+- **Upgrading a VM deployed before SCRUM-453:** add `RABBITMQ_USER`, `RABBITMQ_PASSWORD` (a long random value) and
+  `JOYRIDE_TELEMETRY_ENABLED=true` to `.env` **before** the merge reaches `main`; otherwise Compose refuses to start
+  and the deployment fails.
+- RabbitMQ creates its user on its first start only. To change it later: `docker compose -p joyride stop rabbitmq
+  simulator backend`, remove the volume (`docker volume rm joyride_rabbitmq-data`), update `.env` and start again.
+- `JOYRIDE_TELEMETRY_ENABLED=false` runs the backend without the telemetry; the admin's system health then leaves the
+  simulator out.
+- Check them with `docker compose -p joyride ps rabbitmq simulator` and `docker compose -p joyride logs -f simulator`.
 
 ## Data
 

@@ -164,7 +164,7 @@ The jobs run at the same time, except `e2e`, which waits only for `lint` (second
 | `xray-script-test` | Tests of the Xray import script | PRs and pushes to `dev` or `main` |
 | `xray-import` | Cucumber results into Xray; only warns when Xray or Jira are down | Pushes to `dev` or `main` (a manual run is a dry run) |
 | `e2e` | Playwright against Docker Compose, with the broker and the fleet simulator; publishes `e2e-reports` (Failsafe reports and failure traces) | PRs and pushes to `dev` or `main`, and manual runs |
-| `publish-images` | Builds and pushes `backend`, `frontend` and `keycloak` images to GHCR (`sha-<commit>`, `latest`) | Pushes to `main` after all quality and security checks pass |
+| `publish-images` | Builds and pushes `backend`, `frontend`, `keycloak` and `simulator` images to GHCR (`sha-<commit>`, `latest`) | Pushes to `main` after all quality and security checks pass |
 
 ### Delivery and runner workflows
 

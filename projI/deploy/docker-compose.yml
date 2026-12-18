@@ -7,7 +7,8 @@
 # The proxy (nginx) is the only service with published ports. Everything else is reached through it (/, /api, /auth, /grafana, /swagger)
 # or only inside the Docker networks:
 #   edge     proxy and the services it routes to (frontend, backend, Keycloak, Grafana, Swagger UI)
-#   internal database, Prometheus, Loki, Alloy and the services only other services talk to; no Internet access (internal: true)
+#   internal database, RabbitMQ, the fleet simulator, Prometheus, Loki, Alloy and the services only other services talk
+#            to; no Internet access (internal: true)
 #
 # Images: each service built here is tagged ghcr.io/<owner>/joyride-<service>:<IMAGE_TAG>. Continuous deployment saves
 # IMAGE_TAG=sha-<commit> in .env, pulls the images CI built and runs `docker compose up -d --no-build`, while manual
@@ -15,8 +16,10 @@
 # active tag in .env ensures later `up -d` commands never swap back to an older :local image.
 #
 # Monitoring: Prometheus scrapes the backend, and Grafana Alloy sends its logs to Loki (both internal only, never
-# published or forwarded); Grafana is served by the proxy at /grafana. The fleet simulator and the message broker (RabbitMQ with MQTT) join this file when they exist
-# (planned).
+# published or forwarded); Grafana is served by the proxy at /grafana.
+#
+# Fleet telemetry (SCRUM-453): RabbitMQ with MQTT and JoyRide's fleet simulator run here as in the local Compose file,
+# on the internal network only (MQTT and RabbitMQ's management UI are never published).
 
 name: ${COMPOSE_PROJECT_NAME:-joyride}
 
@@ -79,6 +82,14 @@ services:
       EMAILJS_TEMPLATE_ID: ${EMAILJS_TEMPLATE_ID:-}
       EMAILJS_PUBLIC_KEY: ${EMAILJS_PUBLIC_KEY:-}
       EMAILJS_PRIVATE_KEY: ${EMAILJS_PRIVATE_KEY:-}
+      # Fleet telemetry (SCRUM-264, SCRUM-432): reads the fleet simulator's messages from RabbitMQ (MQTT) and gives the
+      # simulator its vehicles. The fleet is the simulator's SIMULATOR_FLEET_ID. JOYRIDE_TELEMETRY_ENABLED=false in .env
+      # runs the backend without it (the broker and the simulator still start).
+      JOYRIDE_TELEMETRY_ENABLED: ${JOYRIDE_TELEMETRY_ENABLED:-true}
+      JOYRIDE_TELEMETRY_BROKERURL: tcp://rabbitmq:1883
+      JOYRIDE_TELEMETRY_FLEETID: joyride
+      RABBITMQ_USER: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
       # JSON logs (docs/OBSERVABILITY.md), also written to a file on a volume that Grafana Alloy reads; the console
       # stays plain text. The file is rotated, and the old ones are limited to 100 MB
       LOGGING_FILE_NAME: /app/logs/joyride.log
@@ -97,6 +108,49 @@ services:
       timeout: 5s
       retries: 12
       start_period: 60s
+
+  # Message broker of the fleet telemetry: RabbitMQ with its MQTT plugin (../rabbitmq), as in the local Compose file.
+  # Internal network only: no port is published, and its management UI is not served by the proxy (use
+  # `docker compose -p joyride exec rabbitmq rabbitmqctl ...`). The user is created on the first start only.
+  rabbitmq:
+    image: rabbitmq:4.4.1-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+    volumes:
+      - ../rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ../rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/20-joyride.conf:ro
+      # Users, the backend's session and the retained readings survive a restart
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_listener", "1883"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # Fleet simulator (SCRUM-432, ../simulator/README.md): publishes each vehicle's energy, position, lock state and
+  # fault to RabbitMQ every 10 s. It has no vehicles of its own: the backend gives it those the companies registered.
+  simulator:
+    build: ../simulator
+    image: ${IMAGE_REGISTRY:-ghcr.io/joyride-tqs}/joyride-simulator:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    environment:
+      SIMULATOR_MQTT_HOST: rabbitmq
+      SIMULATOR_MQTT_PORT: "1883"
+      SIMULATOR_MQTT_USERNAME: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
+      SIMULATOR_MQTT_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+      SIMULATOR_MQTT_CLIENT_ID: joyride-simulator
+      # Must equal the backend's JOYRIDE_TELEMETRY_FLEETID
+      SIMULATOR_FLEET_ID: joyride
+      SIMULATOR_RIDE_SPEED_KMH: ${SIMULATOR_RIDE_SPEED_KMH:-15}
+      SIMULATOR_CHARGE_PERCENT_PER_MINUTE: ${SIMULATOR_CHARGE_PERCENT_PER_MINUTE:-2}
+    networks: [internal]
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
 
   # Swagger UI, through the proxy at <public URL>/swagger/, on the backend's OpenAPI document (/v3/api-docs, also
   # through the proxy, so "Try it out" calls /api on the same origin). Kept out of the backend so its JavaScript never
@@ -294,6 +348,7 @@ networks:
 
 volumes:
   db-data:
+  rabbitmq-data:
   prometheus-data:
   grafana-data:
   loki-data:
