@@ -48,7 +48,7 @@ Run Maven from `projI/backend/`. Integration tests need Docker.
 - `./mvnw verify` without `clean` can pick up stale files left in `target/` by another branch (for example, a feature file that no longer exists, which fails with undefined steps). Use `./mvnw clean verify` after switching branches.
 - End-to-end tests use `http://localhost` by default (override with `-De2e.baseUrl=...`, or `-De2e.headless=false` to watch the browser) and read `JOYRIDE_ADMIN_EMAIL`, `JOYRIDE_ADMIN_PASSWORD` and `STRIPE_WEBHOOK_SECRET` from the environment or `projI/.env` (with `JOYRIDE_BACKEND_CLIENT_SECRET` set for Compose). Failing runs save Playwright traces to `target/playwright-traces/`. They do not count towards coverage. Install the browser once:
   `./mvnw -Pe2e test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`
-- Web UI, from `projI/frontend/`: `npm run lint`, `npm run typecheck` and `npm test`. CI runs them in the `web-ui` job.
+- Web UI, from `projI/frontend/`: `npm run lint`, `npm run typecheck` and `npm test`. CI runs them in the `web-ui` job. On a clean checkout, run `npm run build` once first: it generates `src/routeTree.gen.ts` (not in Git), which the type check needs.
 - Load tests: `docker compose --profile loadtest run --rm k6 run <script>.js` in `projI/`; see [Load tests](#load-tests).
 
 ## Test doubles
@@ -158,7 +158,7 @@ The jobs run at the same time, except `e2e`, which waits only for `lint` (second
 |---|---|---|
 | `lint` | `editorconfig-checker` | PRs and pushes to `dev` or `main` |
 | `build` | Tests, coverage check, SonarQube quality gate; publishes the `test-reports` artifact even when it fails | PRs and pushes to `dev` or `main` (Sonar only on PRs and `main`) |
-| `web-ui` | Web UI lint (ESLint), typecheck (`tsc -b`) and unit tests (Vitest), with Node.js 26 | PRs and pushes to `dev` or `main` |
+| `web-ui` | Web UI lint (ESLint), build and typecheck (`npm run build`: `vite build`, then `tsc -b`) and unit tests (Vitest), with Node.js 26 | PRs and pushes to `dev` or `main` |
 | `simulator` | The fleet simulator's tests and coverage check (`projI/simulator`, `./mvnw verify`); publishes `simulator-test-reports` | PRs and pushes to `dev` or `main` |
 | `dependency-check` | OWASP Dependency-Check (`dependency-check-maven`) | PRs and pushes to `dev` or `main` |
 | `container-scan` | Builds the backend, simulator, web UI and Keycloak images and scans them with Trivy | PRs and pushes to `dev` or `main` |

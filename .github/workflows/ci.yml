@@ -5,7 +5,7 @@
 #   build             unit tests (Surefire) and integration tests (Failsafe, Testcontainers),
 #                     JaCoCo coverage check, SonarQube analysis and quality gate
 #                     (pull requests and main only: SonarCloud analyses no other branch)
-#   web-ui            web UI lint (ESLint), typecheck (tsc) and unit tests (Vitest)
+#   web-ui            web UI lint (ESLint), build and typecheck (vite, tsc) and unit tests (Vitest)
 #   dependency-check  OWASP Dependency-Check on the Maven dependencies (fails on CVSS >= 7)
 #   container-scan    builds the backend, simulator, web UI and Keycloak images and scans them with Trivy
 #                     (fails on HIGH/CRITICAL)
@@ -279,8 +279,10 @@ jobs:
       - name: Lint (ESLint)
         run: npm run lint
 
-      - name: Typecheck (tsc)
-        run: npm run typecheck
+      # vite build generates src/routeTree.gen.ts (TanStack Router; not in Git), which the TypeScript check needs.
+      # npm run build is vite build, then tsc -b: the same check as npm run typecheck.
+      - name: Build and typecheck (vite build, tsc)
+        run: npm run build
 
       - name: Unit tests (Vitest)
         run: npm test
