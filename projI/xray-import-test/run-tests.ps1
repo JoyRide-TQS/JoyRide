@@ -207,3 +207,5 @@ if ($failures -gt 0) {
     exit 1
 }
 Write-Host "Todas as verificacoes passaram." -ForegroundColor Green
+# explicito: o ultimo processo dos testes falha de proposito, e o pwsh do CI sairia com o seu $LASTEXITCODE
+exit 0
