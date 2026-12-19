@@ -138,7 +138,7 @@ jobs:
           registry=$({ grep -E '^IMAGE_REGISTRY=' .env || true; } | tail -n 1 | cut -d= -f2-)
           registry=${registry:-ghcr.io/joyride-tqs}
           recent_main_tags=$(git -C "$HOME/joyride" log --first-parent -n 30 --format='sha-%H' origin/main)
-          for svc in backend frontend keycloak; do
+          for svc in backend frontend keycloak simulator; do
             repo="${registry}/joyride-${svc}"
             keep="$IMAGE_TAG"
             kept_count=1

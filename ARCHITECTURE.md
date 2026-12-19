@@ -23,8 +23,8 @@ Every component runs in its own container, started together by Docker Compose: `
 | Identity provider | Keycloak 26 (`projI/keycloak`, `projI/keycloak-theme`) | Sign-up, login (OIDC), users and roles; served under `/auth` behind the proxy | In place |
 | Database | PostgreSQL 17 | Application data (`joyride` database, Flyway migrations) and Keycloak's own `keycloak` database | In place |
 | Payment gateway | Stripe (test mode) | Card payments and refunds; reports results by webhook | In place (`fake` gateway by default) |
-| Message broker | RabbitMQ 4 with the MQTT plugin (`projI/rabbitmq`) | Carries telemetry, events and command replies from the fleet simulator to the backend, and the backend's lock and unlock commands to the simulator | In place (local Compose only) |
-| Fleet simulator | JoyRide's own (`projI/simulator`, Spring Boot and Paho, SCRUM-432) | Publishes battery/energy levels, positions, lock state and fault events; carries out the backend's lock and unlock commands, riding a vehicle along its trip's route and back to its hub; simulates the vehicles the backend gives it, without restarting | In place (local Compose only) |
+| Message broker | RabbitMQ 4 with the MQTT plugin (`projI/rabbitmq`) | Carries telemetry, events and command replies from the fleet simulator to the backend, and the backend's lock and unlock commands to the simulator | In place (local and deployed, internal network only) |
+| Fleet simulator | JoyRide's own (`projI/simulator`, Spring Boot and Paho, SCRUM-432) | Publishes battery/energy levels, positions, lock state and fault events; carries out the backend's lock and unlock commands, riding a vehicle along its trip's route and back to its hub; simulates the vehicles the backend gives it, without restarting | In place (local and deployed) |
 | Metrics | Prometheus (`projI/monitoring/prometheus`) | Scrapes the backend's `/actuator/prometheus`, stores the time series and evaluates the SLO alert rules | In place |
 | Dashboards | Grafana (`projI/monitoring/grafana`, behind the proxy at `/grafana`) | Dashboards and SLO alerts on Prometheus data | In place |
 | Logs | Grafana Alloy and Loki (`projI/monitoring/alloy`, `projI/monitoring/loki`) | Alloy reads the backend's JSON log file from a shared volume; Loki stores it for Grafana | In place |
@@ -214,16 +214,19 @@ The platform is deployed on the DETI VM `deti-tqs-11.ua.pt` (University network 
   VM by `scripts/create-certificate.sh`.
 - **Routes:** `/` to the frontend, `/api/` and `/v3/api-docs` to the backend, `/swagger/` to Swagger UI, `/auth/` to Keycloak and `/grafana/` to Grafana. The
   backend's `/actuator`, Prometheus and Loki are never forwarded.
-- **Networks:** `edge` holds nginx and the services it routes to. `internal` holds the database, Prometheus, Loki,
-  Alloy and keycloak-init and has no Internet access.
+- **Networks:** `edge` holds nginx and the services it routes to. `internal` holds the database, RabbitMQ, the fleet
+  simulator, Prometheus, Loki, Alloy and keycloak-init and has no Internet access. MQTT and RabbitMQ's management UI are
+  never published.
+- **Fleet telemetry:** RabbitMQ (MQTT) and the fleet simulator run on the deployed platform too (SCRUM-453); the
+  simulator rides the vehicles the companies register there.
 - **Backend profile:** `prod`, which reads every address from the environment (`JOYRIDE_PUBLIC_URL`,
   `JOYRIDE_KEYCLOAK_INTERNAL_URL`), never localhost. No demonstration or development data is loaded.
-- **Images and continuous deployment:** `backend`, `frontend` and `keycloak` are built by CI on pushes to `main` and
+- **Images and continuous deployment:** `backend`, `frontend`, `keycloak` and `simulator` are built by CI on pushes to `main` and
   pushed to GHCR as `ghcr.io/joyride-tqs/joyride-<service>:sha-<commit>` (and `:latest`). `.github/workflows/cd.yml`
   then pulls and deploys them on the VM via a self-hosted runner (`joyride-vm`) and runs a health check; manual builds
   (`up -d --build`) remain supported. See [`projI/deploy/README.md`](projI/deploy/README.md#continuous-deployment).
 
-The diagram also shows the parts that will join the deployment later *(planned)*: the fleet simulator and RabbitMQ.
+The diagram still marks the fleet simulator and RabbitMQ as planned for the deployment; they are deployed since SCRUM-453.
 
 ## Quality and delivery
 
