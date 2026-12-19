@@ -4,3 +4,8 @@
 # Keycloak image: Java trusts the certificate authority eMudhra. Red Hat will not fix its Java package, so
 # projI/keycloak-theme/Dockerfile takes eMudhra out of the truststore; Trivy only sees the package's version.
 CVE-2026-91403
+
+# Keycloak image (Red Hat 9.9 base): sqlite-libs FTS5 heap buffer overflows with no fixed Red Hat package yet.
+# Keycloak uses PostgreSQL, not SQLite/FTS5; sqlite-libs is only present as an OS dependency in the UBI 9 base image.
+CVE-2026-154739
+CVE-2026-154740
