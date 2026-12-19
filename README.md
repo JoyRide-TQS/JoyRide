@@ -33,10 +33,10 @@ Reachable only from the University's network or VPN. Production runs the `main` 
 | :--- | :--- | :--- |
 | Web application | [deti-tqs-11.ua.pt](https://deti-tqs-11.ua.pt/) | [deti-tqs-11.ua.pt:8443](https://deti-tqs-11.ua.pt:8443/) |
 | API documentation (Swagger UI) | [deti-tqs-11.ua.pt/swagger](https://deti-tqs-11.ua.pt/swagger/) | [deti-tqs-11.ua.pt:8443/swagger](https://deti-tqs-11.ua.pt:8443/swagger/) |
-| OpenAPI document | [deti-tqs-11.ua.pt/v3/api-docsOpen](https://deti-tqs-11.ua.pt/v3/api-docs) | [deti-tqs-11.ua.pt:8443/v3/api-docs](https://deti-tqs-11.ua.pt:8443/v3/api-docs) |
+| OpenAPI document | [deti-tqs-11.ua.pt/v3/api-docs](https://deti-tqs-11.ua.pt/v3/api-docs) | [deti-tqs-11.ua.pt:8443/v3/api-docs](https://deti-tqs-11.ua.pt:8443/v3/api-docs) |
 | Observability dashboard (Grafana, needs login) | [https://deti-tqs-11.ua.pt/grafana](https://deti-tqs-11.ua.pt/grafana/d/joyride-overview) | [https://deti-tqs-11.ua.pt:8443/grafana](https://deti-tqs-11.ua.pt:8443/grafana/d/joyride-overview) |
 
-Prometheus, Loki, RabbitMQ and Keycloak's admin console are not exposed in the deployed environments; metrics and logs are available in Grafana. See the [deployment guide](projI/deploy/README.md).
+Prometheus (metrics) and Loki (logs) are deployed too, but have no public address: Grafana reads them over the internal Docker network. See their data in the Grafana dashboard, or query them in Grafana's **Explore** (needs an Editor or Admin account). RabbitMQ's management UI and Keycloak's admin console are not exposed either. See the [deployment guide](projI/deploy/README.md).
 
 ### Local
 
