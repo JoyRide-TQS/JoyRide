@@ -45,6 +45,12 @@
     Com -DryRun so mostra o que criaria. Uma falha a criar Tests so deixa um aviso.
     Tambem lista os Tests sem cenario (cenario renomeado ou apagado), sem os alterar.
 
+    Falhas: o script termina com erro (e o job do CI fica vermelho) quando os resultados nao chegam
+    ao Xray: autenticacao ou consulta falhada, nenhum cenario com Test, importacao recusada, ou a
+    Test Execution criada sem um resultado por cada Test enviado (confirmado por GraphQL depois da
+    importacao, ate 6 tentativas com -VerifyDelaySeconds entre elas). O que fica de fora com aviso
+    (Tests em falta que nao foram criados, cenarios sem um Test unico, sprint) nao e erro.
+
     Sprint: com JIRA_EMAIL e JIRA_API_TOKEN, le o sprint ativo do board (API Agile do Jira),
     chama a Test Execution "<SummaryPrefix> - <sprint>" e move-a para esse sprint. Sem sprint
     ativo, ou se o Jira falhar, avisa e deixa a Test Execution sem sprint (nao falha).
@@ -63,6 +69,7 @@ param(
     [Alias("ImportNewFeatures")]
     [switch]$CreateMissingTests,
     [int]$MaxNewTests = 50,
+    [int]$VerifyDelaySeconds = 5,
     [switch]$DryRun
 )
 
@@ -177,6 +184,23 @@ function Get-CucumberTests([string]$Token) {
     } while ($start -lt $page.total)
     Write-Host "Encontrei $($tests.Count) Tests Cucumber em $ProjectKey."
     return $tests
+}
+
+# Numero de Tests da Test Execution no Xray (GraphQL); o Xray pode demorar uns segundos a indexar
+# os resultados, por isso tenta de novo enquanto houver menos do que os esperados
+function Get-TestExecutionTestCount([string]$Token, [string]$ExecutionKey, [int]$Expected) {
+    $query = "{ getTestExecutions(jql: ""key = $ExecutionKey"", limit: 1) { total results { tests(limit: 1) { total } } } }"
+    $found = 0
+    for ($attempt = 1; $attempt -le 6; $attempt++) {
+        if ($attempt -gt 1) { Start-Sleep -Seconds $VerifyDelaySeconds }
+        $resp = Invoke-RestMethod -Method Post -Uri "$XrayBaseUrl/graphql" -ContentType "application/json" `
+            -Headers @{ Authorization = "Bearer $Token" } -Body (@{ query = $query } | ConvertTo-Json -Compress)
+        if ($resp.errors) { throw "Erro na consulta GraphQL: $($resp.errors | ConvertTo-Json -Depth 5 -Compress)" }
+        $execution = @($resp.data.getTestExecutions.results | Where-Object { $_ })
+        $found = $(if ($execution.Count -gt 0) { [int]$execution[0].tests.total } else { 0 })
+        if ($found -ge $Expected) { break }
+    }
+    return $found
 }
 
 function Read-CucumberReport([string]$Path) {
@@ -611,8 +635,7 @@ if (-not $OnlyFeatures) {
             Write-Warn "$($selection.Skipped.Count) cenarios sem um Test unico no Xray ficam fora desta Test Execution (ver o resumo do job e AGENTS.md):`n  $skippedList"
         }
         if ($selection.Kept -eq 0 -and -not $DryRun) {
-            Write-Warn "Nenhum cenario tem Test no Xray: nao criei nenhuma Test Execution."
-            return
+            throw "Nenhum cenario tem Test no Xray: nao criei nenhuma Test Execution, os resultados nao chegaram ao Xray."
         }
     }
 
@@ -641,9 +664,21 @@ if (-not $OnlyFeatures) {
         Remove-Item $infoFile, $taggedFile -ErrorAction SilentlyContinue
     }
     if ($r.Status -lt 200 -or $r.Status -ge 300) { throw "O Xray recusou os resultados (HTTP $($r.Status))." }
-    $executionKey = ($r.Body | ConvertFrom-Json).key
+    $executionKey = $null
+    try { $executionKey = ($r.Body | ConvertFrom-Json).key } catch { $executionKey = $null }
+    if (-not $executionKey) { throw "O Xray respondeu HTTP $($r.Status) mas sem a chave da Test Execution: nao sei se os resultados chegaram." }
     Write-Host "Test Execution criada: $executionKey ($JiraBaseUrl/browse/$executionKey)" -ForegroundColor Green
     Add-JobSummary "- Test Execution: [$executionKey]($JiraBaseUrl/browse/$executionKey) - $summary"
+
+    # Confirmacao: a Test Execution tem de ter um resultado por cada Test enviado
+    $sentTests = @($report | ForEach-Object { $_.elements } | ForEach-Object { $_.tags } |
+            ForEach-Object { $_.name } | Where-Object { $_ -like "@TEST_*" } | Sort-Object -Unique).Count
+    $found = Get-TestExecutionTestCount $token $executionKey $sentTests
+    if ($found -ne $sentTests) {
+        throw "A Test Execution $executionKey tem $found Tests no Xray, mas foram enviados resultados de ${sentTests}: os resultados nao chegaram todos."
+    }
+    Write-Host "Confirmado no Xray: $executionKey tem os $sentTests Tests enviados." -ForegroundColor Green
+    Add-JobSummary "- Confirmado no Xray: $sentTests Tests na Test Execution"
 
     if ($sprint -and (Move-IssueToSprint $jiraHeaders $sprint $executionKey)) {
         Add-JobSummary "- Sprint: $($sprint.name)"

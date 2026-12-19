@@ -68,9 +68,14 @@ function Invoke-Import([string[]]$Extra) {
     $env:JIRA_EMAIL = "tester@example.invalid"
     $env:JIRA_API_TOKEN = $secret
     $args = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $script, "-OnlyResults", "-CucumberJson", $report,
-        "-FeaturesDir", $features, "-XrayBaseUrl", "$base/api/v2", "-JiraBaseUrl", $base, "-SummaryPrefix", "CI #1") + $Extra
+        "-FeaturesDir", $features, "-XrayBaseUrl", "$base/api/v2", "-JiraBaseUrl", $base, "-SummaryPrefix", "CI #1",
+        "-VerifyDelaySeconds", "0") + $Extra
+    # um erro do script (stderr) e um resultado a verificar, nao um erro destes testes (Windows PowerShell 5.1)
+    $ErrorActionPreference = "Continue"
     $output = (& $shell @args 2>&1 | Out-String)
-    return [pscustomobject]@{ Output = $output; Exit = $LASTEXITCODE; Summary = [System.IO.File]::ReadAllText($summaryFile) }
+    # o pwsh parte as mensagens de erro longas em varias linhas ("    | ..."): juntas numa so, para as procurar
+    $flat = $output -replace '\s*\r?\n\s*(\|\s*)?', ' '
+    return [pscustomobject]@{ Output = $output; Flat = $flat; Exit = $LASTEXITCODE; Summary = [System.IO.File]::ReadAllText($summaryFile) }
 }
 
 function Get-ResultScenarios($State) {
@@ -122,6 +127,7 @@ try {
     Check ($r.Summary -match "Tests criados: \[SCRUM-" -and $r.Summary -match "Test Execution: \[SCRUM-999\]" -and $r.Summary -match "Sprint: Sprint de teste") "resumo: Tests criados, Test Execution e sprint"
     Check ($r.Summary -match "Cenarios ligados aos seus Tests: 12" -and $r.Summary -match "Missing here") "resumo: cenarios ligados e os que ficaram sem Test"
     Check ($r.Summary -match "SCRUM-14.*Old renamed name") "resumo: Test sem cenario (renomeado)"
+    Check ($r.Output -match "Confirmado no Xray: SCRUM-999 tem os 10 Tests enviados" -and $r.Summary -match "Confirmado no Xray: 10 Tests") "confirma no Xray os 10 Tests enviados (12 resultados, um Outline de 3 linhas)"
     Check ($r.Output -notmatch [regex]::Escape($secret) -and $r.Summary -notmatch [regex]::Escape($secret)) "nenhum segredo nos logs nem no resumo"
 
     Write-Host "3. Segunda corrida: nao volta a criar nada"
@@ -162,6 +168,35 @@ try {
     $r = Invoke-Import @()
     $s = Get-MockState
     Check (@($s.feature_imports).Count -eq 0 -and (Get-ResultScenarios $s).Count -eq 5) "so importa os 5 resultados que ja tem Test"
+
+    Write-Host "8. O Xray esta em baixo ao receber os resultados"
+    Reset-Mock "down"
+    $r = Invoke-Import @()
+    Check ($r.Exit -ne 0) "termina com erro (o job fica vermelho)"
+    Check ($r.Flat -match "O Xray recusou os resultados \(HTTP 503\)") "diz porque falhou"
+    Check ($r.Output -notmatch [regex]::Escape($secret)) "nenhum segredo nos logs"
+
+    Write-Host "9. A Test Execution fica sem todos os resultados"
+    Reset-Mock "lose"
+    $r = Invoke-Import @()
+    Check ($r.Exit -ne 0) "termina com erro"
+    Check ($r.Flat -match "A Test Execution SCRUM-999 tem 4 Tests no Xray, mas foram enviados resultados de 5") "diz quantos Tests faltam"
+
+    Write-Host "10. O Xray aceita os resultados mas nao devolve a Test Execution"
+    Reset-Mock "nokey"
+    $r = Invoke-Import @()
+    Check ($r.Exit -ne 0) "termina com erro"
+    Check ($r.Flat -match "sem a chave da Test Execution") "diz porque falhou"
+
+    Write-Host "11. Nenhum cenario tem Test: nada chega ao Xray"
+    $noTests = $initialState.Clone()
+    $noTests.tests = @()
+    $noTests.mode = "ok"
+    Invoke-RestMethod -Method Post -Uri "$base/__reset" -ContentType "application/json" -Body ($noTests | ConvertTo-Json -Depth 10) | Out-Null
+    $r = Invoke-Import @()
+    $s = Get-MockState
+    Check ($r.Exit -ne 0) "termina com erro"
+    Check (@($s.result_imports).Count -eq 0) "nao cria nenhuma Test Execution"
 } finally {
     Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
@@ -172,3 +207,5 @@ if ($failures -gt 0) {
     exit 1
 }
 Write-Host "Todas as verificacoes passaram." -ForegroundColor Green
+# explicito: o ultimo processo dos testes falha de proposito, e o pwsh do CI sairia com o seu $LASTEXITCODE
+exit 0

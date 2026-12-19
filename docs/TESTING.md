@@ -178,7 +178,7 @@ The jobs run at the same time, except `e2e`, which waits only for `lint` (second
 | `dependency-check` | OWASP Dependency-Check (`dependency-check-maven`) | PRs and pushes to `dev` or `main` |
 | `container-scan` | Builds the backend, simulator, web UI and Keycloak images and scans them with Trivy | PRs and pushes to `dev` or `main` |
 | `xray-script-test` | Tests of the Xray import script | PRs and pushes to `dev` or `main` |
-| `xray-import` | Cucumber results into Xray; only warns when Xray or Jira are down | Pushes to `dev` or `main` (a manual run is a dry run) |
+| `xray-import` | Cucumber results into Xray; fails when they do not reach Xray (no other job waits for it) | Pushes to `dev` or `main` (a manual run is a dry run) |
 | `e2e` | Playwright against Docker Compose, with the broker and the fleet simulator; publishes `e2e-reports` (Failsafe reports and failure traces) | PRs and pushes to `dev` or `main`, and manual runs |
 | `publish-images` | Builds and pushes `backend`, `frontend` and `keycloak` images to GHCR (`sha-<commit>`, `latest`) | Pushes to `main` after all quality and security checks pass |
 
@@ -214,6 +214,9 @@ Sonar runs only on pull requests and `main` because the SonarCloud plan analyses
 - Cucumber writes `target/cucumber-reports/cucumber.json` (set in `src/test/resources/junit-platform.properties`).
 - On pushes to `dev` or `main`, CI imports it with `projI/import-to-xray.ps1` (secrets `XRAY_CLIENT_ID`, `XRAY_CLIENT_SECRET`, `JIRA_EMAIL`, `JIRA_API_TOKEN`).
 - The script finds each scenario's Test by name and linked story, tags the results (`@TEST_SCRUM-123`), creates a Test Execution `CI #<run number> - <active sprint>` and moves it to the active sprint of Jira board 1.
+- After the import, it reads the Test Execution back from Xray (GraphQL) and checks that it has one result per Test sent, trying again for about 30 seconds while Xray indexes it.
+- The `xray-import` job fails when the results do not reach Xray: missing secrets or `cucumber.json` (after a build that passed), Xray down, the import refused, no scenario with a Test, or a Test Execution with fewer Tests than sent. So a green job means the results are in Xray. It never fails the tests, and no other job waits for it.
+- What only warns: Tests that could not be created, scenarios left out without exactly one Test, and the move to the sprint. Read the job summary.
 
 ### Creating missing Tests (`-CreateMissingTests`)
 

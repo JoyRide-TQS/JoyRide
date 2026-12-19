@@ -12,7 +12,8 @@
 #   xray-script-test  tests of projI/import-to-xray.ps1 against an imitation of Xray and Jira
 #   e2e               Playwright end-to-end tests of the web UI against the Docker Compose stack
 # Push to dev or main only (a manual run only does a dry run of it):
-#   xray-import       Cucumber results imported into Xray, in the active Jira sprint (never fails the run)
+#   xray-import       Cucumber results imported into Xray, in the active Jira sprint (fails when they do not
+#                     reach Xray; the tests and publish-images do not wait for it)
 # Push to main only (after all quality and security jobs pass):
 #   publish-images    builds and pushes backend, frontend and keycloak images to GHCR (sha-<commit> and latest)
 #
@@ -143,7 +144,11 @@ jobs:
   # One import at a time (concurrency), so two pushes never create the same Tests twice.
   # Push to dev or main only: one Test Execution per push (each merged pull request), none for pull
   # requests (whose runs from forks have no secrets). It also runs when tests failed, so that the
-  # failures reach Xray. Xray or Jira being down leaves a warning and never fails the run.
+  # failures reach Xray.
+  # The job fails (SCRUM-454) when the results do not reach Xray: missing secrets or reports, Xray
+  # down, the import refused, or a Test Execution without one result per Test sent (the script checks
+  # it in Xray after the import). So a green job means the results are in Xray. No other job waits
+  # for it: the tests, the quality gate and publish-images are not affected.
   # A manual run (workflow_dispatch) only does a dry run: it checks the secrets, the active sprint
   # and the Test of each scenario, and creates nothing in Xray or Jira.
   xray-import:
@@ -162,6 +167,7 @@ jobs:
       # The reports uploaded by the build job, cucumber-reports/cucumber.json among them.
       - name: Download the test reports
         id: reports
+        if: needs.build.result != 'skipped'
         continue-on-error: true
         uses: actions/download-artifact@v8
         with:
@@ -169,9 +175,6 @@ jobs:
           path: test-reports
 
       - name: Import the results into Xray and move them to the active sprint
-        id: xray
-        if: steps.reports.outcome == 'success'
-        continue-on-error: true
         shell: pwsh
         env:
           XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
@@ -181,23 +184,33 @@ jobs:
           XRAY_PROJECT_KEY: ${{ vars.XRAY_PROJECT_KEY || 'SCRUM' }}
           JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL || 'https://joyride-tqs.atlassian.net' }}
           JIRA_BOARD_ID: ${{ vars.JIRA_BOARD_ID || '1' }}
+          BUILD_RESULT: ${{ needs.build.result }}
         run: |
-          $results = Get-ChildItem -Path test-reports -Recurse -Filter cucumber.json | Select-Object -First 1
+          $dryRun = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'
+          $results = $null
+          if (Test-Path test-reports) {
+            $results = Get-ChildItem -Path test-reports -Recurse -Filter cucumber.json | Select-Object -First 1
+          }
           if (-not $results -or $results.Length -eq 0) {
-            Write-Host "::notice::No Cucumber results in this run; nothing to import into Xray."
-            exit 0
+            # A build that failed before the Cucumber scenarios ran is already red: nothing to import.
+            if ($dryRun -or $env:BUILD_RESULT -ne 'success') {
+              Write-Host "::notice::No Cucumber results in this run (build: $env:BUILD_RESULT); nothing to import into Xray."
+              exit 0
+            }
+            Write-Host "::error::The build passed but its Cucumber results (cucumber.json in test-reports) are missing; nothing reached Xray."
+            exit 1
           }
           if (-not $env:XRAY_CLIENT_ID -or -not $env:XRAY_CLIENT_SECRET) {
-            Write-Host "::warning::XRAY_CLIENT_ID and XRAY_CLIENT_SECRET are not set; the results were not imported into Xray."
-            exit 0
+            if ($dryRun) {
+              Write-Host "::warning::XRAY_CLIENT_ID and XRAY_CLIENT_SECRET are not set; the dry run cannot check the Tests."
+            } else {
+              Write-Host "::error::XRAY_CLIENT_ID and XRAY_CLIENT_SECRET must be set as repository secrets; the results were not imported into Xray."
+              exit 1
+            }
           }
           ./projI/import-to-xray.ps1 -OnlyResults -CreateMissingTests -CucumberJson $results.FullName -ProjectKey $env:XRAY_PROJECT_KEY `
             -JiraBaseUrl $env:JIRA_BASE_URL -BoardId $env:JIRA_BOARD_ID -SummaryPrefix "CI #$env:GITHUB_RUN_NUMBER" `
-            -DryRun:($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch')
-
-      - name: Warn that the results did not reach Xray
-        if: steps.reports.outcome == 'failure' || steps.xray.outcome == 'failure'
-        run: echo "::warning::The Cucumber results of this run were not imported into Xray (see the steps above). The tests and the quality gate are not affected."
+            -DryRun:$dryRun
 
   # Tests of projI/import-to-xray.ps1 (projI/xray-import-test): the real script against an
   # imitation of Xray and Jira (mock_xray.py) with synthetic features. No secrets, nothing real.
