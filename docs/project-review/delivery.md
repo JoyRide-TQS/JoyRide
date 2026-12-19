@@ -37,13 +37,13 @@ Steps: in `projI/frontend`, run `npm audit`.
 
 | Check | What the reports say | What exists |
 |---|---|---|
-| Pairwise tests of BR9 and BR16 | "Done" in the manual's table, "Planned" in its section 5.5 | None. Both rules have boundary tests, but no generated combinations |
+| Pairwise tests of BR9 and BR16 | "Done" in the manual's table, "Planned" in its section 5.5 | When reviewed, none, only boundary tests. Added by SCRUM-450 |
 | Accessibility with axe-core | Planned | None; axe-core is not a dependency |
 | SLO2 at 10 readings per second | k6 or a simulator run | A metric and an alert; no run at that rate. The simulator it needed now exists |
 | SLO6, paid within 3 s in 95% of cases | Verified by integration tests | The tests check the result, not the time. There is no metric |
 
-- **Recommendation:** do accessibility first, as NFR9 is a requirement, in the Playwright journeys. Write the pairwise tests or set T7 back to "Planned". Measure SLO2 and SLO6, or say in the reports that they are not measured.
-- **Follow-up tickets:** "Check the accessibility of the tourist pages", "Add pairwise tests for BR9 and BR16", "Measure SLO2 and SLO6"
+- **Recommendation:** do accessibility first, as NFR9 is a requirement, in the Playwright journeys. Measure SLO2 and SLO6, or say in the reports that they are not measured.
+- **Follow-up tickets:** "Check the accessibility of the tourist pages", "Add pairwise tests for BR9 and BR16" (SCRUM-450), "Measure SLO2 and SLO6"
 
 ## REV-12 Nine operator controllers have no role check
 

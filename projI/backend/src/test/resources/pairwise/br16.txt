@@ -1,0 +1,7 @@
+# BR16: the refund of a cancelled booking depends on the time before the trip.
+# Pairwise model, in PICT's format. Cases: CancellationServiceTest.RefundPairwise.
+# Unpaid bookings are left out: they always give 0% and would hide the other values. They have their own tests.
+
+Notice:      PT24H, PT23H59M, PT2H, PT1H59M
+Cancelled:   SINGLE_TRIP, ONE_TRIP_OF_ITINERARY, WHOLE_ITINERARY
+Rescheduled: true, false

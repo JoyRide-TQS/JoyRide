@@ -563,6 +563,85 @@ class CancellationServiceTest {
         }
     }
 
+    /**
+     * BR16, pairwise: the 12 cases of the three tests cover every pair of values of {@code pairwise/br16.txt} (of 24
+     * combinations): the time before the trip, what is cancelled (one test each) and whether the operator rescheduled
+     * the trip (then 100%, SCRUM-55 AC4). The booking costs 20.00; the itinerary's other trip costs 10.00 and leaves in
+     * three days.
+     */
+    @Nested
+    class RefundPairwise {
+
+        @ParameterizedTest(name = "{0} before the trip, rescheduled {1}: {2}% ({3})")
+        @CsvSource({
+            "PT24H,    false, 100, 20.00",
+            "PT23H59M, false,  50, 10.00",
+            "PT2H,     true,  100, 20.00",
+            "PT1H59M,  false,   0,  0.00"
+        })
+        void aSingleTrip(Duration beforeTheTrip, boolean rescheduled, int percent, BigDecimal refund) {
+            Booking booking = mine(paidAndMaybeRescheduled(beforeTheTrip, rescheduled));
+            paidWith(booking);
+
+            CancellationResponse response = service.cancelBooking(booking.getId());
+
+            assertThat(response.bookings()).containsExactly(cancelled(booking, percent, refund));
+            assertThat(response.totalRefund()).isEqualByComparingTo(refund);
+        }
+
+        @ParameterizedTest(name = "{0} before the trip, rescheduled {1}: {2}% ({3})")
+        @CsvSource({
+            "PT24H,    true,  100, 20.00",
+            "PT23H59M, false,  50, 10.00",
+            "PT2H,     false,  50, 10.00",
+            "PT1H59M,  true,  100, 20.00"
+        })
+        void oneTripOfAnItinerary(Duration beforeTheTrip, boolean rescheduled, int percent, BigDecimal refund) {
+            Booking booking = mine(paidAndMaybeRescheduled(beforeTheTrip, rescheduled));
+            Booking other = paid("10.00", IN_THREE_DAYS);
+            itsBookings(itinerary(ItineraryState.BOOKED), booking, other);
+            paidWith(booking, other);
+
+            CancellationResponse response = service.cancelBooking(booking.getId());
+
+            assertThat(response.bookings()).containsExactly(cancelled(booking, percent, refund));
+            assertThat(response.totalRefund()).as("only that trip").isEqualByComparingTo(refund);
+            assertThat(stateOf(other)).isEqualTo(BookingState.CONFIRMED);
+        }
+
+        @ParameterizedTest(name = "{0} before the trip, rescheduled {1}: {2}% ({3}), {4} with the other trip")
+        @CsvSource({
+            "PT24H,    false, 100, 20.00, 30.00",
+            "PT23H59M, true,  100, 20.00, 30.00",
+            "PT2H,     false,  50, 10.00, 20.00",
+            "PT1H59M,  false,   0,  0.00, 10.00"
+        })
+        void aWholeItinerary(Duration beforeTheTrip, boolean rescheduled, int percent, BigDecimal refund,
+                BigDecimal total) {
+            Itinerary itinerary = itinerary(ItineraryState.BOOKED);
+            Booking booking = paidAndMaybeRescheduled(beforeTheTrip, rescheduled);
+            Booking other = paid("10.00", IN_THREE_DAYS);
+            itsBookings(itinerary, booking, other);
+            paidWith(booking, other);
+
+            CancellationResponse response = service.cancelItinerary(itinerary.getId());
+
+            assertThat(response.bookings()).containsExactlyInAnyOrder(cancelled(booking, percent, refund),
+                    cancelled(other, 100, new BigDecimal("10.00")));
+            assertThat(response.totalRefund()).isEqualByComparingTo(total);
+        }
+
+        private static Booking paidAndMaybeRescheduled(Duration departsIn, boolean rescheduled) {
+            Booking booking = paid("20.00", departsIn);
+            booking.setRescheduledAt(rescheduled ? NOW.minus(Duration.ofDays(1)) : null);
+            return booking;
+        }
+
+        private static CancelledBooking cancelled(Booking booking, int percent, BigDecimal refund) {
+            return new CancelledBooking(booking.getId(), BookingState.CANCELLED, percent, refund);
+        }
+    }
+
     // ----- Helpers -----
 
     /** An unpaid booking of one seat, made a minute ago (within its 15 minutes to pay), on a trip leaving then. */

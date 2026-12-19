@@ -66,7 +66,7 @@ Then update [Open differences](../BUSINESS-RULES.md#open-differences): BR13, BR2
 
 | Section | The manual says | What exists |
 |---|---|---|
-| 1, T7 and 5.5 | Pairwise "Done" in the table, "Planned" in 5.5 | No pairwise tests ([REV-11](delivery.md#rev-11-planned-tests-do-not-exist)) |
+| 1, T7 and 5.5 | Pairwise "Done" in the table, "Planned" in 5.5 | When reviewed, no pairwise tests. Tests added and manual corrected by SCRUM-450 ([REV-11](delivery.md#rev-11-planned-tests-do-not-exist)) |
 | 1, D5 | "-------" | The legend has no such status: use "Not adopted" |
 | 1, T4 and 5.3 | Three end-to-end journeys | Five, with two of the vehicles' telemetry |
 | 1, T6 and 5.1 | TDD "Planned", but required for five rules; missed once | For BR13 (SCRUM-60), the rules and their tests are in the same commit (`2f72ba8`), so the history does not show the cycle. BR19 and BR22 were never implemented |

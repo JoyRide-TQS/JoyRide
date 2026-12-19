@@ -18,14 +18,14 @@ The specification's current numbers, with the number the repository uses (code, 
 | BR6 | BR6 | Trip capacity within the vehicle's seats | OK |
 | BR7 | BR7 | Available vehicle with enough energy | Partial: [REV-01](product.md#rev-01-electric-vehicles-cannot-be-assigned-on-the-deployed-platform), [REV-05](product.md#rev-05-the-default-minimum-energy-level-is-30-not-20) |
 | BR8 | BR8 | No overlapping assignments | OK |
-| BR9 | BR9 | Valid licence of the right category | OK; no pairwise tests ([REV-11](delivery.md#rev-11-planned-tests-do-not-exist)) |
+| BR9 | BR9 | Valid licence of the right category | OK; pairwise tests added by SCRUM-450 ([REV-11](delivery.md#rev-11-planned-tests-do-not-exist)) |
 | BR10 | BR10 | Capacity not below the seats booked | OK |
 | BR11 | BR11 | Never oversold | OK |
 | BR12 | BR12 | Booking cutoff | OK |
 | BR13 | BR13 | Itinerary gap, 10 trips, 5 days | OK: the specification now has the 5 days, so this is no longer an open difference |
 | BR14 | BR14 | Itinerary booked all at once | OK |
 | BR15 | BR15 | Time to pay | OK; texts in [REV-07](product.md#rev-07-texts-always-say-15-minutes-to-pay) |
-| BR16 | BR16 | Refund by time before the trip | OK; no pairwise tests ([REV-11](delivery.md#rev-11-planned-tests-do-not-exist)) |
+| BR16 | BR16 | Refund by time before the trip | OK; pairwise tests added by SCRUM-450 ([REV-11](delivery.md#rev-11-planned-tests-do-not-exist)) |
 | BR17 | BR17 | Full refund when the operator cancels | OK |
 | BR18 | BR23 | Damage withheld from a deposit | Missing: [REV-04](product.md#rev-04-kart-rentals-and-payment-in-person-do-not-exist) |
 | BR19 | BR24 | Confirmed only after Stripe reports success | Partial: [REV-02](product.md#rev-02-a-started-payment-keeps-its-old-amount-when-seats-are-added), [REV-08](product.md#rev-08-a-payment-confirmed-while-the-trip-starts-may-be-lost) |
@@ -106,7 +106,7 @@ The specification's current numbers, with the number the repository uses (code, 
 | T1, T2, T3, T5, T10 | Done | OK |
 | T4 (end-to-end) | Done | OK: five journeys, not three ([REV-16](reports.md#rev-16-quality-manual-statements-to-correct)) |
 | T6 (TDD) | Planned | Partial: the order shows in SCRUM-56 and SCRUM-70, not in SCRUM-60 ([REV-16](reports.md#rev-16-quality-manual-statements-to-correct)) |
-| T7 (pairwise) | Done | Wrong: there are none ([REV-11](delivery.md#rev-11-planned-tests-do-not-exist)) |
+| T7 (pairwise) | Done | Wrong when reviewed; added by SCRUM-450 ([REV-11](delivery.md#rev-11-planned-tests-do-not-exist)) |
 | T8 (accessibility) | Planned | Missing ([REV-11](delivery.md#rev-11-planned-tests-do-not-exist)) |
 | T9, D5 | Not adopted / "-------" | D5 needs a status ([REV-16](reports.md#rev-16-quality-manual-statements-to-correct)) |
 | Q1, Q3, Q5 | Done | OK |

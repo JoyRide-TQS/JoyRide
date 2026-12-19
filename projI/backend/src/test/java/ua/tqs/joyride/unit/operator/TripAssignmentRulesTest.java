@@ -7,7 +7,9 @@ import static ua.tqs.joyride.unit.support.TestEntities.withId;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -231,6 +233,43 @@ class TripAssignmentRulesTest {
 
             assertThat(TripAssignmentRules.expiryProblem(driver(LocalDate.of(2026, 12, 2), LicenceCategory.D), trip))
                     .isPresent();
+        }
+    }
+
+    /**
+     * BR9, pairwise: the 12 cases cover every pair of values of {@code pairwise/br9.txt} (of 108 combinations). The
+     * category and the expiry are checked apart, so one problem never hides the other.
+     */
+    @Nested
+    class LicencePairwise {
+
+        @ParameterizedTest(name = "requires {0}, holds {1} until {2}, trip ends {3}: wrong category {4}, expired {5}")
+        @CsvSource({
+            "B,    B,    2026-07-01, 2026-07-01T23:30:00Z, false, true",
+            "B,    B+D,  2026-12-02, 2026-12-02T17:30:00Z, false, false",
+            "B,    BOAT, 2030-12-31, 2026-12-03T10:00:00Z, true,  false",
+            "B,    D,    2030-12-31, 2026-12-03T10:00:00Z, true,  false",
+            "BOAT, B,    2026-12-03, 2026-12-03T10:00:00Z, true,  false",
+            "BOAT, B+D,  2030-12-31, 2026-07-01T23:30:00Z, true,  false",
+            "BOAT, BOAT, 2026-07-02, 2026-07-01T23:30:00Z, false, false",
+            "BOAT, D,    2026-12-01, 2026-12-02T17:30:00Z, true,  true",
+            "D,    B,    2030-12-31, 2026-12-02T17:30:00Z, true,  false",
+            "D,    B+D,  2026-12-02, 2026-12-03T10:00:00Z, false, true",
+            "D,    BOAT, 2026-12-01, 2026-12-02T17:30:00Z, true,  true",
+            "D,    D,    2026-07-02, 2026-07-01T23:30:00Z, false, false"
+        })
+        void theLicenceMustHaveTheCategoryAndBeValidUntilTheTripEnds(LicenceCategory required, String held,
+                LocalDate expiry, Instant tripEnds, boolean wrongCategory, boolean expired) {
+            Driver driver = driver(expiry, required);
+            driver.setLicenceCategories(Arrays.stream(held.split("\\+"))
+                    .map(LicenceCategory::valueOf).collect(Collectors.toSet()));
+            vehicle.setLicenceCategory(required);
+            trip.setScheduledEnd(tripEnds);
+
+            assertThat(TripAssignmentRules.licenceProblem(driver, vehicle).isPresent())
+                    .as("wrong category").isEqualTo(wrongCategory);
+            assertThat(TripAssignmentRules.expiryProblem(driver, trip).isPresent())
+                    .as("expired").isEqualTo(expired);
         }
     }
 
