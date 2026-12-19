@@ -21,11 +21,37 @@ It is built for tourists who want to plan their trip easily, and for companies t
 | Resource | Link |
 | :--- | :--- |
 | Jira backlog | [SCRUM board](https://joyride-tqs.atlassian.net/jira/software/projects/SCRUM/boards/1) |
-| Related repositories | None |
-| API documentation | [Swagger UI (local)](http://localhost/swagger/) |
+| CI/CD pipelines | [GitHub Actions](https://github.com/JoyRide-TQS/JoyRide/actions) |
 | Static analysis dashboard | [SonarQube Cloud](https://sonarcloud.io/project/overview?id=JoyRide-TQS_JoyRide) |
-| Observability dashboard | _To be added_ |
-| Deployed application | _To be added_ |
+| Related repositories | None |
+
+### Deployed
+
+Reachable only from the University's network or VPN. Production runs the `main` branch and staging runs `dev`. The certificate is signed by the team's own CA, so the browser shows a warning on the first visit to each address: accept it to continue.
+
+| Resource | Production | Staging |
+| :--- | :--- | :--- |
+| Web application | [deti-tqs-11.ua.pt](https://deti-tqs-11.ua.pt/) | [deti-tqs-11.ua.pt:8443](https://deti-tqs-11.ua.pt:8443/) |
+| API documentation (Swagger UI) | [deti-tqs-11.ua.pt/swagger](https://deti-tqs-11.ua.pt/swagger/) | [deti-tqs-11.ua.pt:8443/swagger](https://deti-tqs-11.ua.pt:8443/swagger/) |
+| OpenAPI document | [deti-tqs-11.ua.pt/v3/api-docsOpen](https://deti-tqs-11.ua.pt/v3/api-docs) | [deti-tqs-11.ua.pt:8443/v3/api-docs](https://deti-tqs-11.ua.pt:8443/v3/api-docs) |
+| Observability dashboard (Grafana, needs login) | [https://deti-tqs-11.ua.pt/grafana](https://deti-tqs-11.ua.pt/grafana/d/joyride-overview) | [https://deti-tqs-11.ua.pt:8443/grafana](https://deti-tqs-11.ua.pt:8443/grafana/d/joyride-overview) |
+
+Prometheus, Loki, RabbitMQ and Keycloak's admin console are not exposed in the deployed environments; metrics and logs are available in Grafana. See the [deployment guide](projI/deploy/README.md).
+
+### Local
+
+Available after starting the stack with Docker Compose (see [Running the whole application](docs/DEVELOPMENT.md#running-the-whole-application)). The addresses use the default ports; the credentials are the ones set in `projI/.env`.
+
+| Resource | Link |
+| :--- | :--- |
+| Web application | [localhost](http://localhost/) |
+| API documentation (Swagger UI) | [localhost/swagger](http://localhost/swagger/) |
+| OpenAPI document | [localhost/v3/api-docs](http://localhost/v3/api-docs) |
+| Observability dashboard (Grafana, needs login) | [localhost/grafana](http://localhost/grafana/d/joyride-overview) |
+| Metrics and alert rules (Prometheus) | [localhost:9090](http://localhost:9090) |
+| Keycloak admin console (needs login) | [localhost/auth/admin](http://localhost/auth/admin/) |
+| Message broker (RabbitMQ management, needs login) | [localhost:15672](http://localhost:15672) |
+| Static analysis (local SonarQube, needs login) | [localhost:9000](http://localhost:9000) |
 
 ### Project documents
 
