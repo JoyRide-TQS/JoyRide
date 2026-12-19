@@ -1,8 +1,10 @@
 *guidelines.pdf
 *TQS26- Group project assignment guidelines.docx
 
-# Local environment secrets (projI/.env and the deployed platform's projI/deploy/.env)
+# Local environment secrets (projI/.env and the deployed platform's projI/deploy/.env*)
 .env
+.env.*
+!.env*.example
 # TLS certificate and keys of the deployed platform, created on the VM (projI/deploy/scripts/create-certificate.sh)
 projI/deploy/certs/
 .vscode

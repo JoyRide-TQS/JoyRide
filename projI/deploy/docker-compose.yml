@@ -1,8 +1,8 @@
 # The deployed platform (deti-tqs-11.ua.pt): one Docker Compose project per environment, all settings from its .env
-# (see .env.example and README.md). Today there is one environment, project "joyride":
-#   docker compose -p joyride --env-file .env up -d --build
-# A second environment (e.g. staging) only needs another .env, with its own JOYRIDE_PUBLIC_URL and ports, and another
-# project name: nothing here is named per environment (no container_name; volumes and networks get the project prefix).
+# (see .env.example, .env.staging.example and README.md). Nothing here is named per environment (no container_name;
+# volumes and networks get the project prefix):
+#   production (main): docker compose -p joyride --env-file .env up -d --no-build          (ports 80 / 443)
+#   staging    (dev):  docker compose -p joyride-staging --env-file .env up -d --no-build  (ports 8080 / 8443)
 #
 # The proxy (nginx) is the only service with published ports. Everything else is reached through it (/, /api, /auth, /grafana, /swagger)
 # or only inside the Docker networks:

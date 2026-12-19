@@ -159,7 +159,7 @@ Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY
 ### Safeguards
 
 - The repository is private, so outside users cannot fork it or open pull requests that reach the runner.
-- `cd.yml` runs only on `workflow_run` (evaluated from `main`) after `CI` finishes with `conclusion == 'success'` on a `push` to `main`, verifies `<head_sha>` is still the tip of `origin/main`, and uses `permissions: contents: read, packages: read` with only `GITHUB_TOKEN`.
+- `cd.yml` runs only on `workflow_run` (evaluated from `main`) after `CI` finishes with `conclusion == 'success'` on a `push` to `dev` (staging) or `main` (production), verifies `<head_sha>` is still the tip of `origin/<branch>`, keeps each environment's checkout, `.env`, volumes and backups separate, and uses `permissions: contents: read, packages: read` with only `GITHUB_TOKEN`.
 - `runner-test.yml` checks `if: github.ref == 'refs/heads/main'` on manual `workflow_dispatch`, uses `permissions: {}`, and checks `.env` with `ls -l` without ever printing its contents.
 
 ### Open risks
