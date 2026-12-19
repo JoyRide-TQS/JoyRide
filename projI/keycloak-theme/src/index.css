@@ -7,6 +7,8 @@
   /* Colours of the JoyRide logo: text-brand-navy, bg-brand-orange, ... */
   --color-brand-yellow: #ffc83a;
   --color-brand-orange: #f59e1b;
+  /* Orange text on a light background: the logo's orange is too light to read there (SCRUM-451) */
+  --color-brand-orange-dark: #b45309;
   --color-brand-navy: #16243f;
 }
 
@@ -180,7 +182,7 @@
 /* Elements of Keycloak's pages that have no class of their own */
 @layer base {
   a {
-    @apply font-medium text-brand-navy underline-offset-4 hover:text-brand-orange hover:underline;
+    @apply font-medium text-brand-navy underline-offset-4 hover:text-brand-orange-dark hover:underline;
   }
 
   /* The login form has no kcFormClass, so space its fields here (the sign-up form gets space-y-4 from kcFormClass) */
@@ -208,7 +210,7 @@
 
   #kc-register-form #kc-form-options a:hover strong,
   #kc-register-form #kc-form-options a:focus-visible strong {
-    @apply text-brand-orange underline;
+    @apply text-brand-orange-dark underline;
   }
 
   #kc-page-title {
@@ -216,7 +218,7 @@
   }
 
   .required {
-    @apply text-brand-orange;
+    @apply text-brand-orange-dark;
   }
 
   /* Messages at the top of the card: Keycloak adds alert-<type> next to kcAlertClass */

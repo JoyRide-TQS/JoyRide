@@ -166,7 +166,7 @@ export function AccountsPage() {
                       </td>
                       <td className="px-5 py-4">
                         <span className="flex flex-wrap gap-1.5">
-                          {account.roles.length === 0 && <span className="text-gray-400">None</span>}
+                          {account.roles.length === 0 && <span className="text-gray-500">None</span>}
                           {account.roles.map((role) => (
                             <span key={role} className="bg-brand-yellow/25 px-2 py-0.5 text-xs font-semibold text-brand-navy">
                               {ROLE_LABELS[role]}

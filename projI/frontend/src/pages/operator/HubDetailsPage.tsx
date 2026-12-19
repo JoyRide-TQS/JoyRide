@@ -122,7 +122,7 @@ function HubView({ hub }: { hub: Hub }) {
             {stored && (
               <>
                 <p className="mt-2 text-sm text-gray-600">
-                  <span className={`font-semibold ${full ? 'text-brand-orange' : 'text-brand-navy'}`}>
+                  <span className={`font-semibold ${full ? 'text-brand-orange-dark' : 'text-brand-navy'}`}>
                     {stored.length}
                   </span>{' '}
                   of {hub.maxVehicles} places taken

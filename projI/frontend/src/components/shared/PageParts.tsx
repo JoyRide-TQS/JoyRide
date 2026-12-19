@@ -7,7 +7,7 @@ export function PageHeader({ eyebrow, title, children }: { eyebrow: string; titl
   return (
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <p className="font-semibold text-brand-orange">{eyebrow}</p>
+        <p className="font-semibold text-brand-orange-dark">{eyebrow}</p>
         <h1 className="mt-1 text-3xl leading-tight font-bold text-brand-navy sm:text-4xl">{title}</h1>
       </div>
       {children}

@@ -26,7 +26,7 @@ export function ItineraryCard({ item, onCancel, cancelling, onReport }: Itinerar
     <article className="border border-gray-200 bg-white p-5">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div>
-          <p className="text-xs font-semibold tracking-widest text-brand-orange uppercase">Itinerary</p>
+          <p className="text-xs font-semibold tracking-widest text-brand-orange-dark uppercase">Itinerary</p>
           <h3 className="mt-0.5 font-semibold text-brand-navy">
             {tripCount} {tripCount === 1 ? 'trip' : 'trips'} · {seatsLabel(first.seats)}
           </h3>

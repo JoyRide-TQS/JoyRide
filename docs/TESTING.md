@@ -2,7 +2,7 @@
 
 Rules here must stay consistent with the QA Manual. Items marked *(planned)* do not exist yet.
 
-**On this page:** [Test levels](#test-levels) · [Writing tests](#writing-and-designing-tests) · [Quality and exploratory](#quality-gate-failures-and-exploratory-testing) · [Commands](#commands) · [Test doubles](#test-doubles) · [Coverage](#coverage-and-quality-gate) · [Flaky tests](#flaky-tests) · [SLOs](#service-level-objectives-and-telemetry) · [Load tests](#load-tests) · [Rule coverage](#test-coverage-of-business-rules) · [CI](#ci) · [Cucumber and Xray](#cucumber-and-xray)
+**On this page:** [Test levels](#test-levels) · [Writing tests](#writing-and-designing-tests) · [Quality and exploratory](#quality-gate-failures-and-exploratory-testing) · [Commands](#commands) · [Accessibility](#accessibility-checks) · [Test doubles](#test-doubles) · [Coverage](#coverage-and-quality-gate) · [Flaky tests](#flaky-tests) · [SLOs](#service-level-objectives-and-telemetry) · [Load tests](#load-tests) · [Rule coverage](#test-coverage-of-business-rules) · [CI](#ci) · [Cucumber and Xray](#cucumber-and-xray)
 
 The rules that always apply to tests are in [AGENTS.md](../AGENTS.md#tests). Fix failing tests and quality gate issues until the whole suite is green.
 
@@ -50,6 +50,21 @@ Run Maven from `projI/backend/`. Integration tests need Docker.
   `./mvnw -Pe2e test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install chromium"`
 - Web UI, from `projI/frontend/`: `npm run lint`, `npm run typecheck` and `npm test`. CI does not run them yet *(planned)*.
 - Load tests: `docker compose --profile loadtest run --rm k6 run <script>.js` in `projI/`; see [Load tests](#load-tests).
+
+## Accessibility checks
+
+`AccessibilityE2EIT` opens the main pages, with data in them, and checks them with axe-core (NFR9, SCRUM-451). It runs with the other end-to-end tests, also in CI.
+
+| Who | Pages |
+|---|---|
+| Tourist (NFR9) | Home, login, sign-up, trip search, trip details, itinerary, cart, payment (before and after it is confirmed), My bookings |
+| Operator | Dashboard, trips, the form to create a trip, vehicles, maintenance, hubs, drivers |
+| Admin | Companies, accounts, system health |
+
+- A problem of `serious` or `critical` impact fails the test. `moderate` and `minor` ones are only logged.
+- A rule that crashed also fails the test, as it checked nothing. The drawing of the maps (Leaflet's tiles and markers) is left out for that reason.
+- Never disable a rule to make the test pass: fix the page.
+- axe-core finds only part of the problems. It does not judge, for example, whether using the keyboard makes sense.
 
 ## Test doubles
 

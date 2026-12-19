@@ -95,7 +95,7 @@ class TripTelemetryJourneyE2EIT extends BaseE2EIT {
         // The tourist sees it under way, with the vehicle on a map
         assertThat(tourist.bookingsSection()).containsText("Under way since", SIMULATOR_WAIT);
         assertThat(tourist.bookingsSection()).containsText("Vehicle position updated", SIMULATOR_WAIT);
-        assertThat(tourist.bookingsSection().getByRole(com.microsoft.playwright.options.AriaRole.IMG,
+        assertThat(tourist.bookingsSection().getByRole(com.microsoft.playwright.options.AriaRole.GROUP,
                 new Locator.GetByRoleOptions().setName("Where the vehicle of " + trip.title() + " is now")))
                 .isVisible();
 

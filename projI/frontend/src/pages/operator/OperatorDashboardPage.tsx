@@ -48,7 +48,7 @@ export function OperatorDashboardPage() {
     <div className="mx-auto max-w-[100rem] px-6 py-10 lg:px-16">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-semibold text-brand-orange">{formatLongDay(now)}</p>
+          <p className="font-semibold text-brand-orange-dark">{formatLongDay(now)}</p>
           <h1 className="mt-1 text-3xl leading-tight font-bold text-brand-navy sm:text-4xl">
             {greeting(now)}
           </h1>

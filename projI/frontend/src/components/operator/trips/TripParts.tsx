@@ -48,7 +48,7 @@ interface CourseListProps {
 
 /** The stops in order on a vertical line: departure and arrival in orange, the stops between in navy. */
 export function CourseList({ stops, showAll = false, showCoordinates = false }: CourseListProps) {
-  if (stops.length === 0) return <p className="my-4 text-sm text-gray-400">No route</p>
+  if (stops.length === 0) return <p className="my-4 text-sm text-gray-500">No route</p>
   const shown: (RouteStop | number)[] =
     showAll || stops.length <= MAX_STOPS_SHOWN ? stops : [stops[0], stops.length - 2, stops[stops.length - 1]]
   return (
@@ -63,7 +63,7 @@ export function CourseList({ stops, showAll = false, showCoordinates = false }: 
             {!last && <span aria-hidden="true" className="absolute top-3 left-[5px] h-full w-0.5 bg-gray-200" />}
             <span aria-hidden="true" className={`relative mt-1 h-3 w-3 shrink-0 rounded-full ${dot}`} />
             {typeof item === 'number' ? (
-              <span className="text-sm text-gray-400 italic">
+              <span className="text-sm text-gray-500 italic">
                 {item} more {item === 1 ? 'stop' : 'stops'}
               </span>
             ) : (
@@ -77,7 +77,7 @@ export function CourseList({ stops, showAll = false, showCoordinates = false }: 
                   )}
                 </span>
                 {showCoordinates && (
-                  <span className="block text-xs text-gray-400">
+                  <span className="block text-xs text-gray-500">
                     {item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}
                   </span>
                 )}
