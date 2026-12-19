@@ -5,6 +5,7 @@
 #   build             unit tests (Surefire) and integration tests (Failsafe, Testcontainers),
 #                     JaCoCo coverage check, SonarQube analysis and quality gate
 #                     (pull requests and main only: SonarCloud analyses no other branch)
+#   web-ui            web UI lint (ESLint), build and typecheck (vite, tsc) and unit tests (Vitest)
 #   dependency-check  OWASP Dependency-Check on the Maven dependencies (fails on CVSS >= 7)
 #   container-scan    builds the backend, simulator, web UI and Keycloak images and scans them with Trivy
 #                     (fails on HIGH/CRITICAL)
@@ -43,6 +44,7 @@ concurrency:
 env:
   BACKEND_DIR: projI/backend
   SIMULATOR_DIR: projI/simulator
+  FRONTEND_DIR: projI/frontend
 
 jobs:
   # Lint: checks that every file follows .editorconfig
@@ -254,6 +256,37 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The web UI (projI/frontend): ESLint, the TypeScript check and the Vitest unit tests.
+  web-ui:
+    name: Web UI lint, typecheck and unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.FRONTEND_DIR }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Node.js, the same major version as the web UI image (projI/frontend/Dockerfile).
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: ${{ env.FRONTEND_DIR }}/package-lock.json
+
+      - name: Install the dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      # vite build generates src/routeTree.gen.ts (TanStack Router; not in Git), which the TypeScript check needs.
+      # npm run build is vite build, then tsc -b: the same check as npm run typecheck.
+      - name: Build and typecheck (vite build, tsc)
+        run: npm run build
+
+      - name: Unit tests (Vitest)
+        run: npm test
+
   # The fleet simulator (SCRUM-432): unit tests, integration tests against RabbitMQ (Testcontainers) and its coverage
   # check, as for the backend.
   simulator:
@@ -456,7 +489,7 @@ jobs:
   publish-images:
     name: Publish images (${{ matrix.service }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, build, simulator, dependency-check, container-scan, xray-script-test, e2e]
+    needs: [lint, build, web-ui, simulator, dependency-check, container-scan, xray-script-test, e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: read

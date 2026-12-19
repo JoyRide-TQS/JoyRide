@@ -89,7 +89,7 @@ Run Maven from `projI/backend/` with the wrapper (`./mvnw`), never a global Mave
 | `./mvnw verify` | `projI/backend/` | Unit and integration tests and coverage check (needs Docker) |
 | `./mvnw verify -Pe2e` | `projI/backend/` | Playwright end-to-end tests against a running Compose stack |
 | `./mvnw verify` | `projI/simulator/` | The fleet simulator's unit and integration tests and coverage check (needs Docker) |
-| `npm run lint`, `npm run typecheck`, `npm test` | `projI/frontend/` | Web UI checks (not run by CI yet) |
+| `npm run lint`, `npm run typecheck`, `npm test` | `projI/frontend/` | Web UI checks (CI job `web-ui`) |
 | `docker compose --profile loadtest run --rm k6 run <script>.js` | `projI/` | One k6 load test (see docs/TESTING.md, "Load tests") |
 
 Use `./mvnw clean verify` after switching branches: stale files in `target/` can fail the build.
