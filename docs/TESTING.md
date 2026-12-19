@@ -180,13 +180,13 @@ The jobs run at the same time, except `e2e`, which waits only for `lint` (second
 | `xray-script-test` | Tests of the Xray import script | PRs and pushes to `dev` or `main` |
 | `xray-import` | Cucumber results into Xray; fails when they do not reach Xray (no other job waits for it) | Pushes to `dev` or `main` (a manual run is a dry run) |
 | `e2e` | Playwright against Docker Compose, with the broker and the fleet simulator; publishes `e2e-reports` (Failsafe reports and failure traces) | PRs and pushes to `dev` or `main`, and manual runs |
-| `publish-images` | Builds and pushes `backend`, `frontend`, `keycloak` and `simulator` images to GHCR (`sha-<commit>`, `latest`) | Pushes to `main` after all quality and security checks pass |
+| `publish-images` | Builds and pushes `backend`, `frontend`, `keycloak` and `simulator` images to GHCR (`sha-<commit>`, plus `staging` on `dev` and `latest` on `main`) | Pushes to `dev` or `main` after all quality and security checks pass |
 
 ### Delivery and runner workflows
 
 | Workflow | What it does | When |
 |---|---|---|
-| `cd.yml` | Checks `<head_sha>` matches `origin/main`, syncs `~/joyride`, backs up PostgreSQL (`~/backups/`), pulls the `sha-<commit>` images from GHCR, updates `IMAGE_TAG` in `.env`, deploys and recreates `proxy`, checks `keycloak-init` and service health, and removes old `sha-*` tags (keeping the last 2 for rollback) | After `CI` succeeds on a push to `main` (self-hosted runner `joyride-vm`) |
+| `cd.yml` | Checks `<head_sha>` matches `origin/<branch>`, syncs `~/joyride-staging` (`dev`) or `~/joyride` (`main`), backs up PostgreSQL (`~/backups/`), pulls the `sha-<commit>` images from GHCR, updates `IMAGE_TAG` in `.env`, deploys and recreates `proxy`, checks `keycloak-init` and service health on `HTTPS_PORT`, and removes old `sha-*` tags (keeping rollback tags for both environments) | After `CI` succeeds on a push to `dev` (staging) or `main` (production) (self-hosted runner `joyride-vm`) |
 | `runner-test.yml` | Prints `whoami`, Docker/Compose versions and checks that `~/joyride/projI/deploy/.env` exists | Manual (`workflow_dispatch`, self-hosted runner `joyride-vm`) |
 
 Neither checked-in workflow triggers on `pull_request`, though GitHub does not prevent a branch pushed by a collaborator with write access from targeting `joyride-vm`; see [SECURITY.md](SECURITY.md#self-hosted-runner-and-continuous-deployment) and [`projI/deploy/README.md`](../projI/deploy/README.md#continuous-deployment) for setup and rollback.

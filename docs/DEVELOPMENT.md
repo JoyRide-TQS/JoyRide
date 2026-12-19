@@ -187,14 +187,14 @@ The `loadtest` profile runs `db/loadtest/R__loadtest_data.sql`, the data of the 
 
 ## Deployed platform
 
-`projI/deploy` holds the platform on the DETI VM `deti-tqs-11.ua.pt` (University network or VPN only), at `https://deti-tqs-11.ua.pt`. Pushes to `main` deploy automatically via GHCR and a self-hosted runner (`.github/workflows/cd.yml`); manual deploys (`up -d --build`) remain supported. Follow [the deploy guide](../projI/deploy/README.md).
+`projI/deploy` holds the platform on the DETI VM `deti-tqs-11.ua.pt` (University network or VPN only), with two environments: **production** (`main`, project `joyride`, `https://deti-tqs-11.ua.pt`) and **staging** (`dev`, project `joyride-staging`, `https://deti-tqs-11.ua.pt:8443`). Pushes to `dev` and `main` deploy automatically to staging and production via GHCR and a self-hosted runner (`.github/workflows/cd.yml`); manual deploys (`up -d --build`) remain supported. Follow [the deploy guide](../projI/deploy/README.md).
 
-- `docker-compose.yml` is configured only by its `.env` (see `.env.example`; never commit `.env`), so another environment is another `.env` and Compose project. There is one environment today, project `joyride`.
+- `docker-compose.yml` is configured only by its `.env` (see `.env.example` and `.env.staging.example`; never commit `.env`), so each environment has its own `.env`, Compose project, ports, volumes and backups.
 - It runs the `prod` profile and starts with no data: only the platform admin. `application-prod.properties` reads every address from `JOYRIDE_PUBLIC_URL` and `JOYRIDE_KEYCLOAK_INTERNAL_URL`, and the backend does not start without them. `ProdProfileIT` checks it.
 - Only the proxy publishes ports. HTTP redirects to HTTPS, which is required for the login. The certificate comes from `scripts/create-certificate.sh`.
 - The `internal` network (database, Prometheus, Loki, Alloy and `keycloak-init`) has no Internet access.
 - Grafana is at `<public URL>/grafana`, with `GRAFANA_ADMIN_PASSWORD` from `.env`; Prometheus and Loki are not published nor forwarded. See [OBSERVABILITY.md](OBSERVABILITY.md#prometheus-and-grafana).
-- Images are published to GHCR as `ghcr.io/joyride-tqs/joyride-<service>:${IMAGE_TAG}` (`sha-<commit>` and `latest`) by `ci.yml` on pushes to `main` and deployed by `cd.yml`.
+- Images are published to GHCR as `ghcr.io/joyride-tqs/joyride-<service>:${IMAGE_TAG}` (`sha-<commit>`, plus `staging` on `dev` and `latest` on `main`) by `ci.yml` and deployed by `cd.yml`.
 
 ## Formatting
 
@@ -219,7 +219,5 @@ The Product Specification report (version 2026-11-03, section 4) describes more 
 | Topic | Still planned |
 |---|---|
 | Monitoring | Alert notifications (Alertmanager or Grafana contact points) and a probe of `/actuator/health` |
-| Delivery | CI pushes images to GHCR and a self-hosted runner deploys them automatically |
-| Environments | A staging environment, with the verified image promoted to production |
 
 The specification's deployment table also lists older versions than the repository uses. The repository's files are the reference for versions.

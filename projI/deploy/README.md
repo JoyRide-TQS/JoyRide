@@ -2,7 +2,10 @@
 
 The deployed platform runs on the DETI VM `deti-tqs-11.ua.pt` (reachable only from the University's network or VPN)
 with Docker Compose: one Compose project per environment, all from `docker-compose.yml` and that environment's `.env`.
-Today there is one environment, project `joyride`, at `https://deti-tqs-11.ua.pt`.
+There are two environments:
+
+- **Production** (`main`): checkout at `~/joyride`, Compose project `joyride`, at `https://deti-tqs-11.ua.pt` (ports 80 / 443).
+- **Staging** (`dev`): checkout at `~/joyride-staging`, Compose project `joyride-staging`, at `https://deti-tqs-11.ua.pt:8443` (ports 8080 / 8443).
 
 | Address | Service |
 | :--- | :--- |
@@ -117,29 +120,33 @@ docker compose -p joyride --env-file .env up -d --no-deps --force-recreate proxy
 
 ## Continuous deployment
 
-Pushes to `main` (merged pull requests) deploy automatically without building images on the VM:
+Pushes to `dev` (staging) and `main` (production) deploy automatically without building images on the VM:
 
-1. **CI (`.github/workflows/ci.yml`)** runs formatting, unit/integration/Cucumber tests, coverage, SonarQube, OWASP
-    Dependency-Check, Trivy container scan, Xray script tests and Playwright E2E tests.
-2. When every quality and security check passes on `main`, the `publish-images` job builds and pushes `backend`,
-    `frontend` and `keycloak` to GHCR (`ghcr.io/joyride-tqs/joyride-<service>`) tagged `sha-<commit>` (and `latest`
-    when the commit is still the tip of `origin/main`). If the `STRIPE_PUBLIC_KEY` repository variable is set, it is
-    baked into the `frontend` image.
-3. **CD (`.github/workflows/cd.yml`)** triggers on `workflow_run` when `CI` succeeds on a push to `main`. It runs on
-    the VM's self-hosted runner (`[self-hosted, joyride-vm]`, `environment: production`, concurrency group `deploy`) and:
-    - verifies that `<head_sha>` is still the tip of `origin/main` (skipping stale re-runs) and updates `~/joyride`
-      with `git checkout --detach <head_sha>` so Compose and config files match the built images;
+1. **CI (`.github/workflows/ci.yml`)** runs formatting, unit/integration/Cucumber tests, coverage, SonarQube (on PRs and
+    `main`), web UI checks, fleet simulator tests, OWASP Dependency-Check, Trivy container scan, Xray script tests and
+    Playwright E2E tests.
+2. When every quality and security check passes on `dev` or `main`, the `publish-images` job builds and pushes
+    `backend`, `frontend`, `keycloak` and `simulator` to GHCR (`ghcr.io/joyride-tqs/joyride-<service>`) tagged
+    `sha-<commit>` (plus `staging` when the commit is the tip of `origin/dev`, and `latest` when it is the tip of
+    `origin/main`). If the `STRIPE_PUBLIC_KEY` repository variable is set, it is baked into the `frontend` image.
+3. **CD (`.github/workflows/cd.yml`)** triggers on `workflow_run` when `CI` succeeds on a push to `dev` or `main`. It
+    runs on the VM's self-hosted runner (`[self-hosted, joyride-vm]`, `environment: staging` or `production`,
+    concurrency group `deploy-dev` or `deploy-main`) and:
+    - verifies that `<head_sha>` is still the tip of `origin/<branch>` (skipping stale re-runs) and updates
+      `~/joyride-staging` (`dev`) or `~/joyride` (`main`) with `git checkout --detach <head_sha>` so Compose and config
+      files match the built images;
     - logs in to GHCR with `GITHUB_TOKEN`;
     - backs up PostgreSQL with `pg_dumpall` into `~/backups/` (`0700` directory, `0600` files, keeping the 5 latest
-      backups) when `db` is running;
+      backups per environment) when `db` is running;
     - pulls the `sha-<head_sha>` images, saves `IMAGE_TAG=sha-<head_sha>` into `.env`, runs
-      `docker compose -p joyride --env-file .env up -d --no-build --remove-orphans`, and force-recreates `proxy` so
+      `docker compose -p <project> --env-file .env up -d --no-build --remove-orphans`, and force-recreates `proxy` so
       `nginx/templates` changes are rendered;
     - waits for `keycloak-init` to finish with exit code `0`, and waits (up to ~2.5 min) for the backend's
-      `/actuator/health` inside the container and for the HTTPS proxy at `https://localhost/` (failing with the last 50
-      backend log lines if unhealthy);
-    - removes older `sha-*` tags of `joyride-backend`, `joyride-frontend` and `joyride-keycloak` (keeping the deployed
-      tag and the 2 previous ones for rollback) and runs `docker image prune -f`.
+      `/actuator/health` inside the container and for the HTTPS proxy at `https://localhost:<HTTPS_PORT>/` (failing with
+      the last 50 backend log lines if unhealthy);
+    - removes older `sha-*` tags of `joyride-backend`, `joyride-frontend`, `joyride-keycloak` and `joyride-simulator`
+      (keeping the deployed tag, the other environment's active tag, and up to 2 rollback tags per branch) and runs
+      `docker image prune -f`.
 
 ### Setting up the self-hosted runner on the VM
 
@@ -241,8 +248,35 @@ for 397 days. Running it again renews the server certificate with the same autho
 `docker compose -p joyride restart proxy`. If the University provides a certificate for the host, put it in
 `certs/joyride.crt` and `certs/joyride.key` instead.
 
-## A second environment
+## Staging environment
 
-Nothing in `docker-compose.yml` is named per environment. A staging environment, for example, needs its own folder or
-`.env` with another `COMPOSE_PROJECT_NAME`, its own ports (`HTTP_PORT`, `HTTPS_PORT`) and `JOYRIDE_PUBLIC_URL` with that
-port (e.g. `https://deti-tqs-11.ua.pt:8443`), and is started with `-p joyride-staging`.
+Nothing in `docker-compose.yml` is named per environment. Staging runs from its own checkout (`~/joyride-staging`),
+Compose project (`joyride-staging`), `.env` (`.env.staging.example`) and ports (`8080` / `8443`), with completely
+separate volumes, networks, secrets and backups from production (`joyride`).
+
+One-time setup on the VM (as the deploy account):
+
+1. Clone the repository into `~/joyride-staging` on `dev`:
+    ```bash
+    git clone -b dev git@github.com:JoyRide-TQS/JoyRide.git ~/joyride-staging
+    cd ~/joyride-staging/projI/deploy
+    ```
+2. Copy the TLS certificate from production (valid for `deti-tqs-11.ua.pt` on any port) or set `TLS_CERT_DIR` in `.env`
+    to production's `certs/` path:
+    ```bash
+    cp -a ~/joyride/projI/deploy/certs ./certs
+    ```
+3. Create `.env` from `.env.staging.example` with fresh random passwords and secrets (separate from production), and set
+    `JOYRIDE_PUBLIC_URL=https://deti-tqs-11.ua.pt:8443`:
+    ```bash
+    cp .env.staging.example .env
+    chmod 600 .env
+    nano .env
+    ```
+4. Start staging (after CI has published `:staging`, or locally with `--build`):
+    ```bash
+    docker compose -p joyride-staging --env-file .env up -d --no-build
+    ```
+
+From then on, every green push to `dev` deploys automatically to staging via `cd.yml` (once `cd.yml` is on `main`).
+To promote a verified staging release to production, merge `dev` into `main` through a pull request.
