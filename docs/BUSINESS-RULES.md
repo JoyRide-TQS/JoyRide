@@ -13,11 +13,11 @@ Tourists search, book and pay for services of several companies in one place. Op
 | [Rules of use](#rules-of-use) | BR31 |
 | [Trips](#trips) | BR6 to BR10 |
 | [Bookings and itineraries](#bookings-and-itineraries) | BR11 to BR15, BR33 |
-| [Cancellations, payments and refunds](#cancellations-payments-and-refunds) | BR16, BR17, BR24 to BR27 |
+| [Cancellations, payments and refunds](#cancellations-payments-and-refunds) | BR16, BR17, BR24, BR25, BR27 |
 | [Maintenance and problem reports](#maintenance-and-problem-reports) | BR28, BR29, BR30 |
 | [Revenue and dashboards](#revenue-and-dashboards) | BR32 |
 
-BR18 to BR23 were removed from the scope; their numbers are not reused.
+BR18 to BR23 and BR26 were removed from the scope; their numbers are not reused.
 
 Where the code does not match a rule: [Open differences](#open-differences).
 
@@ -185,13 +185,13 @@ Each company sets its own. A company that never saved any has the defaults.
 | From | To | Trigger | In the code |
 |---|---|---|---|
 | New | `PENDING_PAYMENT` | A tourist books seats | Same |
-| `PENDING_PAYMENT` | `CONFIRMED` | Payment | Online payment (BR24). Paying in person is *(planned)* |
+| `PENDING_PAYMENT` | `CONFIRMED` | Payment | Online payment (BR24) |
 | `PENDING_PAYMENT` | `EXPIRED` | Time to pay is over | Also when the trip starts |
 | `PENDING_PAYMENT` | `CANCELLED` | The tourist cancels | Also when the trip is cancelled |
 | `CONFIRMED` | `CANCELLED` | The tourist cancels, or the trip is cancelled | Same |
 | `CONFIRMED` | `COMPLETED` | The trip is completed | Same |
 
-The diagram needs fixing: both arrows to `CONFIRMED` are labelled "pay in person chosen", and the arrow to `EXPIRED` is labelled "Text".
+The diagram needs fixing: there should be one arrow to `CONFIRMED`, labelled as the online payment, and the arrow to `EXPIRED` is labelled "Text".
 
 ### Cancellations, payments and refunds
 
@@ -201,7 +201,6 @@ The diagram needs fixing: both arrows to `CONFIRMED` are labelled "pay in person
 | BR17 | When the operator cancels a trip, all its bookings are cancelled with a full refund | 0, 1 or several bookings: all refunded 100% | Implemented |
 | BR24 | A booking is confirmed only after Stripe reports a successful payment, and a repeated webhook has no further effect | Success confirms; failure stays pending; a duplicate does not confirm twice | Implemented |
 | BR25 | An itinerary payment is split by company, and the parts add up exactly to the total | 10.00 EUR across 3 companies adds up to 10.00 EUR to the cent | Implemented |
-| BR26 | A cash payment is recorded by an operator of the trip's company before the trip starts, for exactly the amount due | 1 minute before the start accepted; at or after it, or another amount, refused | *(planned)* |
 | BR27 | A refund is never more than the amount paid | Paid 20 EUR: 20 accepted, 20.01 refused | Implemented |
 
 **As built:**

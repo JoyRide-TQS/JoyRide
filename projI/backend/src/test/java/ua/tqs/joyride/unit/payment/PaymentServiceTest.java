@@ -264,15 +264,6 @@ class PaymentServiceTest {
             assertThat(booking.getStatus().getStatus()).isEqualTo(BookingState.EXPIRED);
         }
 
-        /** Paying in person is another story (US17): this payment is online only. */
-        @ParameterizedTest
-        @EnumSource(value = PaymentMethodType.class, names = {"CASH", "CARD_IN_PERSON"})
-        void anInPersonMethodIsRefused(PaymentMethodType method) {
-            Booking booking = myBooking(pending(riaTours, "30.00", NOW));
-
-            assertRefusedWithoutCharging(() -> service.payBooking(booking.getId(), new PaymentRequest(method)));
-        }
-
         @Test
         void mbWayIsAnOnlineMethod() {
             Booking booking = myBooking(pending(riaTours, "30.00", NOW));
@@ -470,14 +461,6 @@ class PaymentServiceTest {
 
             assertRefusedWithoutCharging(() -> service.payBookings(ids, PaymentMethodType.CARD));
             assertThat(expired.getStatus().getStatus()).isEqualTo(BookingState.EXPIRED);
-        }
-
-        @Test
-        void anInPersonMethodIsRefused() {
-            Booking canal = pending(riaTours, "10.00", NOW);
-            List<UUID> ids = List.of(canal.getId());
-
-            assertRefusedWithoutCharging(() -> service.payBookings(ids, PaymentMethodType.CASH));
         }
 
         /** Checkout clicked twice: the payment of the same bookings still waiting for Stripe is reused. */

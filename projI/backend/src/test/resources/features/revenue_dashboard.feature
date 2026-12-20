@@ -5,8 +5,7 @@ Feature: Dashboard to see revenue by trip, vehicle and day
     So that I can analyze performance and identify which trips, vehicles, and days generate the most revenue.
 
     # Revenue is the company's part of the payments confirmed online minus the refunds made, each counted on its own
-    # day in Lisbon time. Recording cash payments does not exist yet: the
-    # criteria about it get their scenarios with that story.
+    # day in Lisbon time.
     # Today is 1 December 2026 (Lisbon is on GMT in winter); the last 30 days run from 2 November.
     Background:
         Given it is "2026-12-01T10:00:00Z"
@@ -111,7 +110,7 @@ Feature: Dashboard to see revenue by trip, vehicle and day
             | trip       | revenue |
             | Canal tour | 10.00   |
 
-    # AC7 (paying in person and recording cash do not exist yet)
+    # AC7
     @BR32
     Scenario Outline: Only confirmed money counts
         Given a booking of 20.00€ for "Canal tour" was paid on "2026-11-20"

@@ -82,17 +82,12 @@ Feature: Change or cancel a trip
 
     # AC8
     @BR17
-    Scenario Outline: Unpaid and pay-in-person bookings are cancelled without a refund
-        Given a tourist has a <state> booking of 2 seats on the trip "Ria at sunset", <payment>
+    Scenario: Unpaid bookings are cancelled without a refund
+        Given a tourist has a PENDING_PAYMENT booking of 2 seats on the trip "Ria at sunset", unpaid
         When the operator of "Company A" cancels the trip "Ria at sunset"
         Then the booking changes to the state CANCELLED
         And no refund is issued
         And the tourist is notified of the cancellation
-
-        Examples:
-            | state           | payment        |
-            | PENDING_PAYMENT | unpaid         |
-            | CONFIRMED       | paid in person |
 
     # AC9
     @BR17

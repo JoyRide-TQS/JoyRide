@@ -23,7 +23,6 @@ import ua.tqs.joyride.dto.tourist.PaymentResponse;
 import ua.tqs.joyride.entity.tourist.Itinerary;
 import ua.tqs.joyride.entity.tourist.ItineraryState;
 import ua.tqs.joyride.entity.payment.Payment;
-import ua.tqs.joyride.entity.payment.PaymentChannel;
 import ua.tqs.joyride.entity.payment.PaymentMethodType;
 import ua.tqs.joyride.entity.payment.PaymentStatus;
 import ua.tqs.joyride.entity.tourist.Booking;
@@ -91,13 +90,12 @@ public class PaymentService {
 
     /**
      * Starts paying the tourist's own booking online. Refused when the booking is not waiting for payment or its
-     * 15 minutes to pay are over (BR15), or the method is not an online one. A payment of the booking already
+     * 15 minutes to pay are over (BR15). A payment of the booking already
      * started (and not failed) is reused, so a second click never charges twice. A refusal does not roll back:
      * a booking found past its hold stays EXPIRED (nothing else is written before the checks pass).
      */
     @Transactional(noRollbackFor = BusinessRuleException.class)
     public PaymentResponse payBooking(UUID bookingId, PaymentRequest request) {
-        ensureOnline(request.method());
         UUID touristId = touristId();
         Booking booking = bookings.findByIdAndTouristUserId(bookingId, touristId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking " + bookingId + " not found."));
@@ -107,7 +105,6 @@ public class PaymentService {
     /** Starts paying every booking of the tourist's own booked itinerary in one payment (BR25); all or nothing. */
     @Transactional(noRollbackFor = BusinessRuleException.class)
     public PaymentResponse payItinerary(UUID itineraryId, PaymentRequest request) {
-        ensureOnline(request.method());
         UUID touristId = touristId();
         Itinerary itinerary = itineraries.findByIdAndUserId(itineraryId, touristId)
                 .orElseThrow(() -> new ResourceNotFoundException("Itinerary " + itineraryId + " not found."));
@@ -129,7 +126,6 @@ public class PaymentService {
      */
     @Transactional(noRollbackFor = BusinessRuleException.class)
     public PaymentResponse payBookings(List<UUID> bookingIds, PaymentMethodType method) {
-        ensureOnline(method);
         UUID touristId = touristId();
         List<UUID> ids = bookingIds.stream().distinct().toList();
         List<Booking> mine = bookings.findByIdInAndTouristUserId(ids, touristId);
@@ -263,12 +259,6 @@ public class PaymentService {
         if (BookingService.isOverdue(booking, now)) {
             booking.setStatus(status(BookingState.EXPIRED));
             throw new BusinessRuleException("This booking has expired: its 15 minutes to pay are over.");
-        }
-    }
-
-    private static void ensureOnline(PaymentMethodType method) {
-        if (method.getChannel() != PaymentChannel.ONLINE) {
-            throw new BusinessRuleException("Only an online method (CARD or MB_WAY) can pay online.");
         }
     }
 

@@ -114,11 +114,10 @@ public class TripChangeSteps {
         this.jdbc = jdbc;
     }
 
-    @ParameterType("paid online|paid in person|unpaid")
+    @ParameterType("paid online|unpaid")
     public PaymentMethodType paymentKind(String text) {
         return switch (text) {
             case "paid online" -> PaymentMethodType.CARD;
-            case "paid in person" -> PaymentMethodType.CASH;
             default -> null;
         };
     }
