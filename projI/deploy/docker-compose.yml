@@ -262,6 +262,14 @@ services:
     depends_on:
       - backend
       - alertmanager
+      - blackbox-exporter
+
+  # Calls the backend's /actuator/health when Prometheus asks (SLO7), with the image's own configuration. It calls any
+  # address it is asked to, so it is never published
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.30.0
+    restart: unless-stopped
+    networks: [internal]
 
   # Posts the alerts that Prometheus fires to Discord (docs/OBSERVABILITY.md, "Alert notifications"). With no
   # ALERT_DISCORD_WEBHOOK_URL it notifies no one. It has no authentication, so it is never published

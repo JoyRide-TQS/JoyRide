@@ -73,7 +73,7 @@ The fleet telemetry simulator is JoyRide's own (`projI/simulator`, SCRUM-432) an
 - Backend: Spring Boot 4.1.x, Java 21, Maven (wrapper), Spring Data JPA, PostgreSQL, Flyway, Bean Validation, springdoc-openapi (OpenAPI at `/v3/api-docs`; Swagger UI in its own container, `http://localhost/swagger/`).
 - Authentication: Keycloak (OIDC), realm `joyride`.
 - Fleet telemetry: RabbitMQ with the MQTT plugin, Eclipse Paho MQTT client, JoyRide's fleet simulator (Spring Boot, `projI/simulator`).
-- Monitoring: Micrometer, Prometheus, Alertmanager, Grafana, Loki and Grafana Alloy (`projI/monitoring/`).
+- Monitoring: Micrometer, Prometheus (with its blackbox exporter), Alertmanager, Grafana, Loki and Grafana Alloy (`projI/monitoring/`).
 - Web UI: React, TypeScript, Vite, Tailwind.
 - Tests and quality: JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, Cucumber 8, Playwright, Vitest, JaCoCo, SonarQube, OWASP Dependency-Check, Trivy, editorconfig-checker, k6 (load tests).
 

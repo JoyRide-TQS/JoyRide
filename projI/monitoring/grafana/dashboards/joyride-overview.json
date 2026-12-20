@@ -87,7 +87,7 @@
       },
       "targets": [
         {
-          "expr": "up{job=\"joyride-backend\"}",
+          "expr": "probe_success{job=\"joyride-health\"}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -97,7 +97,7 @@
           "range": false
         }
       ],
-      "description": "Whether Prometheus can scrape the backend now. Alert BackendDown after 2 minutes down.",
+      "description": "Whether /actuator/health answers UP now. Alerts BackendDown and BackendUnhealthy after 2 minutes.",
       "options": {
         "reduceOptions": {
           "calcs": [
@@ -150,7 +150,7 @@
       },
       "targets": [
         {
-          "expr": "avg_over_time(up{job=\"joyride-backend\"}[7d])",
+          "expr": "avg_over_time(probe_success{job=\"joyride-health\"}[7d])",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -160,7 +160,7 @@
           "range": false
         }
       ],
-      "description": "Share of successful scrapes in the last 7 days. Alert WeeklyUptimeBelow99.",
+      "description": "Share of health probes that answered UP in the last 7 days. Alert WeeklyUptimeBelow99.",
       "options": {
         "reduceOptions": {
           "calcs": [

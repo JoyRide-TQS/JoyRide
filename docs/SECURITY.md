@@ -22,7 +22,7 @@ From the Product Specification report (version 2026-11-03, section 4).
 | C4 | Configuration comes from environment variables, with no hardcoded hosts or secrets |
 | C8 | No secrets or personal data are sent to AI tools; only synthetic data |
 
-For the planned deployment (only nginx exposed, separate networks, secrets per environment), see [DEVELOPMENT.md](DEVELOPMENT.md#target-deployment-planned).
+For the deployment (only nginx exposed, separate networks, secrets per environment), see [DEVELOPMENT.md](DEVELOPMENT.md#deployed-platform).
 
 ## Authentication
 
@@ -71,7 +71,7 @@ From the TQS observability lecture (TP10). How to write logs is in [OBSERVABILIT
 - The backend manages accounts only through the `AccountDirectory` port, as the service account of `joyride-backend` (client credentials).
 - Its realm-management roles are `manage-users`, `view-users`, `query-users` and `view-realm`. Do not add more without need.
 - Its secret comes only from `JOYRIDE_BACKEND_CLIENT_SECRET`. The realm file has no users or passwords.
-- On the deployed platform, the proxy never forwards Keycloak's admin console and API (`/auth/admin`), its `master` realm, the backend's `/actuator`, Prometheus, Alertmanager or Loki (none has a login).
+- On the deployed platform, the proxy never forwards Keycloak's admin console and API (`/auth/admin`), its `master` realm, the backend's `/actuator`, Prometheus, the blackbox exporter, Alertmanager or Loki (none has a login).
 - Grafana (`/grafana`) has only its admin account (`GRAFANA_ADMIN_PASSWORD`, from `.env`), with no sign-up and no anonymous access.
 - An admin cannot remove their own `ADMIN` role or deactivate themselves.
 - The k6 load tests, on the local stack only, add the public client `joyride-loadtest` to the realm, the only client with password login (direct access grant), and synthetic users whose password is `K6_USER_PASSWORD`. They do it as Keycloak's administrator, which the deployed platform never exposes, and the realm file does not have them. The scripts refuse addresses outside the local stack and a `K6_USER_PASSWORD` under 12 characters, and the k6 service has no default Keycloak admin credentials. The backend refuses the `loadtest` profile together with `prod`. Do not add that client to the realm file or to `keycloak-init`.

@@ -13,3 +13,12 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: ["backend:8080"]
+
+  # Asks the blackbox exporter to call /actuator/health: probe_success is 1 when it answers 200 (UP), 0 otherwise
+  - job_name: joyride-health
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+      target: ["http://backend:8080/actuator/health"]
+    static_configs:
+      - targets: ["blackbox-exporter:9115"]
