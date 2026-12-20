@@ -251,6 +251,20 @@ services:
       - prometheus-data:/prometheus
     depends_on:
       - backend
+      - alertmanager
+
+  # Posts the alerts that Prometheus fires to Discord (docs/OBSERVABILITY.md, "Alert notifications"). With no
+  # ALERT_DISCORD_WEBHOOK_URL it notifies no one. It has no authentication, so it is never published
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    entrypoint: ["/bin/sh", "/etc/alertmanager/start.sh"]
+    environment:
+      JOYRIDE_PUBLIC_URL: ${JOYRIDE_PUBLIC_URL:-http://localhost}
+      ALERT_DISCORD_WEBHOOK_URL: ${ALERT_DISCORD_WEBHOOK_URL:-}
+    volumes:
+      - ./monitoring/alertmanager:/etc/alertmanager:ro
+      # Silences and what was already notified
+      - alertmanager-data:/alertmanager
 
   # Dashboards on Prometheus' data, through the proxy at http://localhost/grafana, like the deployed platform. The
   # data source and dashboards come from monitoring/grafana (kept in Git). Log in with GRAFANA_ADMIN_USER and
@@ -362,6 +376,7 @@ volumes:
   db-data:
   rabbitmq-data:
   prometheus-data:
+  alertmanager-data:
   grafana-data:
   loki-data:
   alloy-data:

@@ -13,9 +13,10 @@ How to know whether JoyRide works while it runs. Items marked *(planned)* do not
 | Outage notifications | Every admin is notified in the app when a component goes down |
 | `/actuator/prometheus` | The backend's metrics in Prometheus' format (Micrometer): HTTP requests, JVM, database pool |
 | Prometheus | Scrapes the backend every 15 s and evaluates the SLO alert rules |
+| Alertmanager | Posts the alerts that fire to Discord ([Alert notifications](#alert-notifications)) |
 | Grafana | The *JoyRide overview* dashboard, at `/grafana` |
 
-The only custom metrics are the fleet telemetry's ([Metrics](#metrics)). There are no traces or alert notifications yet *(planned)*.
+The only custom metrics are the fleet telemetry's ([Metrics](#metrics)). There are no traces yet *(planned)*.
 
 ### System health
 
@@ -78,6 +79,7 @@ The configuration is in `projI/monitoring/` and is the same locally and deployed
 |---|---|
 | `prometheus/prometheus.yml` | Scrape job `joyride-backend`: `backend:8080/actuator/prometheus` every 15 s |
 | `prometheus/rules/slo.yml` | Alert rules (see [Monitoring and alerts](#monitoring-and-alerts)) |
+| `alertmanager/start.sh` | Writes Alertmanager's configuration from `.env` and starts it ([Alert notifications](#alert-notifications)) |
 | `grafana/provisioning/datasources/prometheus.yml` | The Prometheus data source, uid `prometheus` (the dashboards refer to it) |
 | `grafana/provisioning/datasources/loki.yml` | The Loki data source, uid `loki` |
 | `loki/loki.yml` | Loki: one instance on its own volume, 15 days of retention |
@@ -133,7 +135,20 @@ Prometheus evaluates the rules of `projI/monitoring/prometheus/rules/slo.yml`:
 - `WeeklyUptimeBelow99` counts every scrape Prometheus kept: right after a backend restart or a short outage, with little history, it can fire until enough good scrapes accumulate.
 
 - `up` counts a scrape of `/actuator/prometheus`, not `/actuator/health`, which SLO7 names. Both are answered by the same running backend; a probe of `/actuator/health` (blackbox exporter) is *(planned)*.
-- The alerts show in Grafana (Alerting, alert rules of the Prometheus data source) and in Prometheus' UI. They notify no one yet: Alertmanager or Grafana contact points are *(planned)*.
+- The alerts show in Grafana (Alerting, alert rules of the Prometheus data source) and in Prometheus' UI. Alertmanager posts them to Discord.
+
+### Alert notifications
+
+Prometheus sends the alerts that fire to Alertmanager, which posts them in a Discord channel, pings everyone who can see it, posts a reminder every 4 hours while they last and says when they are over. Grafana's contact points are not used: they only notify for rules kept in Grafana, and ours are in Prometheus.
+
+- **Setup:** in the Discord channel's settings, open Integrations, then Webhooks, create one and put its URL in `ALERT_DISCORD_WEBHOOK_URL` of `.env`. To receive the alerts, join the channel. Empty: alerts notify no one.
+- The URL is a secret: whoever has it can post in the channel. If it is exposed, delete the webhook and create another.
+- After changing `.env`, run `docker compose up -d alertmanager`. After changing `prometheus.yml` or the rules, run `docker compose restart prometheus`, also on the VM: a deploy does not restart it.
+- To test it locally, run `docker compose stop backend`: the message arrives about 3 minutes later. `docker compose start backend` sends the one that says it is over, up to 5 minutes later. If nothing arrives, see `docker compose logs alertmanager`.
+- The title has the environment's address, which tells production from staging.
+- Alertmanager runs on the same VM as the platform: if the whole VM is down, nothing is sent. A check from outside it is *(planned)*.
+
+### Sources
 
 From the TQS observability lecture (TP10) and the Product Specification:
 

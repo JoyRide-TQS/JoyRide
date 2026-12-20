@@ -1,5 +1,6 @@
-# Alerts on the SLOs of docs/OBSERVABILITY.md, evaluated by Prometheus and shown in Grafana (Alerting). They notify no
-# one yet (no Alertmanager). The queries match the panels of the "JoyRide overview" dashboard: change them together.
+# Alerts on the SLOs of docs/OBSERVABILITY.md, evaluated by Prometheus and shown in Grafana (Alerting). Alertmanager
+# posts them to Discord (monitoring/alertmanager). The queries match the panels of the "JoyRide overview" dashboard: change them
+# together.
 #
 # The latency and error alerts only fire with traffic: with no requests the p95 or the ratio has no value, and they
 # need at least MIN_TRAFFIC (0.05 requests/s, 3 per minute) so that one slow or failed request on a quiet platform
