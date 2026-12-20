@@ -29,8 +29,8 @@ export function BrandPanel({ appUrl }: { appUrl?: string }) {
         Plan your whole trip <span className="text-brand-orange-dark">in one ride</span>
       </p>
       <p className="mt-5 max-w-lg text-gray-600">
-        Search tourist trips, book your seats, combine trips from different companies into one itinerary, rent vehicles
-        and pay online.
+        Search tourist trips, book your seats, combine trips from different companies into one itinerary and
+        pay online.
       </p>
       <div className="mt-10">
         <StreakCarousel slides={SLIDES} label="JoyRide experiences" size="compact" />

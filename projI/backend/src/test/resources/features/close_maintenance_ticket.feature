@@ -55,7 +55,7 @@ Feature: Close a maintenance ticket
         When I close the ticket as not repairable
         Then the ticket changes to CLOSED and its closing time is recorded
         And the vehicle changes to RETIRED
-        And it can no longer be booked, rented or activated
+        And it can no longer be booked or activated
 
     # AC6
     Scenario Outline: Refuse to close a ticket that is not in progress

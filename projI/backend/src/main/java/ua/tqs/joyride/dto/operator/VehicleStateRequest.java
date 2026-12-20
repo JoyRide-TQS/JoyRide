@@ -10,6 +10,6 @@ import ua.tqs.joyride.entity.operator.VehicleState;
  * AVAILABLE, INACTIVE and RETIRED.
  */
 public record VehicleStateRequest(
-        @Schema(example = "INACTIVE", description = "RESERVED and IN_USE are set only by bookings, trips and rentals")
+        @Schema(example = "INACTIVE", description = "RESERVED and IN_USE are set only by bookings and trips")
         @NotNull VehicleState state) {
 }

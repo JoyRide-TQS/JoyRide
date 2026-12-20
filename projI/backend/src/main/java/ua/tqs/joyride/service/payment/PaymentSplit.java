@@ -16,7 +16,7 @@ import ua.tqs.joyride.entity.tourist.Booking;
  */
 public final class PaymentSplit {
 
-    /** Purpose of the allocations of a booking's price (other purposes, e.g. overtime, come in later stories). */
+    /** Purpose of the allocations of a booking's price. */
     public static final String BOOKING_PURPOSE = "BOOKING";
 
     private PaymentSplit() {
