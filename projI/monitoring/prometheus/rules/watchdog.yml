@@ -1,0 +1,11 @@
+# Not a problem: this alert always fires. Alertmanager sends it as a heartbeat to a service outside the VM, which warns
+# when it stops, because the VM, Prometheus or Alertmanager is down (docs/OBSERVABILITY.md, "Heartbeat").
+groups:
+  - name: joyride-watchdog
+    rules:
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: Always firing, to show that the alerts work

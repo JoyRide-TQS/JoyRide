@@ -13,9 +13,11 @@ How to know whether JoyRide works while it runs. Items marked *(planned)* do not
 | Outage notifications | Every admin is notified in the app when a component goes down |
 | `/actuator/prometheus` | The backend's metrics in Prometheus' format (Micrometer): HTTP requests, JVM, database pool |
 | Prometheus | Scrapes the backend every 15 s and evaluates the SLO alert rules |
+| Blackbox exporter | Calls `/actuator/health` for Prometheus, every 15 s (SLO7) |
+| Alertmanager | Posts the alerts that fire to Discord ([Alert notifications](#alert-notifications)) |
 | Grafana | The *JoyRide overview* dashboard, at `/grafana` |
 
-The only custom metrics are the fleet telemetry's ([Metrics](#metrics)). There are no traces or alert notifications yet *(planned)*.
+The only custom metrics are the fleet telemetry's ([Metrics](#metrics)). There are no traces yet *(planned)*.
 
 ### System health
 
@@ -68,7 +70,7 @@ The backend publishes Micrometer's metrics at `/actuator/prometheus` (`micromete
 - Every metric has the tag `application=joyride`.
 - `http_server_requests_seconds` has histogram buckets (`percentiles-histogram`), so the p95 is computed in Prometheus with `histogram_quantile`, and can be aggregated across instances.
 - Fleet telemetry (SCRUM-264): `joyride_telemetry_messages_total` (tags `kind`: `reading`, `fault_event`, `command_response`, `unknown`; `outcome`: `applied`, `stale`, `unknown_vehicle`, `ignored`, `invalid`, `failed`; a `command_response` is `applied` when it answers a command the backend sent, `ignored` otherwise, or `invalid`) and `joyride_telemetry_delay_seconds` (time from a reading's timestamp to the vehicle's state, with histogram buckets and a 5 s bucket for SLO2). It includes the clock difference between the simulator and the backend. `joyride_telemetry_command_replies_total` (SCRUM-429; tags `command`: `lock`, `unlock`; `status`: `completed`, `rejected`, `failed`) counts the simulator's replies to the backend's commands; a rejected or failed one is also logged as a warning with the vehicle, the command and the reason.
-- The ones the dashboard uses: `http_server_requests_seconds_*` (tags `method`, `uri`, `status`, `outcome`), `jvm_memory_*`, `process_cpu_usage`, `system_cpu_usage`, `system_cpu_count`, `system_load_average_1m`, `hikaricp_connections_*` and Prometheus' own `up`.
+- The ones the dashboard uses: `http_server_requests_seconds_*` (tags `method`, `uri`, `status`, `outcome`), `jvm_memory_*`, `process_cpu_usage`, `system_cpu_usage`, `system_cpu_count`, `system_load_average_1m`, `hikaricp_connections_*` and the blackbox exporter's `probe_success`.
 
 ## Prometheus and Grafana
 
@@ -76,8 +78,10 @@ The configuration is in `projI/monitoring/` and is the same locally and deployed
 
 | File | What it holds |
 |---|---|
-| `prometheus/prometheus.yml` | Scrape job `joyride-backend`: `backend:8080/actuator/prometheus` every 15 s |
+| `prometheus/prometheus.yml` | Scrape job `joyride-backend`: `backend:8080/actuator/prometheus` every 15 s; `joyride-health`: `/actuator/health`, through the blackbox exporter |
 | `prometheus/rules/slo.yml` | Alert rules (see [Monitoring and alerts](#monitoring-and-alerts)) |
+| `prometheus/rules/watchdog.yml` | The alert that always fires, for the [heartbeat](#heartbeat) |
+| `alertmanager/start.sh` | Writes Alertmanager's configuration from `.env` and starts it ([Alert notifications](#alert-notifications)) |
 | `grafana/provisioning/datasources/prometheus.yml` | The Prometheus data source, uid `prometheus` (the dashboards refer to it) |
 | `grafana/provisioning/datasources/loki.yml` | The Loki data source, uid `loki` |
 | `loki/loki.yml` | Loki: one instance on its own volume, 15 days of retention |
@@ -121,7 +125,9 @@ Prometheus evaluates the rules of `projI/monitoring/prometheus/rules/slo.yml`:
 | Alert | SLO | Severity | Fires when |
 |---|---|---|---|
 | `BackendDown` | SLO7 | critical | Prometheus could not scrape the backend for 2 minutes |
-| `WeeklyUptimeBelow99` | SLO7 | critical | The share of successful scrapes over the last 7 days is under 99%, for 5 minutes |
+| `BackendUnhealthy` | SLO7 | critical | Prometheus can scrape the backend, but `/actuator/health` has not answered `UP` for 2 minutes |
+| `HealthProbeDown` | SLO7 | warning | Prometheus could not reach the blackbox exporter for 5 minutes, so the health is not checked |
+| `WeeklyUptimeBelow99` | SLO7 | critical | The share of health probes that answered `UP` over the last 7 days is under 99%, for 5 minutes |
 | `BookingLatencyHigh` | SLO1 | warning | p95 of `POST /api/v1/bookings` over 5 minutes is above 500 ms, for 5 minutes |
 | `TripSearchLatencyHigh` | SLO3 | warning | p95 of `GET /api/v1/trips` over 5 minutes is above 300 ms, for 5 minutes |
 | `ServerErrorRateHigh` | SLO4 | critical | Over 1% of API requests answer 5xx over 5 minutes, for 5 minutes |
@@ -130,10 +136,33 @@ Prometheus evaluates the rules of `projI/monitoring/prometheus/rules/slo.yml`:
 
 - The latency and error alerts need at least 3 requests per minute on what they measure, so one slow or failed request on a quiet platform does not fire them. k6 verifies these SLOs under the load the specification names; the alerts watch the running platform.
 - The rules use the same queries as the dashboard's panels: change them together.
-- `WeeklyUptimeBelow99` counts every scrape Prometheus kept: right after a backend restart or a short outage, with little history, it can fire until enough good scrapes accumulate.
+- `WeeklyUptimeBelow99` counts every probe Prometheus kept: right after a backend restart or a short outage, with little history, it can fire until enough good probes accumulate.
 
-- `up` counts a scrape of `/actuator/prometheus`, not `/actuator/health`, which SLO7 names. Both are answered by the same running backend; a probe of `/actuator/health` (blackbox exporter) is *(planned)*.
-- The alerts show in Grafana (Alerting, alert rules of the Prometheus data source) and in Prometheus' UI. They notify no one yet: Alertmanager or Grafana contact points are *(planned)*.
+- `up` says whether Prometheus could read `/actuator/prometheus`; `probe_success` says whether `/actuator/health` answered 200 (`UP`), which is what SLO7 measures. The blackbox exporter calls it every 15 s. They differ when the backend runs but cannot work, for example without its database.
+- The alerts show in Grafana (Alerting, alert rules of the Prometheus data source) and in Prometheus' UI. Alertmanager posts them to Discord.
+
+### Alert notifications
+
+Prometheus sends the alerts that fire to Alertmanager, which posts them in a Discord channel, pings everyone who can see it, posts a reminder every 4 hours while they last and says when they are over. Grafana's contact points are not used: they only notify for rules kept in Grafana, and ours are in Prometheus.
+
+- **Setup:** in the Discord channel's settings, open Integrations, then Webhooks, create one and put its URL in `ALERT_DISCORD_WEBHOOK_URL` of `.env`. To receive the alerts, join the channel. Empty: alerts notify no one.
+- The URL is a secret: whoever has it can post in the channel. If it is exposed, delete the webhook and create another.
+- After changing `.env`, run `docker compose up -d alertmanager`. After changing `prometheus.yml`, the rules or `alertmanager/start.sh`, run `docker compose restart alertmanager prometheus`, also on the VM: `up -d` and a deploy do not restart a container when only a mounted file changed.
+- To test it locally, run `docker compose stop backend`: the message arrives about 3 minutes later. `docker compose start backend` sends the one that says it is over, up to 5 minutes later. If nothing arrives, see `docker compose logs alertmanager`.
+- The title has the environment's address, which tells production from staging.
+- Alertmanager runs on the same VM as the platform: if the whole VM is down, it sends nothing. The [heartbeat](#heartbeat) covers that.
+
+### Heartbeat
+
+Nothing on the VM can say that the VM is down, and services outside the University network cannot reach it to check. So the VM reports out: the `Watchdog` alert (`prometheus/rules/watchdog.yml`) always fires, and Alertmanager sends it every 4 to 5 minutes to [healthchecks.io](https://healthchecks.io), which posts to Discord when the pings stop and when they come back.
+
+- **Setup:** create a check with a period of 5 minutes and a grace time of 5 minutes, connect its Discord integration and put its ping URL in `ALERT_HEARTBEAT_URL` of production's `.env`. Empty: no heartbeat.
+- Production only: staging shares the VM, and a second sender with the same URL would hide a failure. The local stack never sends it.
+- The warning comes about 10 minutes after the last ping. It means that the VM, its Internet access, Prometheus or Alertmanager is down; it cannot tell which.
+- `Watchdog` always shows as firing in Grafana and Prometheus: that is normal. It is never sent to Discord.
+- The ping has the alert's name, labels and summary and the containers' internal addresses, with no user data. The URL is a secret: whoever has it can fake the heartbeat.
+
+### Sources
 
 From the TQS observability lecture (TP10) and the Product Specification:
 

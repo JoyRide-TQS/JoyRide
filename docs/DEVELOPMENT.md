@@ -2,7 +2,7 @@
 
 How to run and configure JoyRide locally. Tests and CI are in [TESTING.md](TESTING.md); secrets and security rules in [SECURITY.md](SECURITY.md).
 
-How the deployed platform runs is in [Deployed platform](#deployed-platform). Everything here works today, except the last section, [Target deployment *(planned)*](#target-deployment-planned).
+How the deployed platform runs is in [Deployed platform](#deployed-platform). Everything here works today.
 
 ## Requirements
 
@@ -27,6 +27,8 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | `simulator` | Inside Docker only | The fleet simulator; publishes to `rabbitmq` and takes the backend's lock and unlock commands from it |
 | `grafana` | `http://localhost/grafana` | Through the proxy; `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (required in `.env`, read on the first start) |
 | `prometheus` | `http://localhost:9090` | Port set by `PROMETHEUS_PORT`; scrapes the backend inside Docker |
+| `blackbox-exporter` | Inside Docker only | Calls the backend's `/actuator/health` for Prometheus |
+| `alertmanager` | Inside Docker only | Posts the alerts to Discord ([Alert notifications](OBSERVABILITY.md#alert-notifications)) |
 | `loki` | Inside Docker only | Stores the logs; query them in Grafana |
 | `alloy` | Inside Docker only | Sends the backend's log file to Loki |
 | `sonarqube` | `http://localhost:9000` | Local SonarQube, with its own database |
@@ -84,6 +86,7 @@ The API documentation is at `http://localhost/swagger/` (the `swagger-ui` contai
 | | `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` | The EmailJS account's ids and keys | No emails |
 | Monitoring | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | Grafana's admin (`/grafana`). Only read on Grafana's first start | Required: set both |
 | | `PROMETHEUS_PORT` | Port of Prometheus' UI | Required: `9090` |
+| | `ALERT_DISCORD_WEBHOOK_URL` | Webhook of the Discord channel that receives the alerts ([Alert notifications](OBSERVABILITY.md#alert-notifications)) | No alert notifications |
 | SonarQube and scans | `SONAR_JDBC_URL`, `SONAR_JDBC_USERNAME`, `SONAR_JDBC_PASSWORD` | Local SonarQube's database | `sonar` |
 | | `SONAR_HOST_URL`, `SONAR_TOKEN`, `NVD_API_KEY` | SonarQube server and token; NVD key for Dependency-Check | No analysis |
 | Web UI | `VITE_API_URL` | The API for `npm run dev` (the Docker image calls `/api` on its own origin) | `http://localhost:8080` |
@@ -194,6 +197,7 @@ The `loadtest` profile runs `db/loadtest/R__loadtest_data.sql`, the data of the 
 - Only the proxy publishes ports. HTTP redirects to HTTPS, which is required for the login. The certificate comes from `scripts/create-certificate.sh`.
 - The `internal` network (database, Prometheus, Loki, Alloy and `keycloak-init`) has no Internet access.
 - Grafana is at `<public URL>/grafana`, with `GRAFANA_ADMIN_PASSWORD` from `.env`; Prometheus and Loki are not published nor forwarded. See [OBSERVABILITY.md](OBSERVABILITY.md#prometheus-and-grafana).
+- The Product Specification's deployment table lists older versions than the repository uses: the repository's files are the reference for versions.
 - Images are published to GHCR as `ghcr.io/joyride-tqs/joyride-<service>:${IMAGE_TAG}` (`sha-<commit>`, plus `staging` on `dev` and `latest` on `main`) by `ci.yml` and deployed by `cd.yml`.
 
 ## Formatting
@@ -211,13 +215,3 @@ docker run --rm -v "$PWD:/check" -w /check mstruebing/editorconfig-checker:4.0.2
 ## Branches, commits and pull requests
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md).
-
-## Target deployment *(planned)*
-
-The Product Specification report (version 2026-11-03, section 4) describes more than exists today. For what is already deployed, see [Deployed platform](#deployed-platform).
-
-| Topic | Still planned |
-|---|---|
-| Monitoring | Alert notifications (Alertmanager or Grafana contact points) and a probe of `/actuator/health` |
-
-The specification's deployment table also lists older versions than the repository uses. The repository's files are the reference for versions.

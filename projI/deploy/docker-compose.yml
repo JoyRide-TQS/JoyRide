@@ -261,6 +261,33 @@ services:
     # Not "service_healthy": Prometheus must also run, and record it, while the backend is down
     depends_on:
       - backend
+      - alertmanager
+      - blackbox-exporter
+
+  # Calls the backend's /actuator/health when Prometheus asks (SLO7), with the image's own configuration. It calls any
+  # address it is asked to, so it is never published
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.30.0
+    restart: unless-stopped
+    networks: [internal]
+
+  # Posts the alerts that Prometheus fires to Discord (docs/OBSERVABILITY.md, "Alert notifications"). With no
+  # ALERT_DISCORD_WEBHOOK_URL it notifies no one. It has no authentication, so it is never published
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/etc/alertmanager/start.sh"]
+    environment:
+      JOYRIDE_PUBLIC_URL: ${JOYRIDE_PUBLIC_URL:?set JOYRIDE_PUBLIC_URL in .env}
+      ALERT_DISCORD_WEBHOOK_URL: ${ALERT_DISCORD_WEBHOOK_URL:-}
+      # Production only: warns when the VM is down
+      ALERT_HEARTBEAT_URL: ${ALERT_HEARTBEAT_URL:-}
+    volumes:
+      - ../monitoring/alertmanager:/etc/alertmanager:ro
+      # Silences and what was already notified
+      - alertmanager-data:/alertmanager
+    # edge: Discord and the heartbeat service on the Internet; internal: Prometheus
+    networks: [edge, internal]
 
   # Dashboards on Prometheus' data, at <public URL>/grafana through the proxy. The data source and dashboards come from
   # ../monitoring/grafana (kept in Git; the UI cannot change them). Only the admin account, no sign-up, no anonymous
@@ -350,6 +377,7 @@ volumes:
   db-data:
   rabbitmq-data:
   prometheus-data:
+  alertmanager-data:
   grafana-data:
   loki-data:
   alloy-data:

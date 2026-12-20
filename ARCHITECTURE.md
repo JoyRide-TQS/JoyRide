@@ -26,6 +26,8 @@ Every component runs in its own container, started together by Docker Compose: `
 | Message broker | RabbitMQ 4 with the MQTT plugin (`projI/rabbitmq`) | Carries telemetry, events and command replies from the fleet simulator to the backend, and the backend's lock and unlock commands to the simulator | In place (local and deployed, internal network only) |
 | Fleet simulator | JoyRide's own (`projI/simulator`, Spring Boot and Paho, SCRUM-432) | Publishes battery/energy levels, positions, lock state and fault events; carries out the backend's lock and unlock commands, riding a vehicle along its trip's route and back to its hub; simulates the vehicles the backend gives it, without restarting | In place (local and deployed) |
 | Metrics | Prometheus (`projI/monitoring/prometheus`) | Scrapes the backend's `/actuator/prometheus`, stores the time series and evaluates the SLO alert rules | In place |
+| Health probe | Prometheus' blackbox exporter | Calls the backend's `/actuator/health` when Prometheus asks, for SLO7 | In place |
+| Alert notifications | Alertmanager (`projI/monitoring/alertmanager`) | Posts the alerts that Prometheus fires to a Discord channel, and sends a heartbeat to healthchecks.io, which warns when the VM is down | In place |
 | Dashboards | Grafana (`projI/monitoring/grafana`, behind the proxy at `/grafana`) | Dashboards and SLO alerts on Prometheus data | In place |
 | Logs | Grafana Alloy and Loki (`projI/monitoring/alloy`, `projI/monitoring/loki`) | Alloy reads the backend's JSON log file from a shared volume; Loki stores it for Grafana | In place |
 | Code quality | SonarQube (local container, SonarCloud in CI) | Static analysis and quality gate | In place (development tooling) |
@@ -174,7 +176,7 @@ no longer given (retired), without restarting. The simulator stays replaceable: 
 ### Observability
 
 Prometheus scrapes the backend's `/actuator/prometheus` inside the Docker network every 15 s and evaluates the SLO
-alert rules. Grafana, behind the proxy at `/grafana`, shows the dashboards provisioned from `projI/monitoring/grafana`.
+alert rules; Alertmanager posts those that fire to Discord. Grafana, behind the proxy at `/grafana`, shows the dashboards provisioned from `projI/monitoring/grafana`.
 The backend writes JSON logs to a volume that Grafana Alloy reads (not through the Docker socket) and sends to Loki,
 which Grafana queries. Admins also follow component health in the app (`/admin/health`, `GET /api/v1/system-health`). Details are in
 [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md).
@@ -213,10 +215,10 @@ The platform is deployed on the DETI VM `deti-tqs-11.ua.pt` (University network 
 - **Entry point:** only nginx publishes ports. HTTP (80) redirects to HTTPS (443), whose certificate is created on the
   VM by `scripts/create-certificate.sh`.
 - **Routes:** `/` to the frontend, `/api/` and `/v3/api-docs` to the backend, `/swagger/` to Swagger UI, `/auth/` to Keycloak and `/grafana/` to Grafana. The
-  backend's `/actuator`, Prometheus and Loki are never forwarded.
+  backend's `/actuator`, Prometheus, Alertmanager and Loki are never forwarded.
 - **Networks:** `edge` holds nginx and the services it routes to. `internal` holds the database, RabbitMQ, the fleet
   simulator, Prometheus, Loki, Alloy and keycloak-init and has no Internet access. MQTT and RabbitMQ's management UI are
-  never published.
+  never published. Alertmanager is on both, to reach Discord and healthchecks.io.
 - **Fleet telemetry:** RabbitMQ (MQTT) and the fleet simulator run on the deployed platform too (SCRUM-453); the
   simulator rides the vehicles the companies register there.
 - **Backend profile:** `prod`, which reads every address from the environment (`JOYRIDE_PUBLIC_URL`,
