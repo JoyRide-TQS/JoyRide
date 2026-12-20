@@ -1,6 +1,9 @@
 # JoyRide
 
-[![CI](https://github.com/JoyRide-TQS/JoyRide/actions/workflows/ci.yml/badge.svg)](https://github.com/JoyRide-TQS/JoyRide/actions/workflows/ci.yml)
+[![CI](https://github.com/JoyRide-TQS/JoyRide/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JoyRide-TQS/JoyRide/actions/workflows/ci.yml?query=branch%3Amain)
+[![CD](https://github.com/JoyRide-TQS/JoyRide/actions/workflows/cd.yml/badge.svg?branch=main)](https://github.com/JoyRide-TQS/JoyRide/actions/workflows/cd.yml?query=branch%3Amain)
+[![Load tests](https://github.com/JoyRide-TQS/JoyRide/actions/workflows/load-tests.yml/badge.svg?branch=main)](https://github.com/JoyRide-TQS/JoyRide/actions/workflows/load-tests.yml?query=branch%3Amain)
+[![CodeQL](https://github.com/JoyRide-TQS/JoyRide/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/JoyRide-TQS/JoyRide/actions/workflows/codeql.yml?query=branch%3Amain)
 
 **JoyRide** is a platform where tourists book and pay for tourist services in one place, and where companies manage their trips, payments and fleet.
 
