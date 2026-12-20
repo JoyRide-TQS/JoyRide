@@ -220,6 +220,6 @@ The Product Specification report (version 2026-11-03, section 4) describes more 
 
 | Topic | Still planned |
 |---|---|
-| Monitoring | A probe of `/actuator/health`, and an alert when the whole VM is down |
+| Monitoring | A probe of `/actuator/health` |
 
 The specification's deployment table also lists older versions than the repository uses. The repository's files are the reference for versions.

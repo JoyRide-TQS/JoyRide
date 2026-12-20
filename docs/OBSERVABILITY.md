@@ -79,6 +79,7 @@ The configuration is in `projI/monitoring/` and is the same locally and deployed
 |---|---|
 | `prometheus/prometheus.yml` | Scrape job `joyride-backend`: `backend:8080/actuator/prometheus` every 15 s |
 | `prometheus/rules/slo.yml` | Alert rules (see [Monitoring and alerts](#monitoring-and-alerts)) |
+| `prometheus/rules/watchdog.yml` | The alert that always fires, for the [heartbeat](#heartbeat) |
 | `alertmanager/start.sh` | Writes Alertmanager's configuration from `.env` and starts it ([Alert notifications](#alert-notifications)) |
 | `grafana/provisioning/datasources/prometheus.yml` | The Prometheus data source, uid `prometheus` (the dashboards refer to it) |
 | `grafana/provisioning/datasources/loki.yml` | The Loki data source, uid `loki` |
@@ -146,7 +147,17 @@ Prometheus sends the alerts that fire to Alertmanager, which posts them in a Dis
 - After changing `.env`, run `docker compose up -d alertmanager`. After changing `prometheus.yml` or the rules, run `docker compose restart prometheus`, also on the VM: a deploy does not restart it.
 - To test it locally, run `docker compose stop backend`: the message arrives about 3 minutes later. `docker compose start backend` sends the one that says it is over, up to 5 minutes later. If nothing arrives, see `docker compose logs alertmanager`.
 - The title has the environment's address, which tells production from staging.
-- Alertmanager runs on the same VM as the platform: if the whole VM is down, nothing is sent. A check from outside it is *(planned)*.
+- Alertmanager runs on the same VM as the platform: if the whole VM is down, it sends nothing. The [heartbeat](#heartbeat) covers that.
+
+### Heartbeat
+
+Nothing on the VM can say that the VM is down, and services outside the University network cannot reach it to check. So the VM reports out: the `Watchdog` alert (`prometheus/rules/watchdog.yml`) always fires, and Alertmanager sends it every 4 to 5 minutes to [healthchecks.io](https://healthchecks.io), which posts to Discord when the pings stop and when they come back.
+
+- **Setup:** create a check with a period of 5 minutes and a grace time of 5 minutes, connect its Discord integration and put its ping URL in `ALERT_HEARTBEAT_URL` of production's `.env`. Empty: no heartbeat.
+- Production only: staging shares the VM, and a second sender with the same URL would hide a failure. The local stack never sends it.
+- The warning comes about 10 minutes after the last ping. It means that the VM, its Internet access, Prometheus or Alertmanager is down; it cannot tell which.
+- `Watchdog` always shows as firing in Grafana and Prometheus: that is normal. It is never sent to Discord.
+- The ping has the alert's name, labels and summary and the containers' internal addresses, with no user data. The URL is a secret: whoever has it can fake the heartbeat.
 
 ### Sources
 

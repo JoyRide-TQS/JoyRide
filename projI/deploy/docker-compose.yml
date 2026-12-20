@@ -272,11 +272,13 @@ services:
     environment:
       JOYRIDE_PUBLIC_URL: ${JOYRIDE_PUBLIC_URL:?set JOYRIDE_PUBLIC_URL in .env}
       ALERT_DISCORD_WEBHOOK_URL: ${ALERT_DISCORD_WEBHOOK_URL:-}
+      # Production only: warns when the VM is down
+      ALERT_HEARTBEAT_URL: ${ALERT_HEARTBEAT_URL:-}
     volumes:
       - ../monitoring/alertmanager:/etc/alertmanager:ro
       # Silences and what was already notified
       - alertmanager-data:/alertmanager
-    # edge: Discord on the Internet; internal: Prometheus
+    # edge: Discord and the heartbeat service on the Internet; internal: Prometheus
     networks: [edge, internal]
 
   # Dashboards on Prometheus' data, at <public URL>/grafana through the proxy. The data source and dashboards come from
