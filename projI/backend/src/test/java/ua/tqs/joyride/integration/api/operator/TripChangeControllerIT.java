@@ -233,9 +233,7 @@ class TripChangeControllerIT {
         Booking paidOnline = booking(trip, onlineTourist, 3, BookingState.CONFIRMED);
         payment(paidOnline, PaymentMethodType.CARD);
 
-        Tourist cashTourist = tourist();
-        Booking cash = booking(trip, cashTourist, 1, BookingState.CONFIRMED);
-        payment(cash, PaymentMethodType.CASH);
+        Booking withoutPayment = booking(trip, tourist(), 1, BookingState.CONFIRMED);
 
         Tourist expiredTourist = tourist();
         Booking expired = booking(trip, expiredTourist, 1, BookingState.EXPIRED);
@@ -266,7 +264,7 @@ class TripChangeControllerIT {
         assertThat(vehicleStatuses.findById(vehicles.findById(vehicle.getId()).orElseThrow().getStatus().getId())
             .orElseThrow().getStatus()).isEqualTo(VehicleState.AVAILABLE);
         assertThat(stateOf(bookings.findById(paidOnline.getId()).orElseThrow())).isEqualTo(BookingState.CANCELLED);
-        assertThat(stateOf(bookings.findById(cash.getId()).orElseThrow())).isEqualTo(BookingState.CANCELLED);
+        assertThat(stateOf(bookings.findById(withoutPayment.getId()).orElseThrow())).isEqualTo(BookingState.CANCELLED);
         assertThat(stateOf(bookings.findById(expired.getId()).orElseThrow())).isEqualTo(BookingState.EXPIRED);
         assertThat(stateOf(bookings.findById(otherItineraryBooking.getId()).orElseThrow()))
             .isEqualTo(BookingState.CONFIRMED);

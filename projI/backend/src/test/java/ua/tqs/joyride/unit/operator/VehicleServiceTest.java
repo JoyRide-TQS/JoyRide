@@ -62,7 +62,7 @@ import ua.tqs.joyride.service.operator.VehicleService;
 
 /**
  * State changes an operator makes by hand (SCRUM-51), following the vehicle lifecycle (BR5), and BR3
- * (own company only). Bookings, trips, rentals and tickets make the other transitions in their own stories; since
+ * (own company only). Bookings, trips and tickets make the other transitions in their own stories; since
  * SCRUM-66 only opening a maintenance ticket puts a vehicle into maintenance, and since SCRUM-67 only closing or
  * cancelling its tickets takes it out (agreed with the PO).
  */
@@ -72,7 +72,7 @@ class VehicleServiceTest {
     static final String RETIRED_MESSAGE = "A retired vehicle can't change state.";
     static final String IN_USE_MESSAGE = "The vehicle is in use, so its state can't be changed until the use ends.";
     static final String SYSTEM_STATES_MESSAGE =
-            "Only bookings, trips and rentals set the RESERVED and IN_USE states.";
+            "Only bookings and trips set the RESERVED and IN_USE states.";
     static final String LEAVE_MAINTENANCE_MESSAGE =
             "A vehicle leaves maintenance only when its maintenance tickets are closed or cancelled.";
     static final String MAINTENANCE_BY_TICKET_MESSAGE =
@@ -402,7 +402,7 @@ class VehicleServiceTest {
         }
     }
 
-    /** AC10: RESERVED and IN_USE are set only by bookings, trips and rentals. */
+    /** AC10: RESERVED and IN_USE are set only by bookings and trips. */
     @Nested
     class SystemStates {
 

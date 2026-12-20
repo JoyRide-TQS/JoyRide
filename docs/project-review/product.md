@@ -65,6 +65,7 @@ The specification's vision promises to "rent karts by hub and type, for a period
 
 - **Where:** specification sections 1.1, 1.2, 2.1, 2.2, 3.2, 3.3 and 4.3; `entity/payment/PaymentMethodType.java` has `CASH`, which no payment can use
 - **Recommendation:** the Product Owner confirms they are out of scope. Then list them in "Known limitations", and correct the vision, the personas, the diagrams and the deposit rule.
+- **Decision (2026-12-20):** rentals and payment in person are out of scope and were removed from the code and the documents; a kart stays a vehicle type for trips, and tourists only pay online. The specification is corrected separately.
 - **Follow-up ticket:** "Align the specification with the delivered scope: rentals and payment in person"
 
 ## REV-05 The default minimum energy level is 30%, not 20%

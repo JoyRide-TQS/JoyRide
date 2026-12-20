@@ -297,8 +297,8 @@ class CancellationServiceTest {
         }
 
         /**
-         * CONFIRMED with no online payment behind it (e.g. development data; paying in person is another story,
-         * US17): there is no card to give the money back to, so it is cancelled with no refund.
+         * CONFIRMED with no online payment behind it (e.g. development data):
+         * there is no card to give the money back to, so it is cancelled with no refund.
          */
         @Test
         void aBookingNotPaidOnlineIsCancelledWithNoRefund() {

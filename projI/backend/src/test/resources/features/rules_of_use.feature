@@ -5,7 +5,7 @@ Feature: Define rules of use: maximum durations, vehicles per hub, opening hours
     duration, …
     So that the tourists can book without any complications and concurrency.
 
-    # Times are in Lisbon time (GMT in December). Kart rentals do not exist yet: the rules apply to trips.
+    # Times are in Lisbon time (GMT in December).
     Background:
         Given it is "2026-12-01T09:00:00Z"
 

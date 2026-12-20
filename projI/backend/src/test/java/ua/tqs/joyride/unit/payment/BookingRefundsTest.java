@@ -42,7 +42,7 @@ import ua.tqs.joyride.service.payment.RefundSender;
 
 /**
  * The one way a cancelled booking's money goes back (SCRUM-55, SCRUM-61). A trip cancelled by its operator: a
- * confirmed booking paid online (card, MB WAY) is refunded in full (AC7); one paid in person, or not paid, gets
+ * confirmed booking paid online (card, MB WAY) is refunded in full (AC7); one with no payment gets
  * nothing back (AC8). Any refund is recorded PENDING and handed to the {@link RefundSender} for after the commit, never
  * more than is left of the payment (BR27).
  */
@@ -89,7 +89,7 @@ class BookingRefundsTest {
     }
 
     @Test
-    void doesNotRefundABookingPaidInPerson() {
+    void doesNotRefundAConfirmedBookingWithNoPayment() {
         Booking booking = booking(BookingState.CONFIRMED, "45.00");
         when(payments.lockPaymentOfBooking(booking.getId(), ONLINE)).thenReturn(Optional.empty());
 

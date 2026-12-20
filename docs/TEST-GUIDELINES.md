@@ -76,7 +76,7 @@ The `TP` references are the TQS lectures these rules come from.
 - F.I.R.S.T.: fast, independent (any order), repeatable, self-validating, and written with or before the code.
 - Time, randomness and generated ids are injected: a fixed `Clock`, a seeded `Random`. Never the system time in a time-dependent rule.
 - Every bug fix starts with a failing test.
-- For BR5, BR8, BR13, BR19 and BR22, use TDD: commit the failing test before the code that makes it pass.
+- For BR5, BR8 and BR13, use TDD: commit the failing test before the code that makes it pass.
 
 | Test smell | Example |
 |---|---|

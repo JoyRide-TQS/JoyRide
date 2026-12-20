@@ -256,8 +256,8 @@ public class CloseMaintenanceTicketSteps {
         assertThat(VehicleSteps.savedStateOf(vehicle, vehicles, vehicleStatuses)).isEqualTo(state);
     }
 
-    @Then("it can no longer be booked, rented or activated")
-    public void itCanNoLongerBeBookedRentedOrActivated() {
+    @Then("it can no longer be booked or activated")
+    public void itCanNoLongerBeBookedOrActivated() {
         // Activated: a retired vehicle can't change state
         Response activation = given().contentType(ContentType.JSON).body(Map.of("state", "AVAILABLE"))
                 .when().put("/api/v1/vehicles/" + vehicle.getId() + "/state");
@@ -269,7 +269,7 @@ public class CloseMaintenanceTicketSteps {
                 .when().put("/api/v1/company/trips/" + trip.getId() + "/assignment");
         assertThat(assignment.statusCode()).isEqualTo(422);
         assertThat(trips.findById(trip.getId()).orElseThrow().getVehicle()).isNull();
-        // Rented: rentals don't exist yet (planned); the vehicle stays RETIRED
+        // The vehicle stays RETIRED
         assertThat(VehicleSteps.savedStateOf(vehicle, vehicles, vehicleStatuses)).isEqualTo(VehicleState.RETIRED);
     }
 

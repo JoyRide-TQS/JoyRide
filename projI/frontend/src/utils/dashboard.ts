@@ -63,8 +63,6 @@ export function refundIfCancelledNow(booking: DashboardBooking): number {
 const METHODS: Record<string, string> = {
   CARD: 'Card',
   MB_WAY: 'MB WAY',
-  CASH: 'Cash',
-  CARD_IN_PERSON: 'Card, in person',
 }
 
 /** "Card", "MB WAY"; a method the web UI does not know yet is shown from its code. */

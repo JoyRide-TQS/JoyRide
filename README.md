@@ -4,7 +4,7 @@
 
 **JoyRide** is a platform where tourists book and pay for tourist services in one place, and where companies manage their trips, payments and fleet.
 
-It is built for tourists who want to plan their trip easily, and for companies that still run their operation with legacy systems. Tourists can search for trips, book seats, combine trips from different companies into one itinerary, rent vehicles and pay online. Operators manage vehicles, drivers, trips and maintenance. Administrators onboard companies and control access.
+It is built for tourists who want to plan their trip easily, and for companies that still run their operation with legacy systems. Tourists can search for trips, book seats, combine trips from different companies into one itinerary and pay online. Operators manage vehicles, drivers, trips and maintenance. Administrators onboard companies and control access.
 
 
 ## Project team
@@ -56,7 +56,7 @@ Available after starting the stack with Docker Compose (see [Running the whole a
 ### Project documents
 
 - [QA Manual](<docs/TQS26- Quality Manual report (template).docx>)
-- [Product Specification](<docs/TQS26- Product Specs report (template).docx>)
+- [Product Specification](<docs/TQS26 - Product Specs report.docx>)
 - [AI Policy](docs/AI_POLICY.md)
 - [Architecture](ARCHITECTURE.md)
 - [Agent instructions](AGENTS.md)

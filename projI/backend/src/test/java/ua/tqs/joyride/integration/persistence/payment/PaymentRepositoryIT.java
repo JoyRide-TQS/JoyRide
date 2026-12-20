@@ -23,7 +23,6 @@ import ua.tqs.joyride.entity.Trip;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentAlloc;
-import ua.tqs.joyride.entity.payment.PaymentChannel;
 import ua.tqs.joyride.entity.payment.PaymentMethodType;
 import ua.tqs.joyride.entity.payment.PaymentStatus;
 import ua.tqs.joyride.entity.tourist.Booking;
@@ -54,20 +53,20 @@ class PaymentRepositoryIT {
     @Autowired
     private TestEntityManager em;
 
-    /** SCRUM-55 AC7, AC8: a cancelled trip refunds only the bookings paid online. */
+    /** SCRUM-55 AC7, AC8: a cancelled trip refunds only the bookings that were paid. */
     @Test
     void tellsWhetherABookingWasPaidWithSomeMethods() {
-        Set<PaymentMethodType> online = Set.of(PaymentMethodType.CARD, PaymentMethodType.MB_WAY);
+        Set<PaymentMethodType> card = Set.of(PaymentMethodType.CARD);
         Booking byCard = paidBooking(PaymentMethodType.CARD);
-        Booking inCash = paidBooking(PaymentMethodType.CASH);
+        Booking byMbWay = paidBooking(PaymentMethodType.MB_WAY);
         Booking unpaid = paidBooking(null);
         em.flush();
         em.clear();
 
-        assertThat(allocations.isPaidWith(byCard.getId(), online)).isTrue();
-        assertThat(allocations.isPaidWith(inCash.getId(), online)).isFalse();
-        assertThat(allocations.isPaidWith(unpaid.getId(), online)).isFalse();
-        assertThat(allocations.isPaidWith(inCash.getId(), Set.of(PaymentMethodType.CASH))).isTrue();
+        assertThat(allocations.isPaidWith(byCard.getId(), card)).isTrue();
+        assertThat(allocations.isPaidWith(byMbWay.getId(), card)).isFalse();
+        assertThat(allocations.isPaidWith(unpaid.getId(), card)).isFalse();
+        assertThat(allocations.isPaidWith(byMbWay.getId(), Set.of(PaymentMethodType.MB_WAY))).isTrue();
     }
 
     @Test
@@ -107,7 +106,6 @@ class PaymentRepositoryIT {
         assertThat(loadedPayment.getAmount()).isEqualByComparingTo("10.00");
         assertThat(loadedPayment.getTourist().getUserId()).isEqualTo(tourist.getUserId());
         assertThat(loadedPayment.getMethod().getMethod()).isEqualTo(PaymentMethodType.MB_WAY);
-        assertThat(loadedPayment.getMethod().getMethod().getChannel()).isEqualTo(PaymentChannel.ONLINE);
     }
 
     /** SCRUM-62: an online payment keeps its state, Stripe's id, its creation time and the bookings it pays. */
@@ -185,17 +183,17 @@ class PaymentRepositoryIT {
      */
     @Test
     void findsThePaymentOfABookingToLockByItsMethod() {
-        Set<PaymentMethodType> online = Set.of(PaymentMethodType.CARD, PaymentMethodType.MB_WAY);
+        Set<PaymentMethodType> card = Set.of(PaymentMethodType.CARD);
         Booking byCard = paidBooking(PaymentMethodType.CARD);
-        Booking inCash = paidBooking(PaymentMethodType.CASH);
+        Booking byMbWay = paidBooking(PaymentMethodType.MB_WAY);
         Booking unpaid = paidBooking(null);
         em.flush();
         em.clear();
 
-        assertThat(payments.lockPaymentOfBooking(byCard.getId(), online))
+        assertThat(payments.lockPaymentOfBooking(byCard.getId(), card))
                 .map(payment -> payment.getMethod().getMethod()).hasValue(PaymentMethodType.CARD);
-        assertThat(payments.lockPaymentOfBooking(inCash.getId(), online)).isEmpty();
-        assertThat(payments.lockPaymentOfBooking(unpaid.getId(), online)).isEmpty();
+        assertThat(payments.lockPaymentOfBooking(byMbWay.getId(), card)).isEmpty();
+        assertThat(payments.lockPaymentOfBooking(unpaid.getId(), card)).isEmpty();
     }
 
     // ----- The tourist dashboard's history (SCRUM-68) -----

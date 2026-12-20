@@ -25,7 +25,7 @@ import ua.tqs.joyride.security.CurrentUserProvider;
 
 /**
  * The fleet of the operator's company and the state changes an operator makes by hand (SCRUM-51), following
- * the vehicle lifecycle (BR5). Bookings, trips, rentals and maintenance tickets make the other transitions of
+ * the vehicle lifecycle (BR5). Bookings, trips and maintenance tickets make the other transitions of
  * the lifecycle in their own services: only opening a ticket puts a vehicle into maintenance (SCRUM-66), and only
  * closing or cancelling its tickets takes it out (SCRUM-67). BR3: an operator only sees and changes their own
  * company's vehicles.
@@ -108,7 +108,7 @@ public class VehicleService {
                     "The vehicle is in use, so its state can't be changed until the use ends.");
         }
         if (target == RESERVED || target == IN_USE) {
-            throw new BusinessRuleException("Only bookings, trips and rentals set the RESERVED and IN_USE states.");
+            throw new BusinessRuleException("Only bookings and trips set the RESERVED and IN_USE states.");
         }
         if (target == UNDER_MAINTENANCE) {
             // SCRUM-66: a vehicle goes into maintenance only with a ticket (MaintenanceTicketService)

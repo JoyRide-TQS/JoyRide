@@ -48,7 +48,7 @@ const RETIRE: VehicleAction = { label: 'Retire', target: 'RETIRED', confirm: tru
 /**
  * The changes the vehicle lifecycle allows from the vehicle's state, as in the backend (VehicleService): only those
  * are offered. The backend still checks every change and the page shows its reason when it refuses one. Reserved, in
- * use and retired vehicles are changed by bookings, trips and rentals, or not at all; vehicles in maintenance by their
+ * use and retired vehicles are changed by bookings and trips, or not at all; vehicles in maintenance by their
  * maintenance tickets.
  */
 export function vehicleActions(vehicle: Vehicle): VehicleAction[] {

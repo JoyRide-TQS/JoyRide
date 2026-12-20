@@ -16,7 +16,7 @@ const FEATURES = [
   },
   {
     title: 'Payments under control',
-    text: 'Receive online payments and record payments in person, so you always know what is paid and what is missing.',
+    text: 'Receive payments online, with refunds worked out and sent automatically.',
   },
   {
     title: 'Your business at a glance',

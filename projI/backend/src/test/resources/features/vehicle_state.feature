@@ -100,7 +100,7 @@ Feature: Activate, deactivate and change a vehicle's state
         Given I am logged in as an operator
         And my company has a vehicle in <current> state
         When I try to change its state to <state>
-        Then the request is refused with 422 and the message "Only bookings, trips and rentals set the RESERVED and IN_USE states."
+        Then the request is refused with 422 and the message "Only bookings and trips set the RESERVED and IN_USE states."
         And the vehicle keeps its current state
 
         Examples:

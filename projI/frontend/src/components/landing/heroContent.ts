@@ -15,8 +15,8 @@ export const HERO_SLIDES: Slide[] = [
 ]
 
 export const HERO_TEXT =
-  'Search tourist trips, book your seats, combine trips from different companies into one itinerary, rent vehicles ' +
-  'and pay online.'
+  'Search tourist trips, book your seats, combine trips from different companies into one itinerary and ' +
+  'pay online.'
 
 /**
  * Names that pair each part of the landing page with the same part of the split screen (AuthSplitPreview), so the

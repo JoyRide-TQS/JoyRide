@@ -13,10 +13,11 @@ Tourists search, book and pay for services of several companies in one place. Op
 | [Rules of use](#rules-of-use) | BR31 |
 | [Trips](#trips) | BR6 to BR10 |
 | [Bookings and itineraries](#bookings-and-itineraries) | BR11 to BR15, BR33 |
-| [Cancellations, payments and refunds](#cancellations-payments-and-refunds) | BR16, BR17, BR24 to BR27 |
-| [Kart rentals](#kart-rentals) | BR18 to BR23 |
+| [Cancellations, payments and refunds](#cancellations-payments-and-refunds) | BR16, BR17, BR24, BR25, BR27 |
 | [Maintenance and problem reports](#maintenance-and-problem-reports) | BR28, BR29, BR30 |
 | [Revenue and dashboards](#revenue-and-dashboards) | BR32 |
+
+BR18 to BR23 and BR26 were removed from the scope; their numbers are not reused.
 
 Where the code does not match a rule: [Open differences](#open-differences).
 
@@ -92,7 +93,6 @@ A new vehicle is `INACTIVE`. `RETIRED` is final. The diagram's `MAINTENANCE` is 
 | `AVAILABLE` | `RESERVED` | Booked for a period | When assigned to a scheduled trip |
 | `RESERVED` | `AVAILABLE` | Booking cancelled or expired | When it has no scheduled trip left |
 | `RESERVED` | `IN_USE` | Trip starts | Also from `AVAILABLE` |
-| `AVAILABLE` | `IN_USE` | Immediate rental | Rentals are *(planned)* |
 | `IN_USE` | `AVAILABLE` | Use ends | `RESERVED` if it has other scheduled trips |
 | `AVAILABLE` or `RESERVED` | `UNDER_MAINTENANCE` | Ticket opened | Only way into maintenance |
 | `UNDER_MAINTENANCE` | `AVAILABLE` | Ticket closed | Repaired or cancelled, and no other open ticket |
@@ -185,13 +185,13 @@ Each company sets its own. A company that never saved any has the defaults.
 | From | To | Trigger | In the code |
 |---|---|---|---|
 | New | `PENDING_PAYMENT` | A tourist books seats | Same |
-| `PENDING_PAYMENT` | `CONFIRMED` | Payment | Online payment (BR24). Paying in person is *(planned)* |
+| `PENDING_PAYMENT` | `CONFIRMED` | Payment | Online payment (BR24) |
 | `PENDING_PAYMENT` | `EXPIRED` | Time to pay is over | Also when the trip starts |
 | `PENDING_PAYMENT` | `CANCELLED` | The tourist cancels | Also when the trip is cancelled |
 | `CONFIRMED` | `CANCELLED` | The tourist cancels, or the trip is cancelled | Same |
 | `CONFIRMED` | `COMPLETED` | The trip is completed | Same |
 
-The diagram needs fixing: both arrows to `CONFIRMED` are labelled "pay in person chosen", and the arrow to `EXPIRED` is labelled "Text".
+The diagram needs fixing: there should be one arrow to `CONFIRMED`, labelled as the online payment, and the arrow to `EXPIRED` is labelled "Text".
 
 ### Cancellations, payments and refunds
 
@@ -201,7 +201,6 @@ The diagram needs fixing: both arrows to `CONFIRMED` are labelled "pay in person
 | BR17 | When the operator cancels a trip, all its bookings are cancelled with a full refund | 0, 1 or several bookings: all refunded 100% | Implemented |
 | BR24 | A booking is confirmed only after Stripe reports a successful payment, and a repeated webhook has no further effect | Success confirms; failure stays pending; a duplicate does not confirm twice | Implemented |
 | BR25 | An itinerary payment is split by company, and the parts add up exactly to the total | 10.00 EUR across 3 companies adds up to 10.00 EUR to the cent | Implemented |
-| BR26 | A cash payment is recorded by an operator of the trip's company before the trip starts, for exactly the amount due | 1 minute before the start accepted; at or after it, or another amount, refused | *(planned)* |
 | BR27 | A refund is never more than the amount paid | Paid 20 EUR: 20 accepted, 20.01 refused | Implemented |
 
 **As built:**
@@ -215,22 +214,11 @@ The diagram needs fixing: both arrows to `CONFIRMED` are labelled "pay in person
 - A booking whose trip the operator rescheduled is refunded in full.
 - A trip cancelled in the cart no longer counts when the rest of its itinerary is paid.
 
-### Kart rentals
-
-| ID | Rule | Boundaries | Status |
-|---|---|---|---|
-| BR18 | A rental lasts between the minimum and maximum duration, within the hub's opening hours | 29 minutes refused (minimum 30); 8 h accepted, 8 h 01 refused; ending at closing time accepted, 1 minute later refused | *(planned)* |
-| BR19 | A kart has no overlapping rentals, and a tourist at most one active rental | Back-to-back accepted; 1 minute of overlap or a second active rental refused | *(planned)* |
-| BR20 | A kart is rented immediately only if available, locked at the hub and with enough battery | Minimum 20%: 19% refused, 20% accepted; unlocked refused | *(planned)* |
-| BR21 | A kart unlocks only after its deposit is paid | Deposit 50 EUR: unpaid refused, paid accepted | *(planned)* |
-| BR22 | A late return is charged for every started block after a grace period | Grace 10 min, blocks of 15 min: 10 late costs nothing; 11 and 25 cost 1 block; 26 costs 2 | *(planned)* |
-| BR23 | Damage withheld from a deposit is above zero, at most what is left of it, linked to a ticket, and applied within a time limit after the return | 50 EUR deposit with 10 EUR overtime: 0 refused, 40 accepted, 40.01 refused; with a 7-day limit, day 8 refused | *(planned)* |
-
 ### Maintenance and problem reports
 
 | ID | Rule | Boundaries | Status |
 |---|---|---|---|
-| BR28 | Only a tourist who booked or rented a vehicle can report a problem with it; opening a ticket puts the vehicle under maintenance | A tourist without a booking or rental gets 403 | Differs |
+| BR28 | Only a tourist who booked a vehicle can report a problem with it; opening a ticket puts the vehicle under maintenance | A tourist without a booking gets 403 | Differs |
 | BR29 | A ticket's SLA deadline depends on its priority, and the ticket goes to a technician of the same company | High 4 h, medium 24 h, low 72 h; another company's technician refused | Differs |
 | BR30 | A ticket meets its SLA if closed by the deadline; the vehicle is available again only without other open tickets | Closed exactly at the deadline: met; 1 s later: breached | Implemented |
 
@@ -279,7 +267,7 @@ Between the specification and the code. Each one needs a decision, then an updat
 | BR5 | A trip starts from reserved; maintenance goes to available | A trip also starts from available; a vehicle with other scheduled trips goes back to reserved; it leaves maintenance only with its last open ticket |
 | BR7 | The vehicle is available | A reserved vehicle is also accepted. The minimum is set by each company and does not apply to diesel and petrol vehicles (the code says this was agreed with the PO) |
 | BR13 | At most 10 trips, with the minimum transfer gap | Also requires all trips to fit within 5 days |
-| BR28 | A tourist who booked or rented can report | Only for a completed booking. The report opens no ticket: the operator decides. Rentals do not exist |
+| BR28 | A tourist who booked can report | Only for a completed booking. The report opens no ticket: the operator decides. |
 | BR29 | The ticket goes to a technician of the same company | There are no technician records, only the `ASSIGNED` state |
 | BR34 | Two drivers cannot share a licence number | Unique only within a company: another company may use the same number |
 

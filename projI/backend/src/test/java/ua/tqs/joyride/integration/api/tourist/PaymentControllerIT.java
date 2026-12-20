@@ -181,15 +181,11 @@ class PaymentControllerIT {
     }
 
     @Test
-    void mapsBadCartStatusExpiredBookingInPersonMethodAndGatewayFailure() throws Exception {
+    void mapsBadCartStatusExpiredBookingAndGatewayFailure() throws Exception {
         mvc.perform(fixtures.as(me, get(BOOKINGS).param("status", "IN_CART"))).andExpect(status().isBadRequest());
         pay(me, "/api/v1/payments", "{\"method\": \"CARD\", \"bookingIds\": []}").andExpect(status().isBadRequest());
 
         String bookingId = book(me, trip, 2);
-        pay(me, BOOKINGS + "/" + bookingId + "/payments", "{\"method\": \"CASH\"}")
-            .andExpect(status().isUnprocessableContent())
-            .andExpect(jsonPath("$.detail", containsString("online")));
-
         // Gateway failure -> 502 without leaking internal error text
         gateway.failNextCharge(new PaymentGatewayException("Stripe is down", null));
         pay(me, BOOKINGS + "/" + bookingId + "/payments", CARD)
