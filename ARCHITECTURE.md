@@ -237,5 +237,5 @@ Testcontainers, Cucumber), checks JaCoCo coverage, runs the SonarQube quality ga
 scan of the four images it builds, imports Cucumber results into Xray, and — on pushes to `main` after all quality and security
 checks pass — publishes the container images to GHCR (`publish-images`). When CI succeeds on `main`,
 `.github/workflows/cd.yml` deploys those images to the DETI VM through the `joyride-vm` self-hosted runner. See
-[`docs/TESTING.md`](docs/TESTING.md) for the details, including the k6 load tests (`load-tests.yml`), and [`docs/TEST-GUIDELINES.md`](docs/TEST-GUIDELINES.md) for the
+[`docs/TESTING.md`](docs/TESTING.md) for the details, including the k6 load tests (`load-tests.yml`) and the CodeQL analysis (`codeql.yml`), and [`docs/TEST-GUIDELINES.md`](docs/TEST-GUIDELINES.md) for the
 test conventions.

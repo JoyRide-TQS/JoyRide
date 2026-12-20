@@ -42,7 +42,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 ├── .gitattributes        # LF line endings in Git
 ├── .trivyignore          # accepted Trivy false positives, with a reason
 ├── .claude/              # Claude Code: agents/ (story roles) and skills/ (coordinate-story)
-├── .github/              # PULL_REQUEST_TEMPLATE.md; workflows/: ci.yml, load-tests.yml, cd.yml, runner-test.yml, ai-pr.yml, ai-triage.yml
+├── .github/              # PULL_REQUEST_TEMPLATE.md; workflows/: ci.yml, load-tests.yml, codeql.yml, cd.yml, runner-test.yml, ai-pr.yml, ai-triage.yml
 ├── docs/                 # the documents above, reports (QA Manual, Product Specification) and AI policy
 └── projI/
     ├── backend/          # Spring Boot API (Java 21, Maven wrapper)
@@ -75,7 +75,7 @@ The fleet telemetry simulator is JoyRide's own (`projI/simulator`, SCRUM-432) an
 - Fleet telemetry: RabbitMQ with the MQTT plugin, Eclipse Paho MQTT client, JoyRide's fleet simulator (Spring Boot, `projI/simulator`).
 - Monitoring: Micrometer, Prometheus (with its blackbox exporter), Alertmanager, Grafana, Loki and Grafana Alloy (`projI/monitoring/`).
 - Web UI: React, TypeScript, Vite, Tailwind.
-- Tests and quality: JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, Cucumber 8, Playwright, Vitest, JaCoCo, SonarQube, OWASP Dependency-Check, Trivy, editorconfig-checker, k6 (load tests).
+- Tests and quality: JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, Cucumber 8, Playwright, Vitest, JaCoCo, SonarQube, OWASP Dependency-Check, Trivy, CodeQL, editorconfig-checker, k6 (load tests).
 
 ## Commands
 

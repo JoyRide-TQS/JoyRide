@@ -121,6 +121,13 @@ The production image (`projI/frontend/nginx.conf.template`) sends a Content Secu
 
 Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY`. Trivy scans every image we build (SCRUM-447). It does not scan the ones we only run, such as PostgreSQL, RabbitMQ and the `nginx` proxy.
 
+### Code scanning
+
+CodeQL (`.github/workflows/codeql.yml`, SCRUM-465) looks for vulnerabilities in our own code: the Java of the backend and the fleet simulator, and the TypeScript of the web UI and the Keycloak theme. It runs on pull requests and pushes to `dev` and `main`, and every Monday, so that new queries also check code that did not change.
+
+- The alerts are in the repository's Security tab (code scanning). On a pull request, the "Code scanning results" check fails when the change adds an alert of high or critical severity (GitHub's default).
+- Fix each alert. If it is a false positive or the risk is accepted, dismiss it in the Security tab with the reason: the reason stays with the alert, as `.trivyignore` does for Trivy.
+
 ## AI agents in CI
 
 `ai-pr.yml` and `ai-triage.yml` run Claude on pull requests (see [TESTING.md](TESTING.md#ai-workflows)).

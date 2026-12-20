@@ -202,6 +202,8 @@ Neither checked-in workflow triggers on `pull_request`, though GitHub does not p
 
 The k6 load tests run in their own workflow, `load-tests.yml`: see [Load tests in CI](#load-tests-in-ci).
 
+CodeQL runs in its own workflow too, `codeql.yml` (workflow `CodeQL`), on PRs and pushes to `dev` or `main` and every Monday. It analyses the Java and TypeScript code without building it, and its alerts are in the Security tab: see [SECURITY.md](SECURITY.md#code-scanning).
+
 Sonar runs only on pull requests and `main` because the SonarCloud plan analyses no other branch. CI needs the `SONAR_TOKEN` and `SONAR_HOST_URL` secrets, and the `SONAR_ORGANIZATION` variable on SonarCloud.
 
 `xray-import` can be green even when the import failed. Read its log or job summary to confirm.
