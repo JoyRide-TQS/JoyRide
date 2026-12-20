@@ -115,7 +115,7 @@ The SLOs, how each is verified and the rules for testing telemetry are in [OBSER
 
 ## Load tests
 
-The k6 scripts in `projI/backend/src/test/k6` check the SLOs that the specification gives to k6. Each script's thresholds encode its SLO: k6 exits with an error when one is not met. They run by hand against the local Docker Compose stack; CI does not run them *(planned)*.
+The k6 scripts in `projI/backend/src/test/k6` check the SLOs that the specification gives to k6. Each script's thresholds encode its SLO: k6 exits with an error when one is not met. They run in GitHub Actions ([Load tests in CI](#load-tests-in-ci)) and by hand against the local Docker Compose stack.
 
 | Script | SLO | Load | Thresholds |
 |---|---|---|---|
@@ -133,7 +133,7 @@ SLO2 needs the fleet simulator *(planned)*. The other SLOs are checked by integr
 2. In `projI/`, run `docker compose up -d` (recreate the backend if it was running with another profile).
 3. Run one script at a time: `docker compose --profile loadtest run --rm k6 run slo1-booking.js`. For a quick try, `--vus 5 --duration 20s` replaces the script's load (the thresholds then say nothing about the SLO).
 
-- The `loadtest` profile loads the [load test data](DEVELOPMENT.md#load-test-data). Never use it with `dev` or `demo`, in CI or in production.
+- The `loadtest` profile loads the [load test data](DEVELOPMENT.md#load-test-data). Never use it with `dev` or `demo`, in production, or in a CI job other than `load-tests.yml`, whose stack is thrown away.
 - The scripts reach the backend (`http://backend:8080`) and Keycloak (`http://keycloak:8080/auth`) inside the Docker network, not through the proxy. Outside Docker, set `JOYRIDE_API_URL` and `JOYRIDE_KEYCLOAK_URL` with `-e`. The scripts refuse any address that is not `http` on `localhost`, `127.0.0.1`, `backend` or `keycloak`, so they never run against the deployed platform.
 - k6 cannot log in through Keycloak's login page. As Keycloak's administrator, `setup()` adds the client `joyride-loadtest` (password login) and the synthetic users `k6-tourist-NNN@example.test` and `k6-operator-NN@example.test`, when they are missing ([SECURITY.md](SECURITY.md#keycloak-administration)). For SLO8, the platform admin gives the operators the company "Load Test Tours" through `PUT /api/v1/accounts/{id}/roles`.
 - The bookings are never paid: the fake payment gateway waits for a webhook that k6 does not send. "Load Test Tours" gives 1 minute to pay (BR15), so their seats come back a minute later and the scripts can run again. Wait that minute between SLO1 and SLO4: a tourist cannot book a trip on which they still hold an unpaid booking. Each run of SLO5 takes one of the 20 "last seats" trips that still has its 10 seats; a minute later it has them again.
@@ -151,6 +151,16 @@ SLO2 needs the fleet simulator *(planned)*. The other SLOs are checked by integr
   ```
 
   Run it within a minute of the race, while its bookings still hold their seats. BR11 is also covered by integration tests.
+
+### Load tests in CI
+
+`load-tests.yml` (workflow `Load tests`) runs each script with its full load in its own job, at the same time, each against its own Docker Compose stack on GitHub's runner. The results of each script are on the run's page.
+
+- It runs on pushes to `dev` and `main`, by hand (Actions tab, once the workflow is on `main`) and on pull requests that change the load tests or their data.
+- It is not part of `CI`, so a failure does not stop the images from being published or deployed: the tests take minutes, and the speed of GitHub's shared runners varies.
+- When it fails, read the results first. A failed check, a 5xx or an overbooking (SLO5) is a bug. A p95 just over its limit may be a slow runner: run the script locally before concluding, and do not raise the limit to make it pass, as it is the SLO.
+- The backend, its database, Keycloak and k6 share one small machine, so the latencies are not those of the deployed platform. Compare them with other runs of the workflow.
+- Fleet telemetry is off in these runs.
 
 ## Test coverage of business rules
 
@@ -190,7 +200,7 @@ The jobs run at the same time, except `e2e`, which waits only for `lint` (second
 
 Neither checked-in workflow triggers on `pull_request`, though GitHub does not prevent a branch pushed by a collaborator with write access from targeting `joyride-vm`; see [SECURITY.md](SECURITY.md#self-hosted-runner-and-continuous-deployment) and [`projI/deploy/README.md`](../projI/deploy/README.md#continuous-deployment) for setup and rollback.
 
-Load tests are not in CI *(planned)*.
+The k6 load tests run in their own workflow, `load-tests.yml`: see [Load tests in CI](#load-tests-in-ci).
 
 Sonar runs only on pull requests and `main` because the SonarCloud plan analyses no other branch. CI needs the `SONAR_TOKEN` and `SONAR_HOST_URL` secrets, and the `SONAR_ORGANIZATION` variable on SonarCloud.
 
