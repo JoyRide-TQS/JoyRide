@@ -183,7 +183,7 @@ The `loadtest` profile runs `db/loadtest/R__loadtest_data.sql`, the data of the 
 - 20 trips "Load test last seats" in 15 and 16 days, with 30 seats of which 20 are paid by bookings without a tourist, for the overbooking race (SLO5).
 - For the operator dashboard (SLO8): 12 trips today (10 hourly from 08:00, `COMPLETED` once over, each with a paid booking, and 2 this evening without a driver) and 3 open tickets on the trains in maintenance (`OPEN` and overdue, `ASSIGNED`, `IN_PROGRESS`). The booking tests never see them: they search from tomorrow on.
 - The company gives tourists 1 minute to pay (its rules of use, BR15), so the unpaid k6 bookings give their seats back quickly.
-- Enable it with `SPRING_PROFILES_ACTIVE=loadtest` in `projI/.env`. Never in CI or in production. `LoadTestProfileConfig` refuses to start the backend when `prod`, `dev` or `demo` is active too, before Flyway writes anything.
+- Enable it with `SPRING_PROFILES_ACTIVE=loadtest` in `projI/.env`. Never in production; in CI, only in `load-tests.yml`. `LoadTestProfileConfig` refuses to start the backend when `prod`, `dev` or `demo` is active too, before Flyway writes anything.
 - It ignores only the repeatable migrations of `dev` or `demo` left in the database (`spring.flyway.ignore-migration-patterns=*:future,repeatable:missing`), so a database used with them starts too. A missing versioned migration still stops the start.
 - Like the development data, it is applied again on every start with fixed ids, and keeps trip times relative to today. `LoadTestDataIT` checks that it loads on PostgreSQL with these trips, seats and dashboard data, and loads again without duplicating anything.
 - It has no users: the k6 scripts create theirs in Keycloak.
