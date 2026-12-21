@@ -43,7 +43,7 @@ Steps: in `projI/frontend`, run `npm audit`.
 | SLO6, paid within 3 s in 95% of cases | Verified by integration tests | The tests check the result, not the time. There is no metric |
 
 - **Recommendation:** do accessibility first, as NFR9 is a requirement, in the Playwright journeys. Measure SLO2 and SLO6, or say in the reports that they are not measured.
-- **Follow-up tickets:** "Check the accessibility of the tourist pages", "Add pairwise tests for BR9 and BR16" (SCRUM-450), "Measure SLO2 and SLO6"
+- **Follow-up tickets:** "Check the accessibility of the tourist pages", "Add pairwise tests for BR9 and BR16" (SCRUM-450), "Measure SLO2 and SLO6" (SCRUM-473)
 
 ## REV-12 Nine operator controllers have no role check
 

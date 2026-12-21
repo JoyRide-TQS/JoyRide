@@ -17,7 +17,7 @@ How to know whether JoyRide works while it runs. Items marked *(planned)* do not
 | Alertmanager | Posts the alerts that fire to Discord ([Alert notifications](#alert-notifications)) |
 | Grafana | The *JoyRide overview* dashboard, at `/grafana` |
 
-The only custom metrics are the fleet telemetry's ([Metrics](#metrics)). There are no traces yet *(planned)*.
+The only custom metrics are the fleet telemetry's and the payment confirmation time ([Metrics](#metrics)). There are no traces yet *(planned)*.
 
 ### System health
 
@@ -33,16 +33,16 @@ Implementation details are in [FEATURES.md](FEATURES.md#system-health-scrum-46).
 
 ## Service level objectives
 
-Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 load tests of SLO1, SLO3, SLO4, SLO5 and SLO8 are in [TESTING.md](TESTING.md#load-tests); SLO2's needs the simulator *(planned)*. On the running platform, SLO1, SLO3, SLO4, SLO7 and SLO8 each have a dashboard panel and an alert ([Monitoring and alerts](#monitoring-and-alerts)); the others are verified by tests or CI, and SLO2 and SLO6 have no metric yet *(planned)*.
+Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 load tests of SLO1, SLO3, SLO4, SLO5 and SLO8 are in [TESTING.md](TESTING.md#load-tests); SLO2 is measured at 10 readings per second by `TelemetrySloIT`, through the real broker. On the running platform, SLO1, SLO3, SLO4, SLO7 and SLO8 each have a dashboard panel and an alert, and SLO2 and SLO6 an alert ([Monitoring and alerts](#monitoring-and-alerts)); the others are verified by tests or CI.
 
 | ID | Objective | Target | Verified by |
 |---|---|---|---|
 | SLO1 | Fast booking | p95 of `POST /bookings` under 500 ms with 50 concurrent users | k6; watched by the alert `BookingLatencyHigh` |
-| SLO2 | Prompt telemetry | Under 5 s from reading to vehicle state at 10 readings/s | Simulator run; watched by the alert `TelemetryDelayHigh` (p95 of `joyride_telemetry_delay_seconds`) |
+| SLO2 | Prompt telemetry | Under 5 s from reading to vehicle state at 10 readings/s | `TelemetrySloIT` (10 readings/s for 20 s through RabbitMQ); watched by the alert `TelemetryDelayHigh` (p95 of `joyride_telemetry_delay_seconds`) |
 | SLO3 | Responsive trip search | p95 of `GET /trips?date=…&company=…` under 300 ms with 100 concurrent users | k6; watched by the alert `TripSearchLatencyHigh` |
 | SLO4 | Reliable booking flow | Under 1% of 5xx errors in search, book and pay with 50 virtual users for 5 minutes | k6 (`http_req_failed`); watched by the alert `ServerErrorRateHigh` |
 | SLO5 | No overbooking | No booking above capacity when 100 users book the last 10 seats at once | k6 plus database check, or integration test |
-| SLO6 | Timely payment confirmation | Paid within 3 s of the Stripe webhook in 95% of cases (the code's paid state is `CONFIRMED`) | Integration test with Stripe CLI or a mocked webhook |
+| SLO6 | Timely payment confirmation | Paid within 3 s of the Stripe webhook in 95% of cases (the code's paid state is `CONFIRMED`) | Integration tests of the result; the time is `joyride_payment_confirmation_seconds`, watched by the alert `PaymentConfirmationSlow` |
 | SLO7 | Available platform | At least 99% weekly uptime of `/actuator/health` | Prometheus alert `WeeklyUptimeBelow99`, shown in Grafana |
 | SLO8 | Quick operator dashboard | p95 under 800 ms with 20 concurrent operators | k6; watched by the alert `OperatorDashboardLatencyHigh` |
 | SLO9 | Unauthorized access rejected | 100% of requests without a valid token or with the wrong role get 401 or 403, with no other company's data | Integration and security tests |
@@ -70,6 +70,7 @@ The backend publishes Micrometer's metrics at `/actuator/prometheus` (`micromete
 - Every metric has the tag `application=joyride`.
 - `http_server_requests_seconds` has histogram buckets (`percentiles-histogram`), so the p95 is computed in Prometheus with `histogram_quantile`, and can be aggregated across instances.
 - Fleet telemetry (SCRUM-264): `joyride_telemetry_messages_total` (tags `kind`: `reading`, `fault_event`, `command_response`, `unknown`; `outcome`: `applied`, `stale`, `unknown_vehicle`, `ignored`, `invalid`, `failed`; a `command_response` is `applied` when it answers a command the backend sent, `ignored` otherwise, or `invalid`) and `joyride_telemetry_delay_seconds` (time from a reading's timestamp to the vehicle's state, with histogram buckets and a 5 s bucket for SLO2). It includes the clock difference between the simulator and the backend. `joyride_telemetry_command_replies_total` (SCRUM-429; tags `command`: `lock`, `unlock`; `status`: `completed`, `rejected`, `failed`) counts the simulator's replies to the backend's commands; a rejected or failed one is also logged as a warning with the vehicle, the command and the reason.
+- Payments (SCRUM-473): `joyride_payment_confirmation_seconds` times a successful payment from the arrival of its Stripe webhook to its confirmation, committed, with histogram buckets and a 3 s bucket for SLO6 (`StripeWebhookController`). A failed payment is not timed.
 - The ones the dashboard uses: `http_server_requests_seconds_*` (tags `method`, `uri`, `status`, `outcome`), `jvm_memory_*`, `process_cpu_usage`, `system_cpu_usage`, `system_cpu_count`, `system_load_average_1m`, `hikaricp_connections_*` and the blackbox exporter's `probe_success`.
 
 ## Prometheus and Grafana
@@ -133,6 +134,7 @@ Prometheus evaluates the rules of `projI/monitoring/prometheus/rules/slo.yml`:
 | `ServerErrorRateHigh` | SLO4 | critical | Over 1% of API requests answer 5xx over 5 minutes, for 5 minutes |
 | `OperatorDashboardLatencyHigh` | SLO8 | warning | p95 of `GET /api/v1/company/dashboard` over 5 minutes is above 800 ms, for 5 minutes |
 | `TelemetryDelayHigh` | SLO2 | warning | p95 from a vehicle's reading to its state over 5 minutes is above 5 s, for 5 minutes (needs at least 3 readings per minute); no dashboard panel yet |
+| `PaymentConfirmationSlow` | SLO6 | warning | Under 95% of the payments of the last hour were confirmed within 3 s of Stripe's webhook, for 5 minutes (needs at least 10 payments in the hour); no dashboard panel yet |
 
 - The latency and error alerts need at least 3 requests per minute on what they measure, so one slow or failed request on a quiet platform does not fire them. k6 verifies these SLOs under the load the specification names; the alerts watch the running platform.
 - The rules use the same queries as the dashboard's panels: change them together.
