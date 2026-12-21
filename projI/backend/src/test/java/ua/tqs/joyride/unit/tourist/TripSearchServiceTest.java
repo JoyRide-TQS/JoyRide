@@ -213,7 +213,24 @@ class TripSearchServiceTest {
             TripDetailsResponse details = service.getTrip(trip.getId());
 
             assertThat(details.bookingCutoffMinutes()).isEqualTo(30);
+            assertThat(details.paymentHoldMinutes()).isEqualTo(15);
             assertThat(details.bookable()).isFalse();
+        }
+
+        /** The trip's page says how long its company holds unpaid seats, before any booking exists (BR15, REV-07). */
+        @Test
+        void theTripsPageGivesItsCompanysTimeToPay() {
+            Company company = companyWithId();
+            RulesOfUse defaults = RulesOfUse.defaults();
+            savedRules.put(company.getId(), new RulesOfUse(defaults.minTripDuration(), defaults.maxTripDuration(),
+                    defaults.bookingCutoff(), Duration.ofMinutes(5), defaults.minEnergyLevel(),
+                    defaults.turnaroundGap()));
+            Trip trip = tripLeavingIn(Duration.ofHours(2), company);
+            when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+
+            TripDetailsResponse details = service.getTrip(trip.getId());
+
+            assertThat(details.paymentHoldMinutes()).isEqualTo(5);
         }
 
         private Trip tripLeavingIn(Duration toDeparture, Company company) {

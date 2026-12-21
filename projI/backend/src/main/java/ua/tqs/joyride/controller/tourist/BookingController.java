@@ -55,8 +55,9 @@ public class BookingController {
     @PostMapping
     @Operation(summary = "Book seats on a trip",
             description = "Creates an unpaid booking (PENDING_PAYMENT) priced at seats times the trip's price. The "
-                    + "tourist has 15 minutes to pay it (expiresAt), then it expires and its seats are released (BR15). "
-                    + "Refused when the trip has fewer seats left (BR11), departs in less than 30 minutes (BR12), the "
+                    + "tourist has until expiresAt to pay it, its company's time to pay (15 minutes unless the "
+                    + "company set another); then it expires and its seats are released (BR15). Refused when the "
+                    + "trip has fewer seats left (BR11), is inside its company's booking cutoff (BR12), the "
                     + "tourist would hold more seats than the vehicle type allows per person (BR33), or already has "
                     + "an unpaid booking on the trip (add seats to it instead).")
     @ApiResponse(responseCode = "201", description = "The booking; its address is in the Location header")
@@ -75,7 +76,7 @@ public class BookingController {
     @Operation(summary = "My bookings",
             description = "The tourist's own bookings, newest first, each with its trip and the itinerary it was "
                     + "booked with (paid together, BR25). With status=PENDING_PAYMENT, the cart: the unpaid bookings "
-                    + "still within their 15 minutes to pay (an unpaid booking past them is EXPIRED, BR15).")
+                    + "still within their time to pay (an unpaid booking past it is EXPIRED, BR15).")
     @ApiResponse(responseCode = "200", description = "The bookings")
     @ApiResponse(responseCode = "400", description = "Unknown status",
             content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))
@@ -85,7 +86,7 @@ public class BookingController {
 
     @GetMapping("/{id}")
     @Operation(summary = "One of my bookings",
-            description = "An unpaid booking whose 15 minutes to pay are over is EXPIRED (BR15).")
+            description = "An unpaid booking whose time to pay is over is EXPIRED (BR15).")
     @ApiResponse(responseCode = "200", description = "The booking")
     @ApiResponse(responseCode = "404", description = "No such booking among the tourist's own",
             content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))

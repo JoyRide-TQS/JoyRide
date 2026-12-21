@@ -64,7 +64,7 @@ public class PaymentController {
     @Operation(summary = "One of my payments",
             description = "Its state and the bookings it pays. PENDING until Stripe reports the result: SUCCEEDED "
                     + "(the bookings are CONFIRMED, each with its code), FAILED (the card was declined; it can be "
-                    + "tried again) or REFUNDED (it arrived after the 15 minutes to pay, BR15). The payment page asks "
+                    + "tried again) or REFUNDED (it arrived after the time to pay, BR15). The payment page asks "
                     + "for it until Stripe's report arrives.")
     @ApiResponse(responseCode = "200", description = "The payment")
     @ApiResponse(responseCode = "404", description = "No such payment among the tourist's own",
@@ -76,7 +76,7 @@ public class PaymentController {
     @PostMapping("/payments")
     @Operation(summary = "Pay my cart online, in one payment",
             description = "One payment for these bookings of the tourist: single trips and whole itineraries (an "
-                    + "itinerary is paid with all its trips, BR25), each PENDING_PAYMENT and within its 15 minutes to "
+                    + "itinerary is paid with all its trips, BR25), each PENDING_PAYMENT and within its time to "
                     + "pay (BR15). The web UI completes it with Stripe using clientSecret; once Stripe confirms it, "
                     + "every booking is CONFIRMED and the amount is split by company. Asked again for the same "
                     + "bookings while the payment waits for Stripe, it answers the same payment.")
@@ -90,7 +90,7 @@ public class PaymentController {
 
     @PostMapping("/bookings/{id}/payments")
     @Operation(summary = "Pay my booking online",
-            description = "Starts the payment of a PENDING_PAYMENT booking within its 15 minutes to pay (BR15), with "
+            description = "Starts the payment of a PENDING_PAYMENT booking within its time to pay (BR15), with "
                     + "an online method (CARD or MB_WAY). The web UI completes it with Stripe using clientSecret. "
                     + "Asked again while the payment waits for Stripe, it answers the same payment.")
     @ApiResponse(responseCode = "201", description = "The payment, waiting for Stripe")

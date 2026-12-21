@@ -106,7 +106,7 @@ Steps:
 
 - **Where:** `BookingConfirmation.tsx`, `BookingPanel.tsx`, `ItineraryBooked.tsx`, `PaymentResult.tsx` and `CartPage.tsx` in `projI/frontend/src`; `service/payment/PaymentService.java`; `service/tourist/CancellationService.java`
 - **Recommendation:** show the booking's own deadline, or leave the number out. Before the booking exists, the web UI needs the company's value from the API.
-- **Follow-up ticket:** "Show the company's own time to pay"
+- **Follow-up ticket:** "Show the company's own time to pay" (SCRUM-471)
 
 ## REV-08 A payment confirmed while the trip starts may be lost
 
