@@ -141,6 +141,28 @@ class SecurityIT {
             .andExpect(jsonPath("$.detail").value("Log in to do this."));
     }
 
+    /** Every operator controller refuses other roles before its service runs (SCRUM-472, REV-12). */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "/api/v1/company/rules",
+        "/api/v1/company/trips",
+        "/api/v1/drivers",
+        "/api/v1/hubs",
+        "/api/v1/maintenance-tickets",
+        "/api/v1/company/dashboard",
+        "/api/v1/companies/00000000-0000-0000-0000-000000000001/revenue",
+        "/api/v1/company/trips/00000000-0000-0000-0000-000000000001/assignable-vehicles",
+        "/api/v1/vehicles"
+    })
+    void operatorEndpointsRefuseTouristsAndAdmins(String path) throws Exception {
+        for (Jwt other : new Jwt[] {fixtures.tourist(), fixtures.admin()}) {
+            mvc.perform(fixtures.as(other, get(path)))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("You do not have permission to do this."));
+        }
+    }
+
     @Test
     void minorWhoSignedUpGetsNoAccount() throws Exception {
         String sub = UUID.randomUUID().toString();
