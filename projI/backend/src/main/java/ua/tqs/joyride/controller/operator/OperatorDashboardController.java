@@ -3,6 +3,7 @@ package ua.tqs.joyride.controller.operator;
 import java.util.UUID;
 
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -21,6 +22,7 @@ import ua.tqs.joyride.dto.operator.OperatorDashboardResponse;
 import ua.tqs.joyride.service.operator.OperatorDashboardService;
 
 @RestController
+@PreAuthorize("hasRole('OPERATOR')")
 @SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/company/dashboard")
 @Tag(name = "Operator dashboard", description = "The vehicles, today's and future trips and active maintenance "

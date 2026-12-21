@@ -55,4 +55,4 @@ No unauthorized access was found. Their services refuse anyone without a company
 
 - **Where:** `projI/backend/src/main/java/ua/tqs/joyride/controller/operator/`, `service/operator/OperatorAccess.java`
 - **Recommendation:** add the annotation to the nine classes and keep the checks in the services.
-- **Follow-up ticket:** "Check the operator role on every operator endpoint"
+- **Follow-up ticket:** "Check the operator role on every operator endpoint" (SCRUM-472)
