@@ -58,7 +58,7 @@ Available after starting the stack with Docker Compose (see [Running the whole a
 
 ### Project documents
 
-- [QA Manual](<docs/TQS26- Quality Manual report (template).docx>)
+- [QA Manual](<docs/TQS26- Quality Manual report.docx>)
 - [Product Specification](<docs/TQS26 - Product Specs report.docx>)
 - [AI Policy](docs/AI_POLICY.md)
 - [Architecture](ARCHITECTURE.md)

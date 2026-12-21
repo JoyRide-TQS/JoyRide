@@ -11,11 +11,11 @@ Security rules and how the platform protects access, data and secrets. Items mar
 
 ## Requirements
 
-From the Product Specification report (version 2026-11-03, section 4).
+From the Product Specification report (version 2026-12-21, section 4).
 
 | ID | Requirement |
 |---|---|
-| NFR5 | Every `/api` endpoint needs a valid Keycloak token and enforces roles; each company only sees its own data. The signed Stripe webhook is the only `/api` exception in the code |
+| NFR5 | Every `/api` endpoint needs a valid Keycloak token and enforces roles; each company only sees its own data. The signed Stripe webhook is the only `/api` exception |
 | SLO9 | All requests without a valid token or with the wrong role get 401 or 403, with no other company's data |
 | NFR8, SLO11 | No known high or critical vulnerabilities in dependencies and container images |
 | C3 | Payments only in Stripe test mode or a simulated gateway: no real money |

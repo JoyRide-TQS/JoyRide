@@ -33,7 +33,7 @@ Implementation details are in [FEATURES.md](FEATURES.md#system-health-scrum-46).
 
 ## Service level objectives
 
-Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 load tests of SLO1, SLO3, SLO4, SLO5 and SLO8 are in [TESTING.md](TESTING.md#load-tests); SLO2's needs the simulator *(planned)*. On the running platform, SLO1, SLO3, SLO4, SLO7 and SLO8 each have a dashboard panel and an alert ([Monitoring and alerts](#monitoring-and-alerts)); the others are verified by tests or CI, and SLO2 and SLO6 have no metric yet *(planned)*.
+Targets from the Product Specification report (version 2026-12-21, section 4.2). The k6 load tests of SLO1, SLO3, SLO4, SLO5 and SLO8 are in [TESTING.md](TESTING.md#load-tests); SLO2 has none: the fleet simulator exists, but nothing runs it at 10 readings per second *(planned)*. On the running platform, SLO1, SLO3, SLO4, SLO7 and SLO8 each have a dashboard panel and an alert, and SLO2 an alert ([Monitoring and alerts](#monitoring-and-alerts)); the others are verified by tests or CI, and SLO6 has no metric yet *(planned)*.
 
 | ID | Objective | Target | Verified by |
 |---|---|---|---|
@@ -42,12 +42,12 @@ Targets from the Product Specification report (version 2026-11-03, section 4.2).
 | SLO3 | Responsive trip search | p95 of `GET /trips?date=…&company=…` under 300 ms with 100 concurrent users | k6; watched by the alert `TripSearchLatencyHigh` |
 | SLO4 | Reliable booking flow | Under 1% of 5xx errors in search, book and pay with 50 virtual users for 5 minutes | k6 (`http_req_failed`); watched by the alert `ServerErrorRateHigh` |
 | SLO5 | No overbooking | No booking above capacity when 100 users book the last 10 seats at once | k6 plus database check, or integration test |
-| SLO6 | Timely payment confirmation | Paid within 3 s of the Stripe webhook in 95% of cases (the code's paid state is `CONFIRMED`) | Integration test with Stripe CLI or a mocked webhook |
+| SLO6 | Timely payment confirmation | `CONFIRMED` within 3 s of the Stripe webhook in 95% of cases | Integration test with Stripe CLI or a mocked webhook |
 | SLO7 | Available platform | At least 99% weekly uptime of `/actuator/health` | Prometheus alert `WeeklyUptimeBelow99`, shown in Grafana |
 | SLO8 | Quick operator dashboard | p95 under 800 ms with 20 concurrent operators | k6; watched by the alert `OperatorDashboardLatencyHigh` |
 | SLO9 | Unauthorized access rejected | 100% of requests without a valid token or with the wrong role get 401 or 403, with no other company's data | Integration and security tests |
 | SLO10 | Code quality kept | At least 80% coverage on new code and no blocker or critical issues | SonarQube quality gate |
-| SLO11 | Safe dependencies | No high or critical CVEs in dependencies and images | The specification says Dependabot and Trivy. CI uses OWASP Dependency-Check and Trivy; there is no Dependabot configuration |
+| SLO11 | Safe dependencies | No high or critical CVEs in dependencies and images | OWASP Dependency-Check, Trivy and CodeQL in CI |
 
 ## Logs
 

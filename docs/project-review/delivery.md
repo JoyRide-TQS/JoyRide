@@ -29,7 +29,7 @@ Steps: open the run above, step "Pull images, persist IMAGE_TAG and deploy stack
 Steps: in `projI/frontend`, run `npm audit`.
 
 - **Recommendation:** run `npm audit fix`. Add a CI job for the web UI (lint, type check, tests, `npm audit`) and the two images to `container-scan`.
-- **Follow-up ticket:** "Check the web UI and scan every deployed image in CI"
+- **Follow-up ticket:** "Check the web UI and scan every deployed image in CI" (SCRUM-447, SCRUM-452)
 
 ## REV-11 Planned tests do not exist
 
