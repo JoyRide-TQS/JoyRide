@@ -58,7 +58,7 @@ Then update [Open differences](../BUSINESS-RULES.md#open-differences): BR13, BR2
 | Not in the data model | `refund`, `notification`, `problem_report`, `company_rules`, `component_outage`, `driver_licence_category` |
 
 - **Recommendation:** correct the sections from [ARCHITECTURE.md](../../ARCHITECTURE.md) and [DEVELOPMENT.md](../DEVELOPMENT.md). Replace the two rental diagrams with flows that exist, such as booking and paying, and starting a trip.
-- **Follow-up ticket:** "Update the architecture and deployment of the Product Specification"
+- **Follow-up ticket:** "Update the architecture and deployment of the Product Specification" (SCRUM-469)
 
 ## REV-16 Quality Manual statements to correct
 
@@ -105,4 +105,4 @@ Repository documents:
 - [SECURITY.md](../SECURITY.md): "only the backend image is scanned". The simulator's is too.
 
 - **Recommendation:** fix them together with [REV-15](#rev-15-the-specifications-architecture-and-deployment-are-outdated) and [REV-16](#rev-16-quality-manual-statements-to-correct).
-- **Follow-up ticket:** "Small corrections to the reports and documents"
+- **Follow-up ticket:** "Small corrections to the reports and documents" (SCRUM-469)

@@ -142,7 +142,7 @@ Use `./mvnw clean verify` after switching branches: stale files in `target/` can
 
 ### AI review and agents in CI
 
-- **Automatic review (AI3, AI7):** `ai-pr.yml` comments on every non-draft pull request from this repository that a bot did not open, when it is opened and on each push. `ai-triage.yml` comments on failed or flaky CI runs of pull requests (once it is on `main`).
+- **Automatic review (AI3, AI7):** `ai-pr.yml` comments on every non-draft pull request from this repository that a bot did not open, when it is opened and on each push. `ai-triage.yml` comments on failed or flaky CI runs of pull requests (it runs from `main`, the default branch).
 - A reviewer may also ask for another AI review on demand (for example, Claude Code `/code-review`).
 - AI review complements the human review and is advisory. It comments on correctness, edge cases, missing tests, style and security.
 - The human reviewer marks each finding as accepted or rejected, with a reason, in the pull request.
