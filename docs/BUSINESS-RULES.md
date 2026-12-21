@@ -33,7 +33,6 @@ Each area has:
 |---|---|
 | Implemented | The code follows the rule |
 | Differs | See [Open differences](#open-differences) |
-| *(planned)* | Not implemented yet |
 
 - When the specification and the code differ, neither wins by default: ask the Product Owner. Do not change code or rules to settle it on your own.
 - Never invent or infer a rule. If something is unclear or missing, ask.
