@@ -125,7 +125,7 @@ The k6 scripts in `projI/backend/src/test/k6` check the SLOs that the specificat
 | `slo5-overbooking.js` | SLO5 | 100 tourists ask at once for 1 of the last 10 seats of a trip | At most 10 bookings accepted (SLO5), no 5xx and every request answered 201 or 422; afterwards the trip has 0 seats left (checked in `teardown()`) |
 | `slo8-operator-dashboard.js` | SLO8 | 20 operators load `GET /api/v1/company/dashboard` (a fleet with trains in maintenance and retired, 12 trips today, 3 open tickets), 3 minutes after 30 s of ramp-up | p95 under 800 ms; over 99% loaded |
 
-SLO2 is not a k6 script: `TelemetrySloIT` publishes 10 readings per second for 20 s through RabbitMQ and checks that at least 95% reach the vehicle in under 5 s. The other SLOs are checked by integration tests, Prometheus or CI ([OBSERVABILITY.md](OBSERVABILITY.md#service-level-objectives)).
+SLO2 has no load test: the fleet simulator exists, but nothing runs it at 10 readings per second *(planned)*; the alert `TelemetryDelayHigh` watches it. The other SLOs are checked by integration tests, Prometheus or CI ([OBSERVABILITY.md](OBSERVABILITY.md#service-level-objectives)).
 
 ### Running them
 

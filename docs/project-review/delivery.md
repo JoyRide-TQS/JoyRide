@@ -29,7 +29,7 @@ Steps: open the run above, step "Pull images, persist IMAGE_TAG and deploy stack
 Steps: in `projI/frontend`, run `npm audit`.
 
 - **Recommendation:** run `npm audit fix`. Add a CI job for the web UI (lint, type check, tests, `npm audit`) and the two images to `container-scan`.
-- **Follow-up ticket:** "Check the web UI and scan every deployed image in CI"
+- **Follow-up ticket:** "Check the web UI and scan every deployed image in CI" (SCRUM-447, SCRUM-452)
 
 ## REV-11 Planned tests do not exist
 
@@ -55,4 +55,4 @@ No unauthorized access was found. Their services refuse anyone without a company
 
 - **Where:** `projI/backend/src/main/java/ua/tqs/joyride/controller/operator/`, `service/operator/OperatorAccess.java`
 - **Recommendation:** add the annotation to the nine classes and keep the checks in the services.
-- **Follow-up ticket:** "Check the operator role on every operator endpoint"
+- **Follow-up ticket:** "Check the operator role on every operator endpoint" (SCRUM-472)

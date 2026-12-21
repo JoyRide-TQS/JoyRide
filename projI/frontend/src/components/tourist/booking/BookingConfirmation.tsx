@@ -20,7 +20,7 @@ export function BookingConfirmation({ booking }: { booking: Booking }) {
           Pay by <time dateTime={booking.expiresAt}>{formatTime(booking.expiresAt)}</time>
         </p>
         <p className="mt-1 text-sm text-gray-700">
-          You have 15 minutes to pay. After that, the booking expires and the seats are released.
+          After that time, the booking expires and the seats are released.
         </p>
       </div>
       <div className="mt-6 flex flex-wrap gap-3">

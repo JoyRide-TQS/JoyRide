@@ -185,7 +185,7 @@ which Grafana queries. Admins also follow component health in the app (`/admin/h
 
 - PostgreSQL holds two databases: `joyride` (the application) and `keycloak` (Keycloak's users, roles and sessions),
   created by `projI/db/init` on the first start.
-- The application schema is versioned with Flyway (`projI/backend/src/main/resources/db/migration`, `V1` to `V24`).
+- The application schema is versioned with Flyway (`projI/backend/src/main/resources/db/migration`, `V1` to `V25`).
 - Development fixtures (`db/dev/R__dev_data.sql`) are loaded only with the `dev` profile, never in CI or production.
 - The deployed platform starts with no data, only the platform admin. The curated demonstration dataset
   (`db/demo/R__demo_data.sql`, `demo` profile) is not loaded there.

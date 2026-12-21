@@ -1,6 +1,7 @@
 package ua.tqs.joyride.controller.operator;
 
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,6 +22,7 @@ import ua.tqs.joyride.dto.operator.CompanyRulesResponse;
 import ua.tqs.joyride.service.operator.CompanyRulesService;
 
 @RestController
+@PreAuthorize("hasRole('OPERATOR')")
 @SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/company/rules")
 @Tag(name = "Rules of use", description = "Trip durations, booking cutoff, payment hold time, minimum energy level "

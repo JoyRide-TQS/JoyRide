@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,6 +25,7 @@ import ua.tqs.joyride.dto.operator.RevenueResponse;
 import ua.tqs.joyride.service.operator.RevenueService;
 
 @RestController
+@PreAuthorize("hasRole('OPERATOR')")
 @SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/companies/{companyId}/revenue")
 @Tag(name = "Revenue dashboard", description = "A company's revenue by day, trip and vehicle")
