@@ -258,7 +258,7 @@ public class PaymentService {
         }
         if (BookingService.isOverdue(booking, now)) {
             booking.setStatus(status(BookingState.EXPIRED));
-            throw new BusinessRuleException("This booking has expired: its 15 minutes to pay are over.");
+            throw new BusinessRuleException("This booking has expired: its time to pay is over.");
         }
     }
 

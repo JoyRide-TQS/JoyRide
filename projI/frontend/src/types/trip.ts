@@ -69,6 +69,8 @@ export interface TripDetails {
   bookable: boolean
   /** How long before the departure its company closes the bookings (BR12, SCRUM-70) */
   bookingCutoffMinutes: number
+  /** How long its company holds the seats of an unpaid booking (BR15, SCRUM-471) */
+  paymentHoldMinutes: number
   /** The stops of its route, in order: the first is the departure point; empty if it has no route */
   route: RouteStop[]
 }

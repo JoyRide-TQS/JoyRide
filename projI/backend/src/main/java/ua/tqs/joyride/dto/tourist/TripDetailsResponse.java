@@ -22,6 +22,7 @@ import ua.tqs.joyride.entity.operator.VehicleCategory;
  * @param bookable          the trip is scheduled, has not started and at least its company's booking cutoff is left
  *                          before it departs (BR12)
  * @param bookingCutoffMinutes how long before the departure its company closes the bookings (BR12, SCRUM-70)
+ * @param paymentHoldMinutes   how long its company holds the seats of an unpaid booking (BR15, SCRUM-471)
  * @param route             the stops of its route, in order: the first is the departure point; none if it has no
  *                          route
  */
@@ -41,14 +42,16 @@ public record TripDetailsResponse(
         int maxSeatsPerPerson,
         boolean bookable,
         long bookingCutoffMinutes,
+        long paymentHoldMinutes,
         List<RouteStopDto> route) {
 
     public static TripDetailsResponse from(Trip trip, int seatsLeft, boolean bookable, Duration bookingCutoff,
-            List<RouteStopDto> route) {
+            Duration paymentHold, List<RouteStopDto> route) {
         VehicleCategory vehicleType = trip.getVehicle().getType().getType();
         return new TripDetailsResponse(trip.getId(), trip.getTitle(), trip.getCompany().getName(), vehicleType,
                 trip.getHub().getName(), trip.getHub().getAddress(), trip.getScheduledStart(), trip.getScheduledEnd(),
                 trip.scheduledDurationMinutes(), trip.getPrice(), seatsLeft, seatsLeft == 0,
-                vehicleType.maxSeatsPerPerson(), bookable, bookingCutoff.toMinutes(), route);
+                vehicleType.maxSeatsPerPerson(), bookable, bookingCutoff.toMinutes(), paymentHold.toMinutes(),
+                route);
     }
 }

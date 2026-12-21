@@ -120,7 +120,7 @@ public class CancellationService {
     private CancelledBooking cancel(Booking booking, Instant now) {
         BookingState state = booking.getStatus().getStatus();
         if (state == BookingState.PENDING_PAYMENT && BookingService.isOverdue(booking, now)) {
-            throw new BusinessRuleException("This booking has expired: its 15 minutes to pay are over.");
+            throw new BusinessRuleException("This booking has expired: its time to pay is over.");
         }
         if (state != BookingState.PENDING_PAYMENT && state != BookingState.CONFIRMED) {
             throw new BusinessRuleException("This booking is " + state + ": it can no longer be cancelled.");

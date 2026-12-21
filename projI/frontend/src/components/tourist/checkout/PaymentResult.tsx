@@ -52,7 +52,7 @@ export function PaymentResult({ paymentId, failed }: { paymentId: string; failed
   if (status === 'REFUNDED') {
     return (
       <Outcome tone="error" title="Payment refunded">
-        Your payment arrived after the 15 minutes to pay, when your seats had already been released. It has been
+        Your payment arrived after the time to pay, when your seats had already been released. It has been
         refunded in full. Book again to get new seats.
         <Actions primary={{ to: '/tourist', label: 'Find trips' }} />
       </Outcome>

@@ -147,8 +147,8 @@ public class ItineraryController {
     @PostMapping("/draft/bookings")
     @Operation(summary = "Book my itinerary",
             description = "All or nothing (BR14): one unpaid booking (PENDING_PAYMENT) per trip for the group, each "
-                    + "with 15 minutes to pay (BR15), and the itinerary becomes BOOKED; or, when any trip cannot be "
-                    + "booked (BR11, BR12, BR33, an unpaid booking already on it), no booking at all.")
+                    + "with its company's time to pay (BR15), and the itinerary becomes BOOKED; or, when any trip "
+                    + "cannot be booked (BR11, BR12, BR33, an unpaid booking already on it), no booking at all.")
     @ApiResponse(responseCode = "201", description = "The booked itinerary; its address is in the Location header")
     @ApiResponse(responseCode = "404", description = "The tourist is not building an itinerary",
             content = @Content(mediaType = OpenApiConfig.PROBLEM_JSON, schema = @Schema(implementation = ProblemDetail.class)))

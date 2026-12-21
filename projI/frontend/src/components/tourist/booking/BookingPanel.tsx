@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { apiErrorMessage } from '../../../services/ApiError'
 import type { TripDetails } from '../../../types/trip'
-import { bookingCutoffLabel, totalPrice } from '../../../utils/booking'
+import { bookingCutoffLabel, paymentHoldLabel, totalPrice } from '../../../utils/booking'
 import { formatLongDay, formatPrice, formatTime } from '../../../utils/tripFormat'
 import { CalendarIcon, CheckIcon } from '../../shared/icons'
 import { BookButton } from './BookButton'
@@ -34,6 +34,7 @@ export function BookingPanel({
 }: BookingPanelProps) {
   // Each company sets its own (SCRUM-70)
   const cutoff = bookingCutoffLabel(trip.bookingCutoffMinutes)
+  const hold = paymentHoldLabel(trip.paymentHoldMinutes)
   return (
     <div className="border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
       <p className="text-gray-600">
@@ -83,8 +84,8 @@ export function BookingPanel({
       <FormError title="Could not book this trip" message={error ? apiErrorMessage(error, error.message) : null} className="mt-4" />
 
       <ul className="mt-6 space-y-4 border-t border-gray-100 pt-6">
-        <Assurance title="Seats held for 15 minutes">
-          Booking reserves your seats; pay within 15 minutes to keep them.
+        <Assurance title={`Seats held for ${hold}`}>
+          Booking reserves your seats; pay within {hold} to keep them.
         </Assurance>
         <Assurance title="One price per seat">Everyone pays the same: no adult or child rates.</Assurance>
         <Assurance title={trip.bookingCutoffMinutes > 0 ? `Book until ${cutoff}` : 'Book until departure'}>
