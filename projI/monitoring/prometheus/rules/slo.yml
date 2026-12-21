@@ -1,5 +1,6 @@
-# Alerts on the SLOs of docs/OBSERVABILITY.md, evaluated by Prometheus and shown in Grafana (Alerting). They notify no
-# one yet (no Alertmanager). The queries match the panels of the "JoyRide overview" dashboard: change them together.
+# Alerts on the SLOs of docs/OBSERVABILITY.md, evaluated by Prometheus and shown in Grafana (Alerting). Alertmanager
+# posts them to Discord (monitoring/alertmanager). The queries match the panels of the "JoyRide overview" dashboard: change them
+# together.
 #
 # The latency and error alerts only fire with traffic: with no requests the p95 or the ratio has no value, and they
 # need at least MIN_TRAFFIC (0.05 requests/s, 3 per minute) so that one slow or failed request on a quiet platform
@@ -16,8 +17,28 @@ groups:
         annotations:
           summary: The backend has not answered Prometheus for 2 minutes
 
+      # The backend runs but cannot work, for example without its database. Not when it is down: BackendDown says so
+      - alert: BackendUnhealthy
+        expr: probe_success{job="joyride-health"} == 0 and on() up{job="joyride-backend"} == 1
+        for: 2m
+        labels:
+          severity: critical
+          slo: SLO7
+        annotations:
+          summary: The backend is running, but /actuator/health has not answered UP for 2 minutes
+
+      # Without the probe, BackendUnhealthy and WeeklyUptimeBelow99 see nothing
+      - alert: HealthProbeDown
+        expr: up{job="joyride-health"} == 0
+        for: 5m
+        labels:
+          severity: warning
+          slo: SLO7
+        annotations:
+          summary: The blackbox exporter has not answered Prometheus for 5 minutes, so the backend's health is not checked
+
       - alert: WeeklyUptimeBelow99
-        expr: avg_over_time(up{job="joyride-backend"}[7d]) < 0.99
+        expr: avg_over_time(probe_success{job="joyride-health"}[7d]) < 0.99
         # Not on the first scrapes of a new environment, when Prometheus starts before the backend
         for: 5m
         labels:
@@ -83,3 +104,17 @@ groups:
           slo: SLO2
         annotations:
           summary: "p95 from a vehicle's reading to its state is {{ $value | humanizeDuration }} (SLO2: under 5 s)"
+
+      # Time from a successful payment's Stripe webhook to its confirmation, committed, recorded by
+      # StripeWebhookController (SCRUM-473). Payments are rare, so it looks at a whole hour and needs 10 of them.
+      - alert: PaymentConfirmationSlow
+        expr: |
+          sum(rate(joyride_payment_confirmation_seconds_bucket{job="joyride-backend", le="3.0"}[1h]))
+            / sum(rate(joyride_payment_confirmation_seconds_count{job="joyride-backend"}[1h])) < 0.95
+          and on() sum(increase(joyride_payment_confirmation_seconds_count{job="joyride-backend"}[1h])) >= 10
+        for: 5m
+        labels:
+          severity: warning
+          slo: SLO6
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of payments confirmed within 3 s of Stripe's webhook in the last hour (SLO6: at least 95%)"

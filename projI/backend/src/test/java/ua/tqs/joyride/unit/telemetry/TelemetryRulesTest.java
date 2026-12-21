@@ -24,6 +24,22 @@ class TelemetryRulesTest {
 
     private static final FaultState FLAT_TIRE_AT_T10 = new FaultState("FLAT_TIRE", FaultSeverity.WARNING, T10);
 
+    /**
+     * SCRUM-429 AC6: a vehicle on no trip in progress that reports itself unlocked at a hub is locked; one on a trip,
+     * already locked, or riding between hubs (a lock would be refused with NOT_AT_HUB) is not.
+     */
+    @ParameterizedTest(name = "in use {0}, locked {1}, at a hub {2}: lock = {3}")
+    @CsvSource({
+        "false, false, true,  true",
+        "true,  false, true,  false",
+        "false, true,  true,  false",
+        "false, false, false, false",
+    })
+    void aVehicleUnlockedAtAHubWithNoTripInProgressNeedsALock(boolean inUse, boolean locked, boolean atHub,
+            boolean expected) {
+        assertThat(TelemetryRules.needsLock(inUse, locked, atHub)).isEqualTo(expected);
+    }
+
     @Nested
     class NewerReadings {
 

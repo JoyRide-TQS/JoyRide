@@ -96,7 +96,8 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     /**
      * The bookings of a trip in these states, locked like {@link #lockByIdAndTourist} and in id order: an operator
-     * cancelling the trip and its tourists cancelling their bookings happen one after the other (SCRUM-55, SCRUM-61).
+     * cancelling the trip and its tourists cancelling their bookings happen one after the other (SCRUM-55, SCRUM-61),
+     * and so do an operator starting the trip and Stripe's report of a payment of its bookings (SCRUM-446).
      * The state is checked in a subquery, so only the bookings are locked.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

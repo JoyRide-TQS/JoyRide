@@ -94,7 +94,7 @@ export function TicketTable({ tickets, busy, pendingId, onAssign, onStart, onClo
                       className="h-4 w-4 accent-brand-navy disabled:cursor-not-allowed"
                     />
                   ) : (
-                    <span className="text-gray-400">—</span>
+                    <span className="text-gray-500">—</span>
                   )}
                 </td>
                 <td className="px-5 py-4">

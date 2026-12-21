@@ -39,7 +39,7 @@ export function CartPage() {
   return (
     <div className="mx-auto max-w-[100rem] px-6 py-10 lg:px-16">
       <nav aria-label="Breadcrumb" className="text-sm text-gray-500">
-        <Link to="/tourist" className="hover:text-brand-orange">
+        <Link to="/tourist" className="hover:text-brand-orange-dark">
           Search
         </Link>
         <span aria-hidden className="mx-2">
@@ -97,7 +97,7 @@ export function CartPage() {
 /** Remembered for the browser tab, so the notice does not come back on every visit to the cart. */
 const HOLD_NOTICE_CLOSED = 'joyride.cart.holdNoticeClosed'
 
-/** BR15, said once: unpaid items leave the cart after 15 minutes. The tourist can close it. */
+/** BR15, said once: unpaid items leave the cart when their time to pay ends. The tourist can close it. */
 function HoldNotice() {
   const [closed, setClosed] = useState(() => readFlag(HOLD_NOTICE_CLOSED))
   if (closed) return null
@@ -110,7 +110,7 @@ function HoldNotice() {
   return (
     <div className="mb-4 flex items-center gap-3 border-l-4 border-brand-orange bg-brand-yellow/15 py-3 pr-2 pl-4 text-sm text-gray-800">
       <ClockIcon className="h-5 w-5 shrink-0 text-brand-navy" />
-      <p className="flex-1">Your seats are held for 15 minutes after booking. Items you do not pay by then leave the cart.</p>
+      <p className="flex-1">Your seats are held until the time shown on each item. Items you do not pay by then leave the cart.</p>
       <button
         type="button"
         onClick={close}

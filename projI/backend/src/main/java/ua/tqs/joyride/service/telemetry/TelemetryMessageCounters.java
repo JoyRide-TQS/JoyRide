@@ -23,6 +23,8 @@ public class TelemetryMessageCounters {
     public enum Kind {
         READING,
         FAULT_EVENT,
+        /** A reply to a command (SCRUM-429): applied when it answers a command the backend sent, else ignored */
+        COMMAND_RESPONSE,
         UNKNOWN
     }
 
@@ -44,7 +46,7 @@ public class TelemetryMessageCounters {
     public TelemetryMessageCounters(MeterRegistry meters) {
         for (Kind kind : Kind.values()) {
             Map<Outcome, Counter> byOutcome = new EnumMap<>(Outcome.class);
-            for (Outcome outcome : kind == Kind.UNKNOWN ? new Outcome[] {Outcome.INVALID} : Outcome.values()) {
+            for (Outcome outcome : outcomesOf(kind)) {
                 byOutcome.put(outcome, Counter.builder(METRIC)
                         .description("Telemetry messages received, by kind and outcome")
                         .tag("kind", tagOf(kind))
@@ -53,6 +55,15 @@ public class TelemetryMessageCounters {
             }
             counters.put(kind, byOutcome);
         }
+    }
+
+    /** A message of unknown kind can only be invalid; a reply is never about a vehicle's state, nor recorded. */
+    private static Outcome[] outcomesOf(Kind kind) {
+        return switch (kind) {
+            case UNKNOWN -> new Outcome[] {Outcome.INVALID};
+            case COMMAND_RESPONSE -> new Outcome[] {Outcome.APPLIED, Outcome.IGNORED, Outcome.INVALID};
+            default -> Outcome.values();
+        };
     }
 
     /** Counts one message. A message of unknown kind can only be invalid. */

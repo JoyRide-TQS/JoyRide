@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { RouteStop } from '../../../types/operator'
-import { osmTiles, routeLine, stopIcon } from './routeMarkers'
+import { osmTiles, routeLine, stopIcon } from '../../shared/map/routeMarkers'
 
 /** Where the map opens before a hub is chosen: Aveiro. */
 const DEFAULT_CENTER: L.LatLngTuple = [40.6411, -8.6536]

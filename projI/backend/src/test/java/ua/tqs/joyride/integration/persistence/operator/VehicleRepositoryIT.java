@@ -68,6 +68,24 @@ class VehicleRepositoryIT {
         assertThat(vehicles.existsByCodeIgnoreCase(code)).isEqualTo(inUse);
     }
 
+    /** SCRUM-429: the fleet the simulator's scenario must have is every vehicle with a code, by code. */
+    @Test
+    void theSimulatorsFleetIsEveryVehicleWithACodeByCode() {
+        Company mine = em.persist(TestData.company());
+        Company theirs = em.persist(TestData.company());
+        Vehicle second = em.persist(vehicleWithCode(mine, "SIM-0002"));
+        Vehicle first = em.persist(vehicleWithCode(theirs, "SIM-0001"));
+        Vehicle noCode = em.persist(vehicleWithCode(mine, null));
+        em.flush();
+        em.clear();
+
+        List<Vehicle> fleet = vehicles.findAllWithCodeForFleetSync();
+
+        assertThat(fleet).extracting(Vehicle::getId).containsSubsequence(first.getId(), second.getId())
+            .doesNotContain(noCode.getId());
+        assertThat(fleet).extracting(Vehicle::getCode).doesNotContainNull();
+    }
+
     /** Verifies PostgreSQL CHECK constraints accept every EnergyType and LicenceCategory enum value. */
     @Test
     void databaseConstraintsAcceptEveryEnergyTypeAndLicenceCategory() {

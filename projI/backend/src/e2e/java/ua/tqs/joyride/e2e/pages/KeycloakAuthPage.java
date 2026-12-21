@@ -56,6 +56,14 @@ public final class KeycloakAuthPage {
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register")).click();
     }
 
+    public Locator signInButton() {
+        return page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Sign In"));
+    }
+
+    public Locator registerButton() {
+        return page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register"));
+    }
+
     public Locator header() {
         return page.getByRole(AriaRole.BANNER);
     }

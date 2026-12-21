@@ -16,6 +16,7 @@ import { hubKeys, listHubs } from '../../services/hubs'
 import { changeVehicleState, listVehicles, vehicleKeys } from '../../services/vehicles'
 import type { Vehicle, VehicleState } from '../../types/operator'
 import { formatDeadline } from '../../utils/maintenance'
+import { vehiclesRefreshInterval } from '../../utils/vehicleTelemetry'
 import { STATE_LABELS, type VehicleAction } from '../../utils/vehicleStates'
 import { apiErrorMessage } from '../../services/ApiError'
 
@@ -47,11 +48,12 @@ export function VehiclesPage() {
   const [editing, setEditing] = useState<Editing>({ mode: 'closed' })
   const [ticketFor, setTicketFor] = useState<Vehicle | null>(null)
 
-  // Asked again every 30 s: the telemetry keeps changing the energy levels and faults (SCRUM-264)
+  // Asked again and again: the telemetry keeps changing the energy levels and faults (SCRUM-264), and a new vehicle
+  // shows its telemetry as soon as the simulator sends it (SCRUM-429)
   const vehicles = useQuery({
     queryKey: vehicleKeys.all,
     queryFn: ({ signal }) => listVehicles(signal),
-    refetchInterval: 30_000,
+    refetchInterval: (query) => vehiclesRefreshInterval(query.state.data),
   })
   // For the hub names (without them the column shows a dash) and the form's choice of hub
   const hubs = useQuery({ queryKey: hubKeys.all, queryFn: ({ signal }) => listHubs(signal) })

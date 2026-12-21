@@ -33,6 +33,14 @@ public interface VehicleRepository extends JpaRepository<Vehicle, UUID> {
     @Query("select v from Vehicle v where upper(v.code) = upper(:code)")
     List<Vehicle> findAllByCodeForUpdate(@Param("code") String code);
 
+    /**
+     * Every vehicle with a code, by code, with its status and hub loaded in the same query: the fleet the simulator
+     * is given (SCRUM-432).
+     */
+    @EntityGraph(attributePaths = {"status", "hub"})
+    @Query("select v from Vehicle v where v.code is not null order by v.code, v.id")
+    List<Vehicle> findAllWithCodeForFleetSync();
+
     /** The fleet of a company, with each vehicle's status and type loaded in the same query. */
     @EntityGraph(attributePaths = {"status", "type"})
     List<Vehicle> findByCompanyIdOrderByCodeAsc(UUID companyId);

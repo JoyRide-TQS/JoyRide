@@ -281,8 +281,8 @@ class RevenueControllerIT {
     private void refund(Booking booking, Instant createdAt, String amount, RefundStatus status) {
         Refund refund = new Refund();
         refund.setBooking(booking);
-        refund.setPayment(payments.findFirstByBookingsIdAndStatus(booking.getId(), PaymentStatus.SUCCEEDED)
-            .orElseThrow());
+        refund.setPayment(payments.findByBookingsIdAndStatus(booking.getId(), PaymentStatus.SUCCEEDED)
+            .getFirst());
         refund.setAmount(new BigDecimal(amount));
         refund.setPercent(new BigDecimal(amount).multiply(BigDecimal.valueOf(100))
             .divide(booking.getPrice(), 0, RoundingMode.DOWN).intValue());

@@ -1,6 +1,6 @@
 # Security
 
-Security rules and how the platform protects access, data and secrets. Items marked *(planned)* do not exist yet.
+Security rules and how the platform protects access, data and secrets.
 
 ## Always
 
@@ -11,18 +11,18 @@ Security rules and how the platform protects access, data and secrets. Items mar
 
 ## Requirements
 
-From the Product Specification report (version 2026-11-03, section 4).
+From the Product Specification report (version 2026-12-21, section 4).
 
 | ID | Requirement |
 |---|---|
-| NFR5 | Every `/api` endpoint needs a valid Keycloak token and enforces roles; each company only sees its own data. The signed Stripe webhook is the only `/api` exception in the code |
+| NFR5 | Every `/api` endpoint needs a valid Keycloak token and enforces roles; each company only sees its own data. The signed Stripe webhook is the only `/api` exception |
 | SLO9 | All requests without a valid token or with the wrong role get 401 or 403, with no other company's data |
 | NFR8, SLO11 | No known high or critical vulnerabilities in dependencies and container images |
 | C3 | Payments only in Stripe test mode or a simulated gateway: no real money |
 | C4 | Configuration comes from environment variables, with no hardcoded hosts or secrets |
 | C8 | No secrets or personal data are sent to AI tools; only synthetic data |
 
-For the planned deployment (only nginx exposed, separate networks, secrets per environment), see [DEVELOPMENT.md](DEVELOPMENT.md#target-deployment-planned).
+For the deployment (only nginx exposed, separate networks, secrets per environment), see [DEVELOPMENT.md](DEVELOPMENT.md#deployed-platform).
 
 ## Authentication
 
@@ -71,16 +71,16 @@ From the TQS observability lecture (TP10). How to write logs is in [OBSERVABILIT
 - The backend manages accounts only through the `AccountDirectory` port, as the service account of `joyride-backend` (client credentials).
 - Its realm-management roles are `manage-users`, `view-users`, `query-users` and `view-realm`. Do not add more without need.
 - Its secret comes only from `JOYRIDE_BACKEND_CLIENT_SECRET`. The realm file has no users or passwords.
-- On the deployed platform, the proxy never forwards Keycloak's admin console and API (`/auth/admin`), its `master` realm, the backend's `/actuator`, Prometheus or Loki (neither has a login).
+- On the deployed platform, the proxy never forwards Keycloak's admin console and API (`/auth/admin`), its `master` realm, the backend's `/actuator`, Prometheus, the blackbox exporter, Alertmanager or Loki (none has a login).
 - Grafana (`/grafana`) has only its admin account (`GRAFANA_ADMIN_PASSWORD`, from `.env`), with no sign-up and no anonymous access.
 - An admin cannot remove their own `ADMIN` role or deactivate themselves.
-- The k6 load tests, on the local stack only, add the public client `joyride-loadtest` to the realm, the only client with password login (direct access grant), and synthetic users whose password is `K6_USER_PASSWORD`. They do it as Keycloak's administrator, which the deployed platform never exposes, and the realm file does not have them. The scripts refuse addresses outside the local stack and a `K6_USER_PASSWORD` under 12 characters, and the k6 service has no default Keycloak admin credentials. The backend refuses the `loadtest` profile together with `prod`. Do not add that client to the realm file or to `keycloak-init`.
+- The k6 load tests, only on the local stack or the throwaway one of `load-tests.yml` (which needs no repository secrets), add the public client `joyride-loadtest` to the realm, the only client with password login (direct access grant), and synthetic users whose password is `K6_USER_PASSWORD`. They do it as Keycloak's administrator, which the deployed platform never exposes, and the realm file does not have them. The scripts refuse addresses outside the local stack and a `K6_USER_PASSWORD` under 12 characters, and the k6 service has no default Keycloak admin credentials. The backend refuses the `loadtest` profile together with `prod`. Do not add that client to the realm file or to `keycloak-init`.
 
 ## Secrets
 
 | Where | Secrets |
 |---|---|
-| `projI/.env` (never in Git) | Database and Keycloak passwords, `JOYRIDE_BACKEND_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `EMAILJS_PRIVATE_KEY` (with the other `EMAILJS_*` values), `SONAR_TOKEN`, `NVD_API_KEY`, `GRAFANA_ADMIN_PASSWORD`, `RABBITMQ_PASSWORD` (the message broker's user, shared by the fleet simulator and the backend) |
+| `projI/.env` (never in Git) | Database and Keycloak passwords, `JOYRIDE_BACKEND_CLIENT_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `EMAILJS_PRIVATE_KEY` (with the other `EMAILJS_*` values), `SONAR_TOKEN`, `NVD_API_KEY`, `GRAFANA_ADMIN_PASSWORD`, `ALERT_DISCORD_WEBHOOK_URL`, `ALERT_HEARTBEAT_URL` (deployed production only), `RABBITMQ_PASSWORD` (the message broker's user, shared by the fleet simulator and the backend) |
 | GitHub Actions secrets | `SONAR_TOKEN`, `SONAR_HOST_URL`, `NVD_API_KEY`, `XRAY_CLIENT_ID`, `XRAY_CLIENT_SECRET`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` |
 
 - Secrets are created and entered by people. AI agents do not ask for, read or write them.
@@ -117,9 +117,16 @@ The production image (`projI/frontend/nginx.conf.template`) sends a Content Secu
 | Tool | Fails on | Accepted false positives (with a reason) |
 |---|---|---|
 | OWASP Dependency-Check | CVSS 7 or higher | `projI/backend/dependency-check-suppressions.xml` |
-| Trivy (backend image) | High and critical | `.trivyignore` |
+| Trivy (backend, simulator, web UI and Keycloak images) | High and critical | `.trivyignore` |
 
-Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY`. Only the backend image is scanned by Trivy today; scanning the `frontend` and `keycloak` images is tracked as an open risk below.
+Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY`. Trivy scans every image we build (SCRUM-447). It does not scan the ones we only run, such as PostgreSQL, RabbitMQ and the `nginx` proxy.
+
+### Code scanning
+
+CodeQL (`.github/workflows/codeql.yml`, SCRUM-465) looks for vulnerabilities in our own code: the Java of the backend and the fleet simulator, and the TypeScript of the web UI and the Keycloak theme. It runs on pull requests and pushes to `dev` and `main`, and every Monday, so that new queries also check code that did not change.
+
+- The alerts are in the repository's Security tab (code scanning). On a pull request, the "Code scanning results" check fails when the change adds an alert of high or critical severity (GitHub's default).
+- Fix each alert. If it is a false positive or the risk is accepted, dismiss it in the Security tab with the reason: the reason stays with the alert, as `.trivyignore` does for Trivy.
 
 ## AI agents in CI
 
@@ -159,7 +166,7 @@ Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY
 ### Safeguards
 
 - The repository is private, so outside users cannot fork it or open pull requests that reach the runner.
-- `cd.yml` runs only on `workflow_run` (evaluated from `main`) after `CI` finishes with `conclusion == 'success'` on a `push` to `main`, verifies `<head_sha>` is still the tip of `origin/main`, and uses `permissions: contents: read, packages: read` with only `GITHUB_TOKEN`.
+- `cd.yml` runs only on `workflow_run` (evaluated from `main`) after `CI` finishes with `conclusion == 'success'` on a `push` to `dev` (staging) or `main` (production), verifies `<head_sha>` is still the tip of `origin/<branch>`, keeps each environment's checkout, `.env`, volumes and backups separate, and uses `permissions: contents: read, packages: read` with only `GITHUB_TOKEN`.
 - `runner-test.yml` checks `if: github.ref == 'refs/heads/main'` on manual `workflow_dispatch`, uses `permissions: {}`, and checks `.env` with `ls -l` without ever printing its contents.
 
 ### Open risks
@@ -168,10 +175,6 @@ Run Dependency-Check with `./mvnw dependency-check:check`; it needs `NVD_API_KEY
 
 - *Risk:* anyone with write access to this repository (or a compromised token/SSH key with push access) can push an unmerged branch that adds or edits a workflow with `on: push` or `on: pull_request` and `runs-on: [self-hosted, joyride-vm]`. That job runs **before any review or merge**, with access to the Docker daemon (effectively root on the VM), `~/joyride/projI/deploy/.env`, the TLS private key in `certs/`, and a persistent runner host where changes can outlast the job. Code review happens too late to stop it.
 - *Mitigation:* grant repository write access only to trusted team members, protect developer credentials, and revoke access immediately if an account or key is compromised.
-
-**2. Frontend and Keycloak images are deployed without a Trivy scan.** `ci.yml` builds and scans only the backend image (`container-scan`), while `publish-images` and `cd.yml` also build and deploy `joyride-frontend` and `joyride-keycloak`.
-
-- *Mitigation:* extend Trivy image scanning in CI to `joyride-frontend` and `joyride-keycloak` in a follow-up story.
 
 ## Repository protection
 

@@ -32,7 +32,9 @@ import ua.tqs.joyride.repository.operator.CompanyRepository;
 import ua.tqs.joyride.repository.operator.HubRepository;
 import ua.tqs.joyride.repository.tourist.BookingRepository;
 import ua.tqs.joyride.repository.tripsearch.TripSearchRow;
+import ua.tqs.joyride.service.operator.RulesOfUse;
 import ua.tqs.joyride.service.operator.RulesOfUseLookup;
+import ua.tqs.joyride.service.operator.TripRoute;
 
 /**
  * Search of available trips for tourists (SCRUM-58). Only trips that can still be booked are offered: scheduled,
@@ -62,7 +64,9 @@ public class TripSearchService {
 
     /**
      * One trip, for its booking page (SCRUM-59), whatever its state: the page says when it can no longer be booked
-     * ({@code bookable}, BR12). Seats left are counted like for booking (BR11, BR15); the limit per person is BR33.
+     * ({@code bookable}, BR12), how long before the departure its company closes the bookings, and how long it holds
+     * the seats of an unpaid booking (BR15). Seats left are counted like for booking (BR11, BR15); the limit per
+     * person is BR33.
      */
     @Transactional(readOnly = true)
     public TripDetailsResponse getTrip(UUID id) {
@@ -72,8 +76,10 @@ public class TripSearchService {
         Instant now = clock.instant();
         long seatsHeld = bookings.seatsHeldOnTrip(trip.getId(), now);
         int seatsLeft = seatsLeft(trip, seatsHeld);
-        boolean bookable = BookingService.isBookable(trip, now, cutoffOf(trip, new HashMap<>()));
-        return TripDetailsResponse.from(trip, seatsLeft, bookable);
+        RulesOfUse companyRules = rules.rulesOf(trip.getCompany().getId());
+        boolean bookable = BookingService.isBookable(trip, now, companyRules.bookingCutoff());
+        return TripDetailsResponse.from(trip, seatsLeft, bookable, companyRules.bookingCutoff(),
+                companyRules.paymentHold(), TripRoute.fromJson(trip.getRoute()));
     }
 
     /**

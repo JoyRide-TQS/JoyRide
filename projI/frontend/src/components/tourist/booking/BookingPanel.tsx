@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { apiErrorMessage } from '../../../services/ApiError'
 import type { TripDetails } from '../../../types/trip'
-import { totalPrice } from '../../../utils/booking'
+import { bookingCutoffLabel, paymentHoldLabel, totalPrice } from '../../../utils/booking'
 import { formatLongDay, formatPrice, formatTime } from '../../../utils/tripFormat'
 import { CalendarIcon, CheckIcon } from '../../shared/icons'
 import { BookButton } from './BookButton'
@@ -32,6 +32,9 @@ export function BookingPanel({
   error,
   onBook,
 }: BookingPanelProps) {
+  // Each company sets its own (SCRUM-70)
+  const cutoff = bookingCutoffLabel(trip.bookingCutoffMinutes)
+  const hold = paymentHoldLabel(trip.paymentHoldMinutes)
   return (
     <div className="border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
       <p className="text-gray-600">
@@ -49,13 +52,13 @@ export function BookingPanel({
         <Link
           to="/tourist"
           search={{ departurePoint: trip.departurePoint, vehicleType: trip.vehicleType }}
-          className="mt-2 inline-block text-sm font-medium text-brand-navy underline underline-offset-4 hover:text-brand-orange"
+          className="mt-2 inline-block text-sm font-medium text-brand-navy underline underline-offset-4 hover:text-brand-orange-dark"
         >
           Other dates
         </Link>
       </div>
 
-      {!trip.bookable && <Notice>Bookings for this trip are closed: they close 30 minutes before departure.</Notice>}
+      {!trip.bookable && <Notice>Bookings for this trip are closed: they close {cutoff}.</Notice>}
       {trip.bookable && maxSeats === 0 && <Notice>This trip is full: there are no seats left.</Notice>}
 
       {canBook && (
@@ -81,11 +84,13 @@ export function BookingPanel({
       <FormError title="Could not book this trip" message={error ? apiErrorMessage(error, error.message) : null} className="mt-4" />
 
       <ul className="mt-6 space-y-4 border-t border-gray-100 pt-6">
-        <Assurance title="Seats held for 15 minutes">
-          Booking reserves your seats; pay within 15 minutes to keep them.
+        <Assurance title={`Seats held for ${hold}`}>
+          Booking reserves your seats; pay within {hold} to keep them.
         </Assurance>
         <Assurance title="One price per seat">Everyone pays the same: no adult or child rates.</Assurance>
-        <Assurance title="Book until 30 minutes before departure">After that, bookings for this trip close.</Assurance>
+        <Assurance title={trip.bookingCutoffMinutes > 0 ? `Book until ${cutoff}` : 'Book until departure'}>
+          After that, bookings for this trip close.
+        </Assurance>
       </ul>
     </div>
   )

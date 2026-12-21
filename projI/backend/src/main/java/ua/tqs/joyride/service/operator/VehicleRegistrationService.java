@@ -26,6 +26,7 @@ import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.repository.operator.VehicleStatusRepository;
 import ua.tqs.joyride.repository.operator.VehicleTypeRepository;
 import ua.tqs.joyride.security.CurrentUserProvider;
+import ua.tqs.joyride.service.telemetry.FleetSyncTrigger;
 
 /**
  * Registering and editing the vehicles of the operator's company (SCRUM-52). A new vehicle starts INACTIVE, with a
@@ -48,11 +49,12 @@ public class VehicleRegistrationService {
     private final TripRepository trips;
     private final HubService hubService;
     private final CurrentUserProvider currentUser;
+    private final FleetSyncTrigger fleetSync;
 
-    @SuppressWarnings("java:S107") // the repositories of the tables a vehicle links to, plus the hub rules
+    @SuppressWarnings("java:S107") // the repositories of the tables a vehicle links to, the hub rules, the simulator
     public VehicleRegistrationService(VehicleRepository vehicles, HubRepository hubs, VehicleTypeRepository types,
             VehicleStatusRepository statuses, TripRepository trips, HubService hubService,
-            CurrentUserProvider currentUser) {
+            CurrentUserProvider currentUser, FleetSyncTrigger fleetSync) {
         this.vehicles = vehicles;
         this.hubs = hubs;
         this.types = types;
@@ -60,6 +62,7 @@ public class VehicleRegistrationService {
         this.trips = trips;
         this.hubService = hubService;
         this.currentUser = currentUser;
+        this.fleetSync = fleetSync;
     }
 
     public VehicleResponse register(VehicleRequest request) {
@@ -81,7 +84,9 @@ public class VehicleRegistrationService {
         vehicle.setLicenceCategory(request.licenceCategory());
         vehicle.setSeatCapacity(request.seatCapacity());
         vehicle.setDescription(request.description());
-        return VehicleResponse.from(vehicles.save(vehicle));
+        VehicleResponse registered = VehicleResponse.from(vehicles.save(vehicle));
+        fleetSync.syncAfterCommit();
+        return registered;
     }
 
     public VehicleResponse update(UUID id, VehicleUpdateRequest request) {
@@ -107,6 +112,7 @@ public class VehicleRegistrationService {
         vehicle.setLicenceCategory(request.licenceCategory());
         vehicle.setSeatCapacity(request.seatCapacity());
         vehicle.setDescription(request.description());
+        fleetSync.syncAfterCommit();
         return VehicleResponse.from(vehicle);
     }
 

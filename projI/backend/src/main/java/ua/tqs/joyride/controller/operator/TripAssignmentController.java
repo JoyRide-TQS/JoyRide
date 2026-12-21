@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -32,6 +33,7 @@ import ua.tqs.joyride.service.operator.TripAssignmentService;
  * Assigning a vehicle and a driver to a trip of the operator's company, and the options to choose from (SCRUM-56).
  */
 @RestController
+@PreAuthorize("hasRole('OPERATOR')")
 @SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/company/trips/{id}")
 @Tag(name = "Trip assignment", description = "Assign a vehicle and a driver to a trip of the operator's company")

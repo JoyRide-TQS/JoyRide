@@ -12,6 +12,16 @@ public final class TelemetryRules {
     private TelemetryRules() {
     }
 
+    /**
+     * SCRUM-429 AC6: a vehicle that reports itself unlocked at a hub while it is on no trip in progress (not
+     * {@code IN_USE}) must be locked. It covers a lock refused while the vehicle was still riding ({@code NOT_AT_HUB}),
+     * and one that was lost or never sent, so a vehicle whose trip ended is never left unlocked. One riding between
+     * hubs cannot be locked yet: the next reading at a hub tries again.
+     */
+    public static boolean needsLock(boolean inUse, boolean locked, boolean atHub) {
+        return !inUse && !locked && atHub;
+    }
+
     /** A reading is applied only if it is newer than the last one applied; the same moment again is a repeat. */
     public static boolean isNewer(Instant lastReadingAt, Instant at) {
         return lastReadingAt == null || at.isAfter(lastReadingAt);

@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static ua.tqs.joyride.unit.support.TestEntities.bookingStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.tripStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicle;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicleType;
 import static ua.tqs.joyride.unit.support.TestEntities.withId;
 import static ua.tqs.joyride.unit.support.TestUsers.tourist;
 
@@ -31,9 +34,15 @@ import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.ChargeEntry;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.ChargeType;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.DashboardBooking;
 import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.DashboardItinerary;
+import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.TripProgress;
+import ua.tqs.joyride.dto.tourist.TouristDashboardResponse.VehiclePosition;
 import ua.tqs.joyride.entity.tourist.Itinerary;
 import ua.tqs.joyride.entity.tourist.ItineraryState;
 import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.TripState;
+import ua.tqs.joyride.entity.operator.Vehicle;
+import ua.tqs.joyride.entity.operator.VehicleCategory;
+import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.entity.operator.Company;
 import ua.tqs.joyride.entity.payment.Payment;
 import ua.tqs.joyride.entity.payment.PaymentAlloc;
@@ -213,6 +222,47 @@ class DashboardServiceTest {
 
             assertThat(listed.cancellable()).isFalse();
             assertThat(listed.refundPercentNow()).isNull();
+        }
+
+        /** The trip's real state and times: a late trip has not started though its scheduled start passed. */
+        @Test
+        void aBookingShowsHowItsTripIsReallyGoing() {
+            Booking late = booking(BookingState.CONFIRMED, Duration.ofMinutes(-10));
+            late.getTrip().setStatus(tripStatus(TripState.SCHEDULED));
+            Booking ended = booking(BookingState.COMPLETED, Duration.ofHours(-3));
+            ended.getTrip().setStatus(tripStatus(TripState.COMPLETED));
+            ended.getTrip().setActualStart(NOW.minus(Duration.ofHours(3)));
+            ended.getTrip().setActualEnd(NOW.minus(Duration.ofHours(2)));
+            shown(paidAlone(late), paidAlone(ended));
+
+            TouristDashboardResponse.Bookings bookings = service.dashboard().bookings();
+
+            assertThat(bookings.active().getFirst().progress())
+                    .isEqualTo(new TripProgress(TripState.SCHEDULED, null, null, null));
+            assertThat(bookings.past().getFirst().progress()).isEqualTo(new TripProgress(TripState.COMPLETED,
+                    NOW.minus(Duration.ofHours(3)), NOW.minus(Duration.ofHours(2)), null));
+        }
+
+        /** SCRUM-429: while the trip is in progress, where its vehicle is, from its last telemetry reading. */
+        @Test
+        void aTripInProgressShowsWhereItsVehicleIs() {
+            Booking booking = booking(BookingState.CONFIRMED, Duration.ofMinutes(-10));
+            booking.getTrip().setStatus(tripStatus(TripState.IN_PROGRESS));
+            booking.getTrip().setActualStart(NOW.minus(Duration.ofMinutes(8)));
+            Vehicle vehicle = vehicle("RT-MOL-01", VehicleState.IN_USE);
+            vehicle.setType(vehicleType(VehicleCategory.MOLICEIRO));
+            vehicle.setLatitude(new BigDecimal("40.641100"));
+            vehicle.setLongitude(new BigDecimal("-8.653600"));
+            vehicle.setLastTelemetryAt(NOW.minusSeconds(5));
+            booking.getTrip().setVehicle(vehicle);
+            shown(paidAlone(booking));
+
+            TripProgress progress = service.dashboard().bookings().active().getFirst().progress();
+
+            assertThat(progress.state()).isEqualTo(TripState.IN_PROGRESS);
+            assertThat(progress.actualStart()).isEqualTo(NOW.minus(Duration.ofMinutes(8)));
+            assertThat(progress.vehicle()).isEqualTo(new VehiclePosition(new BigDecimal("40.641100"),
+                    new BigDecimal("-8.653600"), NOW.minusSeconds(5)));
         }
 
         @Test

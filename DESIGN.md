@@ -21,12 +21,13 @@ The UI is built with Tailwind CSS 4, so token names below are Tailwind classes.
 
 ### Brand
 
-| Token          | Hex       | Use                                                                          |
-|----------------|-----------|------------------------------------------------------------------------------|
-| `brand-navy`   | `#16243F` | Headlines, primary text, primary buttons, focus rings, dark sections         |
-| `brand-orange` | `#F59E1B` | Highlight: eyebrows, accent words, counts, unread dots, warnings of scarcity |
-| `brand-yellow` | `#FFC83A` | Secondary accent: tints, selected and hover states, accents on navy          |
-| `white`        | `#FFFFFF` | Page and card background, text on navy                                       |
+| Token               | Hex       | Use                                                                                              |
+|---------------------|-----------|--------------------------------------------------------------------------------------------------|
+| `brand-navy`        | `#16243F` | Headlines, primary text, primary buttons, focus rings, dark sections                             |
+| `brand-orange`      | `#F59E1B` | Highlight: bars, counts, unread dots, badges, icons, and text on navy                            |
+| `brand-orange-dark` | `#B45309` | Orange text on a light background (contrast 5.0:1; `brand-orange` has only 2.1:1): eyebrows, accent words, hovered links |
+| `brand-yellow`      | `#FFC83A` | Secondary accent: tints, selected and hover states, accents on navy                              |
+| `white`             | `#FFFFFF` | Page and card background, text on navy                                                           |
 
 ### Brand tints
 
@@ -60,9 +61,9 @@ The UI is built with Tailwind CSS 4, so token names below are Tailwind classes.
 | Sub-headings and card titles     | `text-brand-navy`, semibold                                                           |
 | Default running text             | `text-gray-600`                                                                       |
 | Navigation links and form labels | `text-gray-700`                                                                       |
-| Secondary text, hints, metadata  | `text-gray-500`                                                                       |
-| Disabled text and idle icons     | `text-gray-400`                                                                       |
-| Eyebrows and accent words        | `text-brand-orange`                                                                   |
+| Secondary text, hints, metadata  | `text-gray-500`, also for missing values ("No vehicle")                               |
+| Idle icons                       | `text-gray-400`                                                                       |
+| Eyebrows and accent words        | `text-brand-orange-dark`                                                              |
 | On navy                          | `text-white`, `text-white/75` or `/70` for body, `text-brand-yellow` for accent words |
 
 ### Borders
@@ -272,7 +273,7 @@ Notifications look like **text messages**. They are the one soft, rounded part o
 
 | Part       | Treatment                                                                                       |
 |------------|-------------------------------------------------------------------------------------------------|
-| Icon       | Message icon, 24px, `text-brand-navy`, `hover:text-brand-orange`                                |
+| Icon       | Message icon, 24px, `text-brand-navy`, `hover:text-brand-orange-dark`                           |
 | Count      | 20px circle at the top right, `bg-brand-orange text-brand-navy text-xs font-semibold`           |
 | Limit      | Hidden at zero; `99+` above 99                                                                  |
 | New item   | The icon wiggles (650ms) and the number pops (450ms), only when the count grows                 |
@@ -396,6 +397,9 @@ All motion should respect `prefers-reduced-motion`.
 - Every interactive element has a visible keyboard focus.
 - Icon-only buttons have an `aria-label`.
 - Colour is never the only signal: badges and states carry text.
+- Text has a contrast of at least 4.5:1 with its background (3:1 for large text).
+- A button's `aria-label` contains its visible text ("Open ticket for BUS-01").
+- The end-to-end tests check the main pages with axe-core (see [TESTING.md](docs/TESTING.md#accessibility-checks)).
 
 ---
 
@@ -410,6 +414,7 @@ All motion should respect `prefers-reduced-motion`.
 - Update DESIGN.md when the tokens change
 
 ### Don't
+- Don't use `text-brand-orange` on a light background: use `text-brand-orange-dark`.
 - Don't round buttons, cards or inputs.
 - Don't add a second text font.
 - Don't add inline scripts or load fonts or assets from new origins: the Content Security Policy blocks them.

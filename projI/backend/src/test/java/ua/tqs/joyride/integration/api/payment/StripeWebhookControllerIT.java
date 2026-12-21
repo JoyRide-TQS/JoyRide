@@ -24,6 +24,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import ua.tqs.joyride.config.SecurityConfig;
 import ua.tqs.joyride.config.StripeProperties;
 import ua.tqs.joyride.controller.payment.StripeWebhookController;
@@ -37,7 +39,7 @@ import ua.tqs.joyride.support.StripeWebhooks;
  * without starting PostgreSQL.
  */
 @WebMvcTest(StripeWebhookController.class)
-@Import(SecurityConfig.class)
+@Import({SecurityConfig.class, SimpleMeterRegistry.class})
 @EnableConfigurationProperties(StripeProperties.class)
 class StripeWebhookControllerIT {
 

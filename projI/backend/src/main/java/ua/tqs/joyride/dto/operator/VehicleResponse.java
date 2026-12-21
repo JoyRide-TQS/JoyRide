@@ -34,6 +34,12 @@ public record VehicleResponse(
         Instant lastTelemetryAt,
         @Schema(description = "Whether the vehicle is locked, from the telemetry; null until it reports")
         Boolean locked,
+        @Schema(description = "Where the vehicle is, from the telemetry (WGS84); null until it reports a position",
+                example = "40.6411")
+        BigDecimal latitude,
+        @Schema(description = "Where the vehicle is, from the telemetry (WGS84); null until it reports a position",
+                example = "-8.6536")
+        BigDecimal longitude,
         @Schema(description = "The vehicle's current fault reported by the telemetry, e.g. FLAT_TIRE; null when it has "
                 + "none. Only shown: it does not change the vehicle's state", example = "FLAT_TIRE")
         String faultCode,
@@ -49,6 +55,7 @@ public record VehicleResponse(
                 vehicle.getEnergyType(), vehicle.getLicenceCategory(), vehicle.getSeatCapacity(),
                 vehicle.getDescription(), hub == null ? null : hub.getId(), vehicle.getStatus().getStatus(),
                 vehicle.getEnergyLevel(), vehicle.isRepairable(), vehicle.getLastTelemetryAt(), vehicle.getLocked(),
+                vehicle.getLatitude(), vehicle.getLongitude(),
                 vehicle.getFaultCode(), vehicle.getFaultSeverity(), vehicle.getFaultSince());
     }
 }

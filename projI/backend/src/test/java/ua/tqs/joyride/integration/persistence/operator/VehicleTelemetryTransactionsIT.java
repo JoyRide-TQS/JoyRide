@@ -80,7 +80,7 @@ class VehicleTelemetryTransactionsIT {
             Vehicle loadedByTheOperator = operator.find(Vehicle.class, vehicleId);
 
             inTransaction.executeWithoutResult(status -> telemetry.record(new VehicleReading("RT-TUK-01", READ_AT,
-                    new BigDecimal("42"), true, null, null, null)));
+                    new BigDecimal("42"), true, null, null, null, true)));
 
             loadedByTheOperator.setDescription("Edited by the operator");
             operator.getTransaction().commit();
@@ -109,7 +109,7 @@ class VehicleTelemetryTransactionsIT {
             Vehicle held = other.find(Vehicle.class, vehicleId, LockModeType.PESSIMISTIC_WRITE);
 
             olderReading = CompletableFuture.supplyAsync(() -> inTransaction.execute(status -> telemetry.record(
-                    new VehicleReading("RT-TUK-01", READ_AT, new BigDecimal("42"), true, null, null, null))));
+                    new VehicleReading("RT-TUK-01", READ_AT, new BigDecimal("42"), true, null, null, null, true))));
             assertThat(olderReading).as("the vehicle is locked").failsWithin(500, TimeUnit.MILLISECONDS);
 
             held.setLastTelemetryAt(READ_AT.plusSeconds(10));

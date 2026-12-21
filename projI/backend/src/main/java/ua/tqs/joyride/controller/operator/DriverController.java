@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,6 +31,7 @@ import ua.tqs.joyride.service.operator.DriverService;
  * Drivers of the logged-in operator's company (SCRUM-53). Drivers have no account on the platform.
  */
 @RestController
+@PreAuthorize("hasRole('OPERATOR')")
 @SecurityRequirement(name = OpenApiConfig.BEARER_SCHEME)
 @RequestMapping("/api/v1/drivers")
 @Tag(name = "Drivers", description = "Register the drivers of the operator's company")

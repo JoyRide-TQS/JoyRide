@@ -44,7 +44,7 @@ export function ContactPage() {
   return (
     <section className="mx-auto grid max-w-[100rem] gap-12 px-6 py-16 lg:grid-cols-[2fr_3fr] lg:px-16">
       <div>
-        <p className="font-semibold text-brand-orange">For companies</p>
+        <p className="font-semibold text-brand-orange-dark">For companies</p>
         <h1 className="mt-2 text-4xl leading-tight font-bold text-brand-navy">Join JoyRide</h1>
         <p className="mt-5 max-w-lg text-gray-600">
           Companies do not sign up by themselves: the JoyRide team creates your company's accounts first.

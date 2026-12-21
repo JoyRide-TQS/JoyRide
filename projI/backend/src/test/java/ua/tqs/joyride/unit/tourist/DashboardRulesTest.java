@@ -2,6 +2,8 @@ package ua.tqs.joyride.unit.tourist;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static ua.tqs.joyride.unit.support.TestEntities.bookingStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.tripStatus;
+import static ua.tqs.joyride.unit.support.TestEntities.vehicle;
 import static ua.tqs.joyride.unit.support.TestEntities.withId;
 
 import java.math.BigDecimal;
@@ -19,6 +21,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 import ua.tqs.joyride.entity.tourist.Itinerary;
 import ua.tqs.joyride.entity.tourist.ItineraryState;
 import ua.tqs.joyride.entity.Trip;
+import ua.tqs.joyride.entity.TripState;
+import ua.tqs.joyride.entity.operator.Vehicle;
+import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.entity.tourist.Booking;
 import ua.tqs.joyride.entity.tourist.BookingState;
 import ua.tqs.joyride.service.tourist.DashboardRules;
@@ -172,6 +177,55 @@ class DashboardRulesTest {
         void notAnItineraryThatIsNotBooked(ItineraryState state) {
             assertThat(DashboardRules.isItineraryCancellable(itinerary(state), List.of(
                     booking(BookingState.CONFIRMED, Duration.ofDays(2))), NOW)).isFalse();
+        }
+    }
+
+    /** SCRUM-429: where the vehicle is, only for a paid booking while its trip is in progress. */
+    @Nested
+    class ShowsTheVehicle {
+
+        @Test
+        void ofAPaidBookingWhileItsTripIsInProgress() {
+            assertThat(DashboardRules.showsVehicle(onTrip(BookingState.CONFIRMED, TripState.IN_PROGRESS, true)))
+                    .isTrue();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = TripState.class, names = "IN_PROGRESS", mode = EnumSource.Mode.EXCLUDE)
+        void notBeforeOrAfterTheTrip(TripState state) {
+            assertThat(DashboardRules.showsVehicle(onTrip(BookingState.CONFIRMED, state, true))).isFalse();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = BookingState.class, names = "CONFIRMED", mode = EnumSource.Mode.EXCLUDE)
+        void notOfABookingInAnotherState(BookingState state) {
+            assertThat(DashboardRules.showsVehicle(onTrip(state, TripState.IN_PROGRESS, true))).isFalse();
+        }
+
+        @Test
+        void notBeforeTheVehicleReportsAPosition() {
+            assertThat(DashboardRules.showsVehicle(onTrip(BookingState.CONFIRMED, TripState.IN_PROGRESS, false)))
+                    .isFalse();
+        }
+
+        @Test
+        void notOfATripWithoutAVehicle() {
+            Booking booking = onTrip(BookingState.CONFIRMED, TripState.IN_PROGRESS, true);
+            booking.getTrip().setVehicle(null);
+
+            assertThat(DashboardRules.showsVehicle(booking)).isFalse();
+        }
+
+        private static Booking onTrip(BookingState bookingState, TripState tripState, boolean reported) {
+            Booking booking = booking(bookingState, Duration.ofMinutes(-10));
+            booking.getTrip().setStatus(tripStatus(tripState));
+            Vehicle vehicle = vehicle("RT-MOL-01", VehicleState.IN_USE);
+            if (reported) {
+                vehicle.setLatitude(new BigDecimal("40.641100"));
+                vehicle.setLongitude(new BigDecimal("-8.653600"));
+            }
+            booking.getTrip().setVehicle(vehicle);
+            return booking;
         }
     }
 

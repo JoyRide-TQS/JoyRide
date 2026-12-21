@@ -12,6 +12,8 @@ import com.microsoft.playwright.options.SelectOption;
  */
 public final class OperatorPages {
 
+    private static final Locator.GetByLabelOptions EXACT = new Locator.GetByLabelOptions().setExact(true);
+
     private final Page page;
 
     public OperatorPages(Page page) {
@@ -46,6 +48,18 @@ public final class OperatorPages {
         page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(tripTitle).setExact(true)).click();
     }
 
+    public Locator pageRegion(String name) {
+        return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName(name));
+    }
+
+    public void openCreateTripForm() {
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Create trip").setExact(true)).click();
+    }
+
+    public Locator createTripDialog() {
+        return page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("Create a trip"));
+    }
+
     public Locator crewCard() {
         return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName("Vehicle and driver"));
     }
@@ -61,13 +75,34 @@ public final class OperatorPages {
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save").setExact(true)).click();
     }
 
+    /** The "Start trip" button of a trip's page, on only from its scheduled start. */
+    public Locator startTripButton() {
+        return page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Start trip").setExact(true));
+    }
+
+    /** Starts the trip on its page now, the time the dialog suggests (SCRUM-57). */
+    public void startTrip(String tripTitle) {
+        startTripButton().click();
+        page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("Start " + tripTitle))
+                .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Start trip").setExact(true))
+                .click();
+    }
+
+    /** Ends the trip in progress on its page now, the time the dialog suggests (SCRUM-57). */
+    public void endTrip(String tripTitle) {
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("End trip").setExact(true)).click();
+        page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("End " + tripTitle))
+                .getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("End trip").setExact(true))
+                .click();
+    }
+
     /** Opens a maintenance ticket for {@code vehicleCode} on {@code /operator/vehicles} with the chosen priority. */
     public void openMaintenanceTicket(
             String vehicleCode, String title, String description, String priorityLabel) {
         page.getByRole(
                         AriaRole.BUTTON,
                         new Page.GetByRoleOptions()
-                                .setName("Open a maintenance ticket for " + vehicleCode)
+                                .setName("Open ticket for " + vehicleCode)
                                 .setExact(true))
                 .click();
         Locator dialog = page.getByRole(
@@ -79,6 +114,31 @@ public final class OperatorPages {
         }
         dialog.getByRole(AriaRole.RADIO, new Locator.GetByRoleOptions().setName(priorityLabel)).check();
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Open ticket").setExact(true)).click();
+    }
+
+    /**
+     * Registers a vehicle on {@code /operator/vehicles} through the "Register a vehicle" form. The type, energy type
+     * and licence category are the API's values (e.g. {@code TUKTUK}, {@code ELECTRIC}, {@code B}).
+     */
+    public void registerVehicle(String code, String type, String energyType, String licenceCategory, int seats,
+            String hubId) {
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Register vehicle").setExact(true))
+                .click();
+        Locator dialog = page.getByRole(AriaRole.DIALOG, new Page.GetByRoleOptions().setName("Register a vehicle"));
+        dialog.getByLabel("Code", EXACT).fill(code);
+        dialog.getByLabel("Type", EXACT).selectOption(new SelectOption().setValue(type));
+        dialog.getByLabel("Energy type", EXACT).selectOption(new SelectOption().setValue(energyType));
+        dialog.getByLabel("Required licence", EXACT).selectOption(new SelectOption().setValue(licenceCategory));
+        dialog.getByLabel("Seats", EXACT).fill(Integer.toString(seats));
+        dialog.getByLabel("Hub", EXACT).selectOption(new SelectOption().setValue(hubId));
+        dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Register vehicle").setExact(true))
+                .click();
+    }
+
+    /** The energy level bar of a vehicle's row, shown once its telemetry reported a level. */
+    public Locator energyLevel(String vehicleCode) {
+        return vehicleRow(vehicleCode).getByRole(
+                AriaRole.METER, new Locator.GetByRoleOptions().setName("Energy level"));
     }
 
     public Locator vehicleRow(String vehicleCode) {

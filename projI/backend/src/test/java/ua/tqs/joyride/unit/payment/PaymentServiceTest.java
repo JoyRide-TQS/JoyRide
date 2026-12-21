@@ -130,7 +130,7 @@ class PaymentServiceTest {
         lenient().when(methods.findByMethod(any())).thenAnswer(call -> Optional.of(method(call.getArgument(0))));
         lenient().when(tourists.getReferenceById(TOURIST_ID)).thenReturn(new Tourist());
         lenient().when(payments.save(any(Payment.class))).thenAnswer(call -> withIdIfMissing(call.getArgument(0)));
-        lenient().when(payments.findFirstByBookingsIdAndStatus(any(), any())).thenReturn(Optional.empty());
+        lenient().when(payments.findByBookingsIdAndStatus(any(), any())).thenReturn(List.of());
         lenient().when(gateway.charge(any(), any(), any())).thenReturn(new GatewayCharge(INTENT_ID, CLIENT_SECRET));
         service = new PaymentService(payments, allocations, bookings, statuses, itineraries, methods, tourists,
                 gateway, currentUser, receipts, Clock.fixed(NOW, ClockConfig.PLATFORM_ZONE));
@@ -184,8 +184,8 @@ class PaymentServiceTest {
         void reusesAPaymentOfTheBookingThatIsStillWaitingForStripe() {
             Booking booking = myBooking(pending(riaTours, "30.00", NOW.minus(Duration.ofMinutes(2))));
             Payment started = payment(PaymentStatus.PENDING, booking);
-            when(payments.findFirstByBookingsIdAndStatus(booking.getId(), PaymentStatus.PENDING))
-                    .thenReturn(Optional.of(started));
+            when(payments.findByBookingsIdAndStatus(booking.getId(), PaymentStatus.PENDING))
+                    .thenReturn(List.of(started));
 
             PaymentResponse response = service.payBooking(booking.getId(), CARD);
 
@@ -193,6 +193,39 @@ class PaymentServiceTest {
             assertThat(response.clientSecret()).isEqualTo(CLIENT_SECRET);
             verify(payments, never()).save(any());
             verify(gateway).charge(any(), eq(started.getId().toString()), eq(started.getId()));
+        }
+
+        /** SCRUM-445: seats were added after the payment started, so the new price is charged, not the old one. */
+        @Test
+        void doesNotReuseAPaymentOfTheBookingsOldPrice() {
+            Booking booking = myBooking(pending(riaTours, "9.00", NOW));
+            Payment started = payment(PaymentStatus.PENDING, booking);
+            booking.setPrice(new BigDecimal("36.00"));
+            when(payments.findByBookingsIdAndStatus(booking.getId(), PaymentStatus.PENDING))
+                    .thenReturn(List.of(started));
+
+            PaymentResponse response = service.payBooking(booking.getId(), CARD);
+
+            assertThat(response.id()).isNotEqualTo(started.getId());
+            assertThat(response.amount()).isEqualByComparingTo("36.00");
+            verify(gateway).charge(argThat(amount -> amount.compareTo(new BigDecimal("36.00")) == 0),
+                    eq(response.id().toString()), eq(response.id()));
+        }
+
+        /** SCRUM-445: a second click after the price changed reuses the payment of the new price, never a third. */
+        @Test
+        void reusesThePaymentOfTheNewPriceWhenAnOldOneIsStillWaiting() {
+            Booking booking = myBooking(pending(riaTours, "9.00", NOW));
+            Payment ofOldPrice = payment(PaymentStatus.PENDING, booking);
+            booking.setPrice(new BigDecimal("36.00"));
+            Payment ofNewPrice = payment(PaymentStatus.PENDING, booking);
+            when(payments.findByBookingsIdAndStatus(booking.getId(), PaymentStatus.PENDING))
+                    .thenReturn(List.of(ofOldPrice, ofNewPrice));
+
+            PaymentResponse response = service.payBooking(booking.getId(), CARD);
+
+            assertThat(response.id()).isEqualTo(ofNewPrice.getId());
+            verify(payments, never()).save(any());
         }
 
         @Test
@@ -229,15 +262,6 @@ class PaymentServiceTest {
 
             assertRefusedWithoutCharging(() -> service.payBooking(booking.getId(), CARD));
             assertThat(booking.getStatus().getStatus()).isEqualTo(BookingState.EXPIRED);
-        }
-
-        /** Paying in person is another story (US17): this payment is online only. */
-        @ParameterizedTest
-        @EnumSource(value = PaymentMethodType.class, names = {"CASH", "CARD_IN_PERSON"})
-        void anInPersonMethodIsRefused(PaymentMethodType method) {
-            Booking booking = myBooking(pending(riaTours, "30.00", NOW));
-
-            assertRefusedWithoutCharging(() -> service.payBooking(booking.getId(), new PaymentRequest(method)));
         }
 
         @Test
@@ -439,14 +463,6 @@ class PaymentServiceTest {
             assertThat(expired.getStatus().getStatus()).isEqualTo(BookingState.EXPIRED);
         }
 
-        @Test
-        void anInPersonMethodIsRefused() {
-            Booking canal = pending(riaTours, "10.00", NOW);
-            List<UUID> ids = List.of(canal.getId());
-
-            assertRefusedWithoutCharging(() -> service.payBookings(ids, PaymentMethodType.CASH));
-        }
-
         /** Checkout clicked twice: the payment of the same bookings still waiting for Stripe is reused. */
         @Test
         void reusesThePaymentOfTheSameBookings() {
@@ -455,8 +471,8 @@ class PaymentServiceTest {
             List<Booking> cart = List.of(canal, tuktuk);
             myBookings(cart);
             Payment started = payment(PaymentStatus.PENDING, canal, tuktuk);
-            when(payments.findFirstByBookingsIdAndStatus(canal.getId(), PaymentStatus.PENDING))
-                    .thenReturn(Optional.of(started));
+            when(payments.findByBookingsIdAndStatus(canal.getId(), PaymentStatus.PENDING))
+                    .thenReturn(List.of(started));
 
             PaymentResponse response = service.payBookings(ids(cart), PaymentMethodType.CARD);
 
@@ -472,8 +488,8 @@ class PaymentServiceTest {
             List<Booking> cart = List.of(canal, tuktuk);
             myBookings(cart);
             Payment ofCanalOnly = payment(PaymentStatus.PENDING, canal);
-            when(payments.findFirstByBookingsIdAndStatus(canal.getId(), PaymentStatus.PENDING))
-                    .thenReturn(Optional.of(ofCanalOnly));
+            when(payments.findByBookingsIdAndStatus(canal.getId(), PaymentStatus.PENDING))
+                    .thenReturn(List.of(ofCanalOnly));
 
             PaymentResponse response = service.payBookings(ids(cart), PaymentMethodType.CARD);
 
@@ -683,6 +699,22 @@ class PaymentServiceTest {
             assertThat(booking.getCode()).isNull();
             verifyRefunded(payment);
             verifyNoInteractions(allocations);
+        }
+
+        /** SCRUM-445: the money paid is no longer the booking's price: it goes back, and the booking can be paid. */
+        @Test
+        void aPaymentOfTheBookingsOldPriceIsRefundedAndTheBookingStillWaits() {
+            Booking booking = pending(riaTours, "9.00", NOW);
+            Payment payment = lockedPayment(PaymentStatus.PENDING, booking);
+            booking.setPrice(new BigDecimal("36.00"));
+
+            service.paymentConfirmed(payment.getId());
+
+            assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+            assertThat(booking.getStatus().getStatus()).isEqualTo(BookingState.PENDING_PAYMENT);
+            assertThat(booking.getCode()).isNull();
+            verifyRefunded(payment);
+            verifyNoInteractions(allocations, receipts);
         }
 
         /** BR15: reported at 14:59, it is still in time. */

@@ -1,3 +1,5 @@
+import type { RouteStop } from './operator'
+
 /** Vehicle types of the platform (backend: VehicleCategory). */
 /**
  * A vehicle type code (backend: VehicleCategory), e.g. MOLICEIRO, TUKTUK, KART or TOURIST_TRAIN. A plain string, so
@@ -63,6 +65,12 @@ export interface TripDetails {
   full: boolean
   /** Most seats one person may book on this trip (BR33) */
   maxSeatsPerPerson: number
-  /** Scheduled, not started and departing in 30 minutes or more (BR12) */
+  /** Scheduled, not started and with at least its company's booking cutoff left before it departs (BR12) */
   bookable: boolean
+  /** How long before the departure its company closes the bookings (BR12, SCRUM-70) */
+  bookingCutoffMinutes: number
+  /** How long its company holds the seats of an unpaid booking (BR15, SCRUM-471) */
+  paymentHoldMinutes: number
+  /** The stops of its route, in order: the first is the departure point; empty if it has no route */
+  route: RouteStop[]
 }

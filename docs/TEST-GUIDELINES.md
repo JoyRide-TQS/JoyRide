@@ -1,6 +1,6 @@
 # Test guidelines
 
-How to design and write tests. Read it before adding or changing tests. Test levels, commands, coverage, CI and Xray are in [TESTING.md](TESTING.md). Items marked *(planned)* do not exist yet.
+How to design and write tests. Read it before adding or changing tests. Test levels, commands, coverage, CI and Xray are in [TESTING.md](TESTING.md).
 
 **On this page:** [Redundant tests](#avoiding-redundant-tests) · [Few tests, broad coverage](#few-tests-broad-coverage) · [Writing tests](#writing-tests): [every test](#every-test-tp01), [test doubles](#test-doubles-and-mockito-tp02), [Spring](#spring-boot-tests-tp03), [Playwright](#browser-tests-with-playwright-tp04), [Cucumber](#gherkin-and-cucumber-tp05), [AI](#tests-written-with-ai-tp01-tp05)
 
@@ -37,7 +37,7 @@ The aim is the **smallest set of tests that would catch every relevant fault**, 
 | Boundary values | A rule has a limit | Just below, at and just above it, using the boundaries in [BUSINESS-RULES.md](BUSINESS-RULES.md#rule-catalogue) |
 | Decision table | The result depends on a combination of conditions | One per combination that changes the result |
 | State transitions | Something has a lifecycle | Every allowed transition, and the refused ones the rules name |
-| Pairwise | Several variables make all combinations too many | Every pair of values. The QA Manual plans it for BR9 and BR16, with PICT and parameterized tests *(planned)* |
+| Pairwise | Several variables make all combinations too many | Every pair of values, in a parameterized test, with the model in `src/test/resources/pairwise/` (PICT's format). Used for BR9 (`TripAssignmentRulesTest`) and BR16 (`CancellationServiceTest`). Check that one refusal does not hide another |
 
 For each behaviour, cover the success case, every distinct reason to refuse it, and who may not do it (no token, wrong role, another company's data).
 
@@ -76,7 +76,7 @@ The `TP` references are the TQS lectures these rules come from.
 - F.I.R.S.T.: fast, independent (any order), repeatable, self-validating, and written with or before the code.
 - Time, randomness and generated ids are injected: a fixed `Clock`, a seeded `Random`. Never the system time in a time-dependent rule.
 - Every bug fix starts with a failing test.
-- For BR5, BR8, BR13, BR19 and BR22, use TDD: commit the failing test before the code that makes it pass.
+- For BR5, BR8 and BR13, use TDD: commit the failing test before the code that makes it pass.
 
 | Test smell | Example |
 |---|---|

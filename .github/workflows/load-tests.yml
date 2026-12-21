@@ -1,0 +1,104 @@
+# k6 load tests of the SLOs (docs/TESTING.md, "Load tests"): one job per script, at the same time, each against its own
+# Docker Compose stack on the runner, never against the deployed platform. A job fails when its SLO is not met.
+#
+# Not part of ci.yml, so that the images are published and deployed without waiting for them: they take minutes, and
+# the speed of GitHub's shared runners varies. A failure still needs a look: see docs/TESTING.md.
+#
+# No repository secrets: every password is created for the run.
+
+name: Load tests
+
+on:
+  push:
+    branches: [dev, main]
+  # Only pull requests that change the load tests
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - .github/workflows/load-tests.yml
+      - projI/backend/src/test/k6/**
+      - projI/backend/src/main/resources/db/loadtest/**
+      - projI/backend/src/main/resources/application-loadtest.properties
+  workflow_dispatch:   # manual run from the Actions tab
+
+permissions:
+  contents: read
+
+# A new push to the same branch cancels the run still in progress.
+concurrency:
+  group: load-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  k6:
+    name: k6 (${{ matrix.script }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # One SLO that fails does not hide the others
+      fail-fast: false
+      matrix:
+        script:
+          - slo1-booking
+          - slo3-trip-search
+          - slo4-booking-flow
+          - slo5-overbooking
+          - slo8-operator-dashboard
+    defaults:
+      run:
+        # bash with pipefail: k6's exit code survives the pipe to tee
+        shell: bash
+        working-directory: projI
+    steps:
+      - uses: actions/checkout@v7
+
+      # The loadtest profile is only for a stack that is thrown away, like this one. Telemetry is off: the scripts do
+      # not use it, and the broker and the simulator would take CPU from the backend. Compose still asks for the
+      # variables of the services that are not started.
+      - name: Generate ephemeral configuration
+        run: |
+          {
+            echo "SPRING_PROFILES_ACTIVE=loadtest"
+            echo "JOYRIDE_TELEMETRY_ENABLED=false"
+            echo "JOYRIDE_PAYMENTS_GATEWAY=fake"
+            echo "JOYRIDE_EMAIL_GATEWAY=fake"
+            echo "KEYCLOAK_ADMIN_USER=admin"
+            echo "KEYCLOAK_ADMIN_PASSWORD=$(openssl rand -hex 24)"
+            echo "JOYRIDE_ADMIN_EMAIL=loadtest.admin@example.test"
+            echo "JOYRIDE_ADMIN_PASSWORD=$(openssl rand -hex 24)"
+            echo "JOYRIDE_BACKEND_CLIENT_SECRET=$(openssl rand -hex 32)"
+            echo "K6_USER_PASSWORD=$(openssl rand -hex 24)"
+            echo "RABBITMQ_USER=loadtest"
+            echo "RABBITMQ_PASSWORD=$(openssl rand -hex 16)"
+            echo "GRAFANA_ADMIN_USER=admin"
+            echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)"
+            echo "PROMETHEUS_PORT=9090"
+          } >> "$GITHUB_ENV"
+
+      # keycloak-init creates the platform admin and sets the backend's client secret, which SLO8 needs.
+      - name: Start the backend and Keycloak
+        run: |
+          docker compose up -d --build --wait db keycloak backend
+          docker compose run --rm --no-deps -T keycloak-init
+
+      - name: Run ${{ matrix.script }}
+        run: |
+          docker compose --profile loadtest run --rm --no-deps -T k6 run --quiet --no-color "${{ matrix.script }}.js" \
+            2>&1 | tee "$RUNNER_TEMP/k6.log"
+
+      # k6's results, on the run's page
+      - name: Show the results
+        if: always()
+        run: |
+          if [ -s "$RUNNER_TEMP/k6.log" ]; then
+            {
+              echo "### ${{ matrix.script }}"
+              echo '```'
+              tail -n 80 "$RUNNER_TEMP/k6.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Print application logs on failure
+        if: failure()
+        run: docker compose logs --tail=200 db keycloak backend

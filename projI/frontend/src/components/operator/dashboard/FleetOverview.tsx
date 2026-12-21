@@ -20,7 +20,7 @@ function VehicleCounts({ counts }: { counts: Record<VehicleState, number> }) {
         const count = counts[state] ?? 0
         return (
           <li key={state} className={`border px-4 py-3 ${count > 0 ? 'border-gray-200 bg-white' : 'border-gray-100 bg-gray-50'}`}>
-            <span className={`text-3xl font-bold ${count > 0 ? 'text-brand-navy' : 'text-gray-300'}`}>{count}</span>
+            <span className={`text-3xl font-bold ${count > 0 ? 'text-brand-navy' : 'text-gray-500'}`}>{count}</span>
             <span className="mt-1 flex items-center gap-2 text-sm text-gray-600">
               <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 ${STATE_BADGES[state].split(' ')[0]}`} />
               {STATE_LABELS[state]}
@@ -80,7 +80,7 @@ export function VehicleList({
             { text: 'Last seen', icon: <SignalIcon /> },
           ]}>
           {shown.map((vehicle) => (
-            <tr key={vehicle.id} className={vehicle.state === 'RETIRED' ? 'text-gray-400' : undefined}>
+            <tr key={vehicle.id} className={vehicle.state === 'RETIRED' ? 'text-gray-500' : undefined}>
               <td className="px-5 py-3">
                 <span className="block font-semibold text-brand-navy">{vehicle.code}</span>
                 {vehicle.type && <span className="block text-xs text-gray-500">{vehicleLabel(vehicle.type)}</span>}
@@ -93,7 +93,7 @@ export function VehicleList({
               <td className="px-5 py-3 text-gray-700">{vehicle.hubName ?? '—'}</td>
               <td className="px-5 py-3 text-gray-700">
                 {vehicle.energyLevel === null ? (
-                  <span className="text-gray-400">—</span>
+                  <span className="text-gray-500">—</span>
                 ) : (
                   <Meter
                     value={vehicle.energyLevel}
@@ -107,7 +107,7 @@ export function VehicleList({
                 {vehicle.lastTelemetryAt ? (
                   <span title={formatDeadline(vehicle.lastTelemetryAt)}>{formatRelative(vehicle.lastTelemetryAt, now)}</span>
                 ) : (
-                  <span className="text-gray-400" title="No telemetry yet">—</span>
+                  <span className="text-gray-500" title="No telemetry yet">—</span>
                 )}
               </td>
             </tr>

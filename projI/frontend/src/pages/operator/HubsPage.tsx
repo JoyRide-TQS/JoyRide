@@ -134,7 +134,7 @@ function HubCard({ hub, vehicleCount, onEdit }: { hub: Hub; vehicleCount?: numbe
                 <span>Up to {hub.maxVehicles} vehicles</span>
               ) : (
                 <span>
-                  <span className={`font-semibold ${full ? 'text-brand-orange' : 'text-brand-navy'}`}>
+                  <span className={`font-semibold ${full ? 'text-brand-orange-dark' : 'text-brand-navy'}`}>
                     {vehicleCount}
                   </span>{' '}
                   of {hub.maxVehicles} vehicles

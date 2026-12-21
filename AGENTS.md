@@ -22,6 +22,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 | Authentication, authorization, personal data, secrets, payments, the web UI's security or AI workflows | [docs/SECURITY.md](docs/SECURITY.md) |
 | Branches, commits and pull requests | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Use of AI | [docs/AI_POLICY.md](docs/AI_POLICY.md) |
+| Fixing a finding of the project review (`REV-<n>`) | [docs/project-review/README.md](docs/project-review/README.md), then only the finding's entry |
 | Several agents on one story (roles, handoffs, human checkpoints) | [docs/AGENT-COORDINATION.md](docs/AGENT-COORDINATION.md) |
 
 - `docs/BUSINESS-RULES.md` wins over any rule wording in the other documents here. It lists where the code differs from the Product Specification: do not settle a difference on your own, ask.
@@ -41,7 +42,7 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
 ├── .gitattributes        # LF line endings in Git
 ├── .trivyignore          # accepted Trivy false positives, with a reason
 ├── .claude/              # Claude Code: agents/ (story roles) and skills/ (coordinate-story)
-├── .github/              # PULL_REQUEST_TEMPLATE.md; workflows/: ci.yml, cd.yml, runner-test.yml, ai-pr.yml, ai-triage.yml
+├── .github/              # PULL_REQUEST_TEMPLATE.md; workflows/: ci.yml, load-tests.yml, codeql.yml, cd.yml, runner-test.yml, ai-pr.yml, ai-triage.yml
 ├── docs/                 # the documents above, reports (QA Manual, Product Specification) and AI policy
 └── projI/
     ├── backend/          # Spring Boot API (Java 21, Maven wrapper)
@@ -56,25 +57,25 @@ Items marked *(planned)* do not exist yet: do not assume they are there, say so 
     ├── frontend/         # web UI (React, TypeScript, Vite, Tailwind)
     ├── keycloak/         # realm file and create-users.sh
     ├── keycloak-theme/   # look of Keycloak's login and sign-up pages
-    ├── monitoring/       # Prometheus (scrape job, alert rules), Grafana (data sources, dashboards), Loki and Alloy (logs)
+    ├── monitoring/       # Prometheus (scrape job, alert rules), Alertmanager (alerts to Discord), Grafana (data sources, dashboards), Loki and Alloy (logs)
     ├── rabbitmq/         # message broker of the fleet telemetry: enabled plugins (MQTT) and rabbitmq.conf
-    ├── simulator/        # scenario.yml: adapts the fleet simulator (Group 11's image) to JoyRide's hubs and vehicles
+    ├── simulator/        # JoyRide's fleet simulator (Spring Boot, MQTT): its own Maven project and README.md (contract)
     ├── proxy/            # nginx.conf of the local stack: the browser's entry point (/, /api, /auth, /grafana)
     ├── deploy/           # the deployed platform: Compose file, HTTPS nginx and manual deploy (README.md)
     ├── import-to-xray.ps1  # imports Cucumber tests and results into Xray
     └── xray-import-test/   # tests of that script against an imitation of Xray and Jira
 ```
 
-The fleet telemetry simulator runs in its own container (Group 11's image), configured by `projI/simulator/scenario.yml`.
+The fleet telemetry simulator is JoyRide's own (`projI/simulator`, SCRUM-432) and runs in its own container. The backend gives it the vehicles over MQTT, and a vehicle unlocked for a trip rides the trip's route.
 
 ## Stack
 
 - Backend: Spring Boot 4.1.x, Java 21, Maven (wrapper), Spring Data JPA, PostgreSQL, Flyway, Bean Validation, springdoc-openapi (OpenAPI at `/v3/api-docs`; Swagger UI in its own container, `http://localhost/swagger/`).
 - Authentication: Keycloak (OIDC), realm `joyride`.
-- Fleet telemetry: RabbitMQ with the MQTT plugin, Eclipse Paho MQTT client, Group 11's fleet simulator image.
-- Monitoring: Micrometer, Prometheus, Grafana, Loki and Grafana Alloy (`projI/monitoring/`).
+- Fleet telemetry: RabbitMQ with the MQTT plugin, Eclipse Paho MQTT client, JoyRide's fleet simulator (Spring Boot, `projI/simulator`).
+- Monitoring: Micrometer, Prometheus (with its blackbox exporter), Alertmanager, Grafana, Loki and Grafana Alloy (`projI/monitoring/`).
 - Web UI: React, TypeScript, Vite, Tailwind.
-- Tests and quality: JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, Cucumber 8, Playwright, Vitest, JaCoCo, SonarQube, OWASP Dependency-Check, Trivy, editorconfig-checker, k6 (load tests).
+- Tests and quality: JUnit 5, Mockito, AssertJ, Testcontainers, REST Assured, Cucumber 8, Playwright, Vitest, JaCoCo, SonarQube, OWASP Dependency-Check, Trivy, CodeQL, editorconfig-checker, k6 (load tests).
 
 ## Commands
 
@@ -87,7 +88,8 @@ Run Maven from `projI/backend/` with the wrapper (`./mvnw`), never a global Mave
 | `./mvnw test` | `projI/backend/` | Unit tests (no Docker) |
 | `./mvnw verify` | `projI/backend/` | Unit and integration tests and coverage check (needs Docker) |
 | `./mvnw verify -Pe2e` | `projI/backend/` | Playwright end-to-end tests against a running Compose stack |
-| `npm run lint`, `npm run typecheck`, `npm test` | `projI/frontend/` | Web UI checks (not run by CI yet) |
+| `./mvnw verify` | `projI/simulator/` | The fleet simulator's unit and integration tests and coverage check (needs Docker) |
+| `npm run lint`, `npm run typecheck`, `npm test` | `projI/frontend/` | Web UI checks (CI job `web-ui`) |
 | `docker compose --profile loadtest run --rm k6 run <script>.js` | `projI/` | One k6 load test (see docs/TESTING.md, "Load tests") |
 
 Use `./mvnw clean verify` after switching branches: stale files in `target/` can fail the build.
@@ -140,7 +142,7 @@ Use `./mvnw clean verify` after switching branches: stale files in `target/` can
 
 ### AI review and agents in CI
 
-- **Automatic review (AI3, AI7):** `ai-pr.yml` comments on every non-draft pull request from this repository that a bot did not open, when it is opened and on each push. `ai-triage.yml` comments on failed or flaky CI runs of pull requests (once it is on `main`).
+- **Automatic review (AI3, AI7):** `ai-pr.yml` comments on every non-draft pull request from this repository that a bot did not open, when it is opened and on each push. `ai-triage.yml` comments on failed or flaky CI runs of pull requests (it runs from `main`, the default branch).
 - A reviewer may also ask for another AI review on demand (for example, Claude Code `/code-review`).
 - AI review complements the human review and is advisory. It comments on correctness, edge cases, missing tests, style and security.
 - The human reviewer marks each finding as accepted or rejected, with a reason, in the pull request.

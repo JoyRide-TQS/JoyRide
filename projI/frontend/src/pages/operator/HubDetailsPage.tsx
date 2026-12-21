@@ -6,7 +6,7 @@ import { Dialog } from '../../components/shared/Dialog'
 import { HubForm } from '../../components/operator/HubForm'
 import { TripsOutsideHoursNotice } from '../../components/operator/TripsOutsideHoursNotice'
 import { Notice } from '../../components/shared/PageParts'
-import { RoutePreview } from '../../components/operator/trips/RoutePreview'
+import { RoutePreview } from '../../components/shared/map/RoutePreview'
 import { StateTag } from '../../components/operator/trips/TripParts'
 import { secondaryButton } from '../../components/shared/ui'
 import { companyTripKeys, listCompanyTrips } from '../../services/companyTrips'
@@ -122,7 +122,7 @@ function HubView({ hub }: { hub: Hub }) {
             {stored && (
               <>
                 <p className="mt-2 text-sm text-gray-600">
-                  <span className={`font-semibold ${full ? 'text-brand-orange' : 'text-brand-navy'}`}>
+                  <span className={`font-semibold ${full ? 'text-brand-orange-dark' : 'text-brand-navy'}`}>
                     {stored.length}
                   </span>{' '}
                   of {hub.maxVehicles} places taken

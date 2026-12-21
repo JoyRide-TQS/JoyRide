@@ -5,7 +5,7 @@ import type { LegalText } from './legal/legalTexts'
 export function LegalPage({ text }: { text: LegalText }) {
   return (
     <article className="mx-auto max-w-3xl px-6 py-16">
-      <p className="font-semibold text-brand-orange">Legal</p>
+      <p className="font-semibold text-brand-orange-dark">Legal</p>
       <h1 className="mt-2 text-4xl leading-tight font-bold text-brand-navy">{text.title}</h1>
       <p className="mt-2 text-sm text-gray-500">Last updated on {text.updated}</p>
       <p className="mt-6 text-gray-600">{text.intro}</p>

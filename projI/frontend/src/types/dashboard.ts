@@ -29,6 +29,30 @@ export interface DashboardBooking {
   cancellable: boolean
   /** What cancelling it now gives back (BR16: 100, 50 or 0); null when it cannot be cancelled */
   refundPercentNow: number | null
+  /** How its trip is really going */
+  progress: TripProgress
+}
+
+/** A trip's state (backend: TripState): the operator starts and ends it, maybe late. */
+export type TripState = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+
+/** How a booked trip is really going (backend: TouristDashboardResponse.TripProgress). */
+export interface TripProgress {
+  state: TripState | null
+  /** When it really started (an instant, ISO 8601); null until it starts */
+  actualStart: string | null
+  /** When it really ended; null until it ends */
+  actualEnd: string | null
+  /** Where its vehicle is (SCRUM-429): only while the trip is in progress, once the vehicle reported a position */
+  vehicle: VehiclePosition | null
+}
+
+/** Where a trip's vehicle is, from its last telemetry reading (backend: TouristDashboardResponse.VehiclePosition). */
+export interface VehiclePosition {
+  latitude: number
+  longitude: number
+  /** When the vehicle sent that reading */
+  updatedAt: string | null
 }
 
 /** An itinerary of the listed bookings (backend: TouristDashboardResponse.DashboardItinerary). */

@@ -1,6 +1,8 @@
 package ua.tqs.joyride.unit.telemetry;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static ua.tqs.joyride.unit.support.TestEntities.vehicle;
 import static ua.tqs.joyride.unit.support.TestEntities.vehicleStatus;
@@ -25,9 +27,11 @@ import ua.tqs.joyride.entity.operator.Vehicle;
 import ua.tqs.joyride.entity.operator.VehicleState;
 import ua.tqs.joyride.repository.operator.VehicleRepository;
 import ua.tqs.joyride.service.telemetry.FaultChange;
+import ua.tqs.joyride.service.telemetry.FleetSyncTrigger;
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryOutcome;
 import ua.tqs.joyride.service.telemetry.TelemetryService;
+import ua.tqs.joyride.service.telemetry.VehicleCommands;
 import ua.tqs.joyride.service.telemetry.VehicleFaultEvent;
 import ua.tqs.joyride.service.telemetry.VehicleReading;
 
@@ -44,6 +48,10 @@ class TelemetryServiceTest {
 
     @Mock
     private VehicleRepository vehicles;
+    @Mock
+    private VehicleCommands commands;
+    @Mock
+    private FleetSyncTrigger fleetSync;
 
     private SimpleMeterRegistry meters;
     private TelemetryService service;
@@ -52,8 +60,17 @@ class TelemetryServiceTest {
     @BeforeEach
     void setUp() {
         meters = new SimpleMeterRegistry();
-        service = new TelemetryService(vehicles, CLOCK, meters, new TelemetryMessageCounters(meters));
+        service = new TelemetryService(vehicles, CLOCK, meters, new TelemetryMessageCounters(meters), commands,
+                fleetSync);
         tukTuk = vehicle("RT-TUK-01", VehicleState.AVAILABLE);
+    }
+
+    /** SCRUM-432: a simulator that starts knows no vehicle, so it is given the fleet at once. */
+    @Test
+    void aSimulatorThatStartsIsGivenTheFleet() {
+        service.syncFleet();
+
+        verify(fleetSync).syncSoon();
     }
 
     @Test
@@ -69,6 +86,37 @@ class TelemetryServiceTest {
         assertThat(tukTuk.getLongitude()).isEqualByComparingTo("-8.6538");
         assertThat(tukTuk.getLastTelemetryAt()).isEqualTo(READ_AT);
         assertThat(tukTuk.getFaultCode()).isNull();
+    }
+
+    /** SCRUM-429 AC6: its trip ended, but the lock was refused while it rode; now it waits unlocked at a hub. */
+    @Test
+    void aVehicleWithNoTripInProgressThatReportsItselfUnlockedAtAHubIsLocked() {
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk));
+
+        service.record(atHub("RT-TUK-01", READ_AT, false));
+
+        assertThat(tukTuk.getLocked()).isFalse();
+        verify(commands).lockAfterCommit(tukTuk);
+    }
+
+    @Test
+    void aVehicleOnATripInProgressIsNotLockedAtAHub() {
+        tukTuk.setStatus(vehicleStatus(VehicleState.IN_USE));
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk));
+
+        service.record(atHub("RT-TUK-01", READ_AT, false));
+
+        verifyNoInteractions(commands);
+    }
+
+    @Test
+    void anOldReadingNeverLocksTheVehicle() {
+        tukTuk.setLastTelemetryAt(READ_AT);
+        when(vehicles.findAllByCodeForUpdate("RT-TUK-01")).thenReturn(List.of(tukTuk));
+
+        service.record(atHub("RT-TUK-01", READ_AT.minusSeconds(10), false));
+
+        verifyNoInteractions(commands);
     }
 
     @Test
@@ -226,7 +274,13 @@ class TelemetryServiceTest {
     private static VehicleReading reading(String code, Instant at, String energy, String lat, String lon,
             String fault) {
         return new VehicleReading(code, at, new BigDecimal(energy), true, lat == null ? null : new BigDecimal(lat),
-                lon == null ? null : new BigDecimal(lon), fault);
+                lon == null ? null : new BigDecimal(lon), fault, false);
+    }
+
+    /** A reading of a vehicle at a hub (parked, or waiting there), locked or not. */
+    private static VehicleReading atHub(String code, Instant at, boolean locked) {
+        return new VehicleReading(code, at, new BigDecimal("60"), locked, new BigDecimal("40.6411"),
+                new BigDecimal("-8.6536"), null, true);
     }
 
     private static VehicleFaultEvent event(String code, String fault, FaultSeverity severity, FaultChange change) {

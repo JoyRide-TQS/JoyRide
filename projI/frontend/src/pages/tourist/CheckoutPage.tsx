@@ -76,7 +76,7 @@ export function CheckoutPage() {
   return (
     <div className="mx-auto max-w-[100rem] px-6 py-10 lg:px-16">
       <nav aria-label="Breadcrumb" className="text-sm text-gray-500">
-        <Link to="/tourist/cart" className="hover:text-brand-orange">
+        <Link to="/tourist/cart" className="hover:text-brand-orange-dark">
           Cart
         </Link>
         <span aria-hidden className="mx-2">

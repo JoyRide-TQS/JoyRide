@@ -6,6 +6,7 @@ import { STATE_BADGES, STATE_LABELS, vehicleActions, type VehicleAction } from '
 import { secondaryButton } from '../../shared/ui'
 import { EnergyLevel } from './EnergyLevel'
 import { VehicleFault } from './VehicleFault'
+import { VehiclePosition } from './VehiclePosition'
 
 interface VehicleRowProps {
   vehicle: Vehicle
@@ -20,11 +21,14 @@ interface VehicleRowProps {
   onAction: (action: VehicleAction) => void
   onEdit: () => void
   onOpenTicket: () => void
-  /** For "Reported 5 min ago" next to a fault */
+  /** For "Reported 5 min ago" next to a fault, and "Updated 10 s ago" under the position */
   now: Date
 }
 
-/** One vehicle of the fleet: what it is, where it is kept, its energy and state, and what the operator can do. */
+/**
+ * One vehicle of the fleet: what it is, where it is kept and where it is now, its energy and state, and what the
+ * operator can do.
+ */
 export function VehicleRow({
   vehicle,
   hubName,
@@ -40,7 +44,7 @@ export function VehicleRow({
   const actions = vehicleActions(vehicle)
   const details = [energyLabel, vehicle.licenceCategory && licenceText(vehicle.licenceCategory)].filter(Boolean)
   return (
-    <tr className={`${vehicle.state === 'RETIRED' ? 'text-gray-400' : ''} ${highlighted ? 'bg-brand-yellow/15' : ''}`}>
+    <tr className={`${vehicle.state === 'RETIRED' ? 'text-gray-500' : ''} ${highlighted ? 'bg-brand-yellow/15' : ''}`}>
       <td className="px-5 py-4">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-brand-yellow/25 text-brand-navy">
@@ -62,6 +66,9 @@ export function VehicleRow({
         <span className="block text-xs text-gray-500">{details.join(' · ') || 'No details'}</span>
       </td>
       <td className="px-5 py-4 text-gray-600">{hubName ?? '—'}</td>
+      <td className="px-5 py-4">
+        <VehiclePosition vehicle={vehicle} now={now} />
+      </td>
       <td className="px-5 py-4">
         <EnergyLevel level={vehicle.energyLevel} />
       </td>
@@ -93,14 +100,14 @@ export function VehicleRow({
               type="button"
               disabled={pending}
               onClick={onOpenTicket}
-              aria-label={`Open a maintenance ticket for ${vehicle.code}`}
+              aria-label={`Open ticket for ${vehicle.code}`}
               className={`${secondaryButton} px-3 py-1.5 text-xs`}
             >
               Open ticket
             </button>
           )}
           {vehicle.state === 'RETIRED' ? (
-            <span className="text-xs text-gray-400">No changes possible</span>
+            <span className="text-xs text-gray-500">No changes possible</span>
           ) : (
             <button
               type="button"

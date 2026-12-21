@@ -2,7 +2,7 @@
 
 How to run and configure JoyRide locally. Tests and CI are in [TESTING.md](TESTING.md); secrets and security rules in [SECURITY.md](SECURITY.md).
 
-How the deployed platform runs is in [Deployed platform](#deployed-platform). Everything here works today, except the last section, [Target deployment *(planned)*](#target-deployment-planned).
+How the deployed platform runs is in [Deployed platform](#deployed-platform). Everything here works today.
 
 ## Requirements
 
@@ -24,9 +24,11 @@ How the deployed platform runs is in [Deployed platform](#deployed-platform). Ev
 | `keycloak` | `http://localhost/auth` | Through the proxy; admin console at `/auth/admin` |
 | `db` (PostgreSQL) | `localhost:5432` | Also holds the `keycloak` database |
 | `rabbitmq` | MQTT on `localhost:1883`; management UI at `http://localhost:15672` | Message broker of the fleet telemetry; ports set by `RABBITMQ_MQTT_PORT` and `RABBITMQ_MANAGEMENT_PORT`, published on localhost only (not reachable from the network). See [Fleet telemetry](#fleet-telemetry) |
-| `simulator` | Inside Docker only | The fleet simulator; publishes to `rabbitmq` |
+| `simulator` | Inside Docker only | The fleet simulator; publishes to `rabbitmq` and takes the backend's lock and unlock commands from it |
 | `grafana` | `http://localhost/grafana` | Through the proxy; `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD` (required in `.env`, read on the first start) |
 | `prometheus` | `http://localhost:9090` | Port set by `PROMETHEUS_PORT`; scrapes the backend inside Docker |
+| `blackbox-exporter` | Inside Docker only | Calls the backend's `/actuator/health` for Prometheus |
+| `alertmanager` | Inside Docker only | Posts the alerts to Discord ([Alert notifications](OBSERVABILITY.md#alert-notifications)) |
 | `loki` | Inside Docker only | Stores the logs; query them in Grafana |
 | `alloy` | Inside Docker only | Sends the backend's log file to Loki |
 | `sonarqube` | `http://localhost:9000` | Local SonarQube, with its own database |
@@ -84,6 +86,7 @@ The API documentation is at `http://localhost/swagger/` (the `swagger-ui` contai
 | | `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY` | The EmailJS account's ids and keys | No emails |
 | Monitoring | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | Grafana's admin (`/grafana`). Only read on Grafana's first start | Required: set both |
 | | `PROMETHEUS_PORT` | Port of Prometheus' UI | Required: `9090` |
+| | `ALERT_DISCORD_WEBHOOK_URL` | Webhook of the Discord channel that receives the alerts ([Alert notifications](OBSERVABILITY.md#alert-notifications)) | No alert notifications |
 | SonarQube and scans | `SONAR_JDBC_URL`, `SONAR_JDBC_USERNAME`, `SONAR_JDBC_PASSWORD` | Local SonarQube's database | `sonar` |
 | | `SONAR_HOST_URL`, `SONAR_TOKEN`, `NVD_API_KEY` | SonarQube server and token; NVD key for Dependency-Check | No analysis |
 | Web UI | `VITE_API_URL` | The API for `npm run dev` (the Docker image calls `/api` on its own origin) | `http://localhost:8080` |
@@ -132,11 +135,12 @@ With `emailjs`, real emails are sent to the account's address: use only addresse
 
 ## Fleet telemetry
 
-The fleet simulator is the image the course's Group 11 publishes (`ghcr.io/o-reis/tqs-telemetry-simulator`, [documentation](https://github.com/o-reis/tqs-telemetry-simulator), message contract 1.0.0). JoyRide does not change it. Only its scenario, `projI/simulator/scenario.yml`, adapts it to JoyRide. How the backend uses the messages is in [FEATURES.md](FEATURES.md#fleet-telemetry-scrum-264).
+The fleet simulator is JoyRide's own (`projI/simulator`, SCRUM-432): a Spring Boot service that only talks MQTT. Its README.md describes its settings, how the vehicles behave and the message contract (1.2.0). How the backend uses the messages is in [FEATURES.md](FEATURES.md#fleet-telemetry-scrum-264).
 
-- `docker compose up -d` also starts `rabbitmq` (RabbitMQ with the MQTT plugin, configured by `projI/rabbitmq/`) and `simulator`. The simulator and the backend log in to the broker as `RABBITMQ_USER` with `RABBITMQ_PASSWORD` (both required in `.env`). RabbitMQ creates that user on its first start only. To change the user later, run `docker compose down` and remove the `rabbitmq-data` volume.
-- The scenario's vehicle ids are the vehicle codes of the development and demonstration data. The backend ignores the readings of codes it does not have, so with no data nothing changes. Its `fleetId` (`joyride`) must equal the backend's `joyride.telemetry.fleet-id` (`JOYRIDE_TELEMETRY_FLEETID`).
-- Every 10 s each vehicle reports its level and its lock state. The scripted faults appear 1 to 3 minutes after the simulator starts: `RT-TUK-01` (flat tyre, cleared after 5 minutes), `DK-KRT-01` (brake wear, stays) and `CN-TUK-01` (battery overheat, critical, cleared after 2 minutes). The operator sees them on the Vehicles page.
+- `docker compose up -d` also starts `rabbitmq` (RabbitMQ with the MQTT plugin, configured by `projI/rabbitmq/`) and builds and starts `simulator`. The simulator and the backend log in to the broker as `RABBITMQ_USER` with `RABBITMQ_PASSWORD` (both required in `.env`). RabbitMQ creates that user on its first start only. To change the user later, run `docker compose down` and remove the `rabbitmq-data` volume.
+- The simulator has no vehicles of its own: the backend gives it every vehicle with a code (letters, digits, `-` or `_`) that is not retired and has a position or a hub with one, when the simulator starts (`hello`), right after a vehicle is registered or edited, and every 30 s. A vehicle starts parked and locked at its last position (or its hub), with its last energy level (or 100 %), and reports within 10 s. Its `SIMULATOR_FLEET_ID` (`joyride`) must equal the backend's `JOYRIDE_TELEMETRY_FLEETID`.
+- Every 10 s each vehicle reports its level, position and lock state. A vehicle only moves on a JoyRide trip: when the operator starts the trip, the backend unlocks it with the trip's route, and the simulator rides it stop by stop (`SIMULATOR_RIDE_SPEED_KMH`, 15 km/h by default; 1 % of energy a minute), then back to its hub, where it waits until the trip ends and the backend locks it. If the trip ends while it still rides, the lock is refused (`NOT_AT_HUB`), the vehicle goes straight back to its hub and locks itself there. Electric and hybrid vehicles charge while parked at their hub (`SIMULATOR_CHARGE_PERCENT_PER_MINUTE`, 2 % a minute by default).
+- There are no random faults by default (`SIMULATOR_FAULT_PROBABILITY`); a fault the platform already has for a vehicle stays for 10 minutes once the simulator takes the vehicle.
 - To watch the messages, use any MQTT client on `localhost:1883` with that user, subscribed to `fleet/joyride/#`. You can also use the management UI.
 - `JOYRIDE_TELEMETRY_ENABLED=false` runs the backend without it. `./mvnw spring-boot:run` leaves it off (`joyride.telemetry.enabled=false`). To read the Compose broker from there, set it to `true` and pass `RABBITMQ_USER` and `RABBITMQ_PASSWORD`.
 - The backend starts even when the broker is down, and keeps trying to connect every 5 s. The admin's system health shows the fleet simulator as down while it is unreachable, or when no valid message arrived for a minute (reconnecting to the broker does not count).
@@ -179,21 +183,22 @@ The `loadtest` profile runs `db/loadtest/R__loadtest_data.sql`, the data of the 
 - 20 trips "Load test last seats" in 15 and 16 days, with 30 seats of which 20 are paid by bookings without a tourist, for the overbooking race (SLO5).
 - For the operator dashboard (SLO8): 12 trips today (10 hourly from 08:00, `COMPLETED` once over, each with a paid booking, and 2 this evening without a driver) and 3 open tickets on the trains in maintenance (`OPEN` and overdue, `ASSIGNED`, `IN_PROGRESS`). The booking tests never see them: they search from tomorrow on.
 - The company gives tourists 1 minute to pay (its rules of use, BR15), so the unpaid k6 bookings give their seats back quickly.
-- Enable it with `SPRING_PROFILES_ACTIVE=loadtest` in `projI/.env`. Never in CI or in production. `LoadTestProfileConfig` refuses to start the backend when `prod`, `dev` or `demo` is active too, before Flyway writes anything.
+- Enable it with `SPRING_PROFILES_ACTIVE=loadtest` in `projI/.env`. Never in production; in CI, only in `load-tests.yml`. `LoadTestProfileConfig` refuses to start the backend when `prod`, `dev` or `demo` is active too, before Flyway writes anything.
 - It ignores only the repeatable migrations of `dev` or `demo` left in the database (`spring.flyway.ignore-migration-patterns=*:future,repeatable:missing`), so a database used with them starts too. A missing versioned migration still stops the start.
 - Like the development data, it is applied again on every start with fixed ids, and keeps trip times relative to today. `LoadTestDataIT` checks that it loads on PostgreSQL with these trips, seats and dashboard data, and loads again without duplicating anything.
 - It has no users: the k6 scripts create theirs in Keycloak.
 
 ## Deployed platform
 
-`projI/deploy` holds the platform on the DETI VM `deti-tqs-11.ua.pt` (University network or VPN only), at `https://deti-tqs-11.ua.pt`. Pushes to `main` deploy automatically via GHCR and a self-hosted runner (`.github/workflows/cd.yml`); manual deploys (`up -d --build`) remain supported. Follow [the deploy guide](../projI/deploy/README.md).
+`projI/deploy` holds the platform on the DETI VM `deti-tqs-11.ua.pt` (University network or VPN only), with two environments: **production** (`main`, project `joyride`, `https://deti-tqs-11.ua.pt`) and **staging** (`dev`, project `joyride-staging`, `https://deti-tqs-11.ua.pt:8443`). Pushes to `dev` and `main` deploy automatically to staging and production via GHCR and a self-hosted runner (`.github/workflows/cd.yml`); manual deploys (`up -d --build`) remain supported. Follow [the deploy guide](../projI/deploy/README.md).
 
-- `docker-compose.yml` is configured only by its `.env` (see `.env.example`; never commit `.env`), so another environment is another `.env` and Compose project. There is one environment today, project `joyride`.
+- `docker-compose.yml` is configured only by its `.env` (see `.env.example` and `.env.staging.example`; never commit `.env`), so each environment has its own `.env`, Compose project, ports, volumes and backups.
 - It runs the `prod` profile and starts with no data: only the platform admin. `application-prod.properties` reads every address from `JOYRIDE_PUBLIC_URL` and `JOYRIDE_KEYCLOAK_INTERNAL_URL`, and the backend does not start without them. `ProdProfileIT` checks it.
 - Only the proxy publishes ports. HTTP redirects to HTTPS, which is required for the login. The certificate comes from `scripts/create-certificate.sh`.
 - The `internal` network (database, Prometheus, Loki, Alloy and `keycloak-init`) has no Internet access.
 - Grafana is at `<public URL>/grafana`, with `GRAFANA_ADMIN_PASSWORD` from `.env`; Prometheus and Loki are not published nor forwarded. See [OBSERVABILITY.md](OBSERVABILITY.md#prometheus-and-grafana).
-- Images are published to GHCR as `ghcr.io/joyride-tqs/joyride-<service>:${IMAGE_TAG}` (`sha-<commit>` and `latest`) by `ci.yml` on pushes to `main` and deployed by `cd.yml`.
+- The Product Specification's deployment table lists older versions than the repository uses: the repository's files are the reference for versions.
+- Images are published to GHCR as `ghcr.io/joyride-tqs/joyride-<service>:${IMAGE_TAG}` (`sha-<commit>`, plus `staging` on `dev` and `latest` on `main`) by `ci.yml` and deployed by `cd.yml`.
 
 ## Formatting
 
@@ -210,16 +215,3 @@ docker run --rm -v "$PWD:/check" -w /check mstruebing/editorconfig-checker:4.0.2
 ## Branches, commits and pull requests
 
 See [CONTRIBUTING.md](../CONTRIBUTING.md).
-
-## Target deployment *(planned)*
-
-The Product Specification report (version 2026-11-03, section 4) describes more than exists today. For what is already deployed, see [Deployed platform](#deployed-platform).
-
-| Topic | Still planned |
-|---|---|
-| Telemetry | The fleet simulator and RabbitMQ on the deployed platform (`projI/deploy`); today they run only with the local Compose file |
-| Monitoring | Alert notifications (Alertmanager or Grafana contact points) and a probe of `/actuator/health` |
-| Delivery | CI pushes images to GHCR and a self-hosted runner deploys them automatically |
-| Environments | A staging environment, with the verified image promoted to production |
-
-The specification's deployment table also lists older versions than the repository uses. The repository's files are the reference for versions.

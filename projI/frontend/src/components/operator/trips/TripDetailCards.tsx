@@ -75,10 +75,10 @@ export function TripCrewCard({ trip, onAssign }: { trip: CompanyTrip; onAssign: 
     <DetailCard id="trip-crew" title="Vehicle and driver" action={action}>
       <dl className="mt-2 divide-y divide-gray-100">
         <DetailRow label="Vehicle">
-          {trip.vehicleId ? (trip.vehicleCode ?? 'Assigned') : <span className="text-gray-400">Not assigned</span>}
+          {trip.vehicleId ? (trip.vehicleCode ?? 'Assigned') : <span className="text-gray-500">Not assigned</span>}
         </DetailRow>
         <DetailRow label="Driver">
-          {trip.driverId ? (trip.driverName ?? 'Assigned') : <span className="text-gray-400">Not assigned</span>}
+          {trip.driverId ? (trip.driverName ?? 'Assigned') : <span className="text-gray-500">Not assigned</span>}
         </DetailRow>
       </dl>
       <p

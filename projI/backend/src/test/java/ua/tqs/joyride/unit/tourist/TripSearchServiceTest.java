@@ -30,6 +30,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import ua.tqs.joyride.dto.operator.RouteStopDto;
 import ua.tqs.joyride.config.ClockConfig;
 import ua.tqs.joyride.dto.tourist.TripDetailsResponse;
 import ua.tqs.joyride.dto.tourist.TripFilterOptionsResponse;
@@ -188,6 +189,48 @@ class TripSearchServiceTest {
             found(new TripSearchRow(tripLeavingIn(Duration.ofMinutes(1), company), 0));
 
             assertThat(service.search(TripSearchFilters.none())).hasSize(1);
+        }
+
+        /** The trip's page says how long before the departure its company closes the bookings, and follows it. */
+        @Test
+        void theTripsPageGivesItsCompanysCutoff() {
+            Company company = companyWithId();
+            savedRules.put(company.getId(), withCutoff(Duration.ofMinutes(1)));
+            Trip trip = tripLeavingIn(Duration.ofMinutes(5), company);
+            when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+
+            TripDetailsResponse details = service.getTrip(trip.getId());
+
+            assertThat(details.bookingCutoffMinutes()).isEqualTo(1);
+            assertThat(details.bookable()).isTrue();
+        }
+
+        @Test
+        void theTripsPageGivesTheDefaultCutoffOfACompanyWithoutRules() {
+            Trip trip = tripLeavingIn(Duration.ofMinutes(5), companyWithId());
+            when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+
+            TripDetailsResponse details = service.getTrip(trip.getId());
+
+            assertThat(details.bookingCutoffMinutes()).isEqualTo(30);
+            assertThat(details.paymentHoldMinutes()).isEqualTo(15);
+            assertThat(details.bookable()).isFalse();
+        }
+
+        /** The trip's page says how long its company holds unpaid seats, before any booking exists (BR15, REV-07). */
+        @Test
+        void theTripsPageGivesItsCompanysTimeToPay() {
+            Company company = companyWithId();
+            RulesOfUse defaults = RulesOfUse.defaults();
+            savedRules.put(company.getId(), new RulesOfUse(defaults.minTripDuration(), defaults.maxTripDuration(),
+                    defaults.bookingCutoff(), Duration.ofMinutes(5), defaults.minEnergyLevel(),
+                    defaults.turnaroundGap()));
+            Trip trip = tripLeavingIn(Duration.ofHours(2), company);
+            when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+
+            TripDetailsResponse details = service.getTrip(trip.getId());
+
+            assertThat(details.paymentHoldMinutes()).isEqualTo(5);
         }
 
         private Trip tripLeavingIn(Duration toDeparture, Company company) {
@@ -354,6 +397,23 @@ class TripSearchServiceTest {
             assertThat(details.full()).isFalse();
             assertThat(details.maxSeatsPerPerson()).isEqualTo(4);
             assertThat(details.bookable()).isTrue();
+            assertThat(details.route()).isEmpty();
+        }
+
+        /** The tourist sees the trip's route, its stops in order, as the operator drew it. */
+        @Test
+        void showsTheRouteOfTheTrip() {
+            Trip trip = anyTripWithCapacity(4);
+            trip.setRoute("""
+                    {"stops": [{"name": "Canal Central", "lat": 40.641100, "lon": -8.653600},
+                        {"name": "Costa Nova", "lat": 40.612500, "lon": -8.749200}]}""");
+            when(trips.findById(trip.getId())).thenReturn(Optional.of(trip));
+
+            TripDetailsResponse details = service.getTrip(trip.getId());
+
+            assertThat(details.route()).containsExactly(
+                    new RouteStopDto("Canal Central", new BigDecimal("40.641100"), new BigDecimal("-8.653600")),
+                    new RouteStopDto("Costa Nova", new BigDecimal("40.612500"), new BigDecimal("-8.749200")));
         }
 
         /** SCRUM-54 AC9: a trip without a vehicle or a driver is not offered to tourists, not even by its id. */

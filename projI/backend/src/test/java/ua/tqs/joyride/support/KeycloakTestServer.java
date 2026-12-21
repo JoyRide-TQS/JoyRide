@@ -39,7 +39,7 @@ public final class KeycloakTestServer {
     public static final String DEMO_TOURIST_PASSWORD = UUID.randomUUID().toString();
 
     private static final GenericContainer<?> CONTAINER =
-        new GenericContainer<>("quay.io/keycloak/keycloak:26.4.0")
+        new GenericContainer<>("quay.io/keycloak/keycloak:26.8.3")
             .withCommand("start-dev", "--import-realm")
             .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", ADMIN_USER)
             .withEnv("KC_BOOTSTRAP_ADMIN_PASSWORD", ADMIN_PASSWORD)

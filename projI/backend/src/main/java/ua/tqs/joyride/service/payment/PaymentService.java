@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,7 +23,6 @@ import ua.tqs.joyride.dto.tourist.PaymentResponse;
 import ua.tqs.joyride.entity.tourist.Itinerary;
 import ua.tqs.joyride.entity.tourist.ItineraryState;
 import ua.tqs.joyride.entity.payment.Payment;
-import ua.tqs.joyride.entity.payment.PaymentChannel;
 import ua.tqs.joyride.entity.payment.PaymentMethodType;
 import ua.tqs.joyride.entity.payment.PaymentStatus;
 import ua.tqs.joyride.entity.tourist.Booking;
@@ -90,13 +90,12 @@ public class PaymentService {
 
     /**
      * Starts paying the tourist's own booking online. Refused when the booking is not waiting for payment or its
-     * 15 minutes to pay are over (BR15), or the method is not an online one. A payment of the booking already
+     * 15 minutes to pay are over (BR15). A payment of the booking already
      * started (and not failed) is reused, so a second click never charges twice. A refusal does not roll back:
      * a booking found past its hold stays EXPIRED (nothing else is written before the checks pass).
      */
     @Transactional(noRollbackFor = BusinessRuleException.class)
     public PaymentResponse payBooking(UUID bookingId, PaymentRequest request) {
-        ensureOnline(request.method());
         UUID touristId = touristId();
         Booking booking = bookings.findByIdAndTouristUserId(bookingId, touristId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking " + bookingId + " not found."));
@@ -106,7 +105,6 @@ public class PaymentService {
     /** Starts paying every booking of the tourist's own booked itinerary in one payment (BR25); all or nothing. */
     @Transactional(noRollbackFor = BusinessRuleException.class)
     public PaymentResponse payItinerary(UUID itineraryId, PaymentRequest request) {
-        ensureOnline(request.method());
         UUID touristId = touristId();
         Itinerary itinerary = itineraries.findByIdAndUserId(itineraryId, touristId)
                 .orElseThrow(() -> new ResourceNotFoundException("Itinerary " + itineraryId + " not found."));
@@ -128,7 +126,6 @@ public class PaymentService {
      */
     @Transactional(noRollbackFor = BusinessRuleException.class)
     public PaymentResponse payBookings(List<UUID> bookingIds, PaymentMethodType method) {
-        ensureOnline(method);
         UUID touristId = touristId();
         List<UUID> ids = bookingIds.stream().distinct().toList();
         List<Booking> mine = bookings.findByIdInAndTouristUserId(ids, touristId);
@@ -153,8 +150,9 @@ public class PaymentService {
     /**
      * Stripe reports the payment succeeded. Its bookings become {@code CONFIRMED}, each with a code, and the amount
      * is split between the companies (BR25). Reported again, nothing changes (BR24). When a booking can no longer be
-     * confirmed (its hold expired, BR15; another payment already confirmed it; or the tourist cancelled it while
-     * paying, SCRUM-61), none is: the whole payment is refunded. An unknown payment is ignored.
+     * confirmed (its hold expired, BR15, or its trip started, SCRUM-446; another payment already confirmed it; the
+     * tourist cancelled it while paying, SCRUM-61; or they added seats to it, so the amount is no longer its price,
+     * SCRUM-445), none is: the whole payment is refunded. An unknown payment is ignored.
      */
     public void paymentConfirmed(UUID paymentId) {
         Optional<Payment> found = payments.findByIdForUpdate(paymentId);
@@ -169,7 +167,8 @@ public class PaymentService {
         // Read the bookings afresh, locked: one the tourist cancelled meanwhile is seen as CANCELLED (SCRUM-61).
         bookings.lockAllOfPayment(paymentId);
         Instant now = clock.instant();
-        if (payment.getBookings().stream().allMatch(booking -> isWaitingForPayment(booking, now))) {
+        if (isOfCurrentPrices(payment)
+                && payment.getBookings().stream().allMatch(booking -> isWaitingForPayment(booking, now))) {
             confirm(payment, now);
         } else {
             reject(payment, now);
@@ -203,7 +202,7 @@ public class PaymentService {
         Payment payment = new Payment();
         payment.setMethod(methods.findByMethod(method)
                 .orElseThrow(() -> new IllegalStateException("Missing payment method " + method)));
-        payment.setAmount(paid.stream().map(Booking::getPrice).reduce(BigDecimal.ZERO, BigDecimal::add));
+        payment.setAmount(totalOf(paid));
         payment.setTourist(tourists.getReferenceById(touristId));
         payment.setStatus(PaymentStatus.PENDING);
         payment.setCreatedAt(now);
@@ -243,11 +242,12 @@ public class PaymentService {
                 .toList();
     }
 
-    /** A payment of exactly these bookings still waiting for Stripe. */
+    /** A payment of exactly these bookings, at their current prices, still waiting for Stripe. */
     private Optional<Payment> startedPaymentOf(List<Booking> paid) {
-        return payments.findFirstByBookingsIdAndStatus(paid.get(0).getId(), PaymentStatus.PENDING)
+        return payments.findByBookingsIdAndStatus(paid.get(0).getId(), PaymentStatus.PENDING).stream()
                 .filter(payment -> payment.getBookings().size() == paid.size()
-                        && payment.getBookings().containsAll(paid));
+                        && payment.getBookings().containsAll(paid) && isOfCurrentPrices(payment))
+                .findFirst();
     }
 
     /** Only an unpaid booking within its 15 minutes to pay (BR15); one past them is marked EXPIRED. */
@@ -258,13 +258,7 @@ public class PaymentService {
         }
         if (BookingService.isOverdue(booking, now)) {
             booking.setStatus(status(BookingState.EXPIRED));
-            throw new BusinessRuleException("This booking has expired: its 15 minutes to pay are over.");
-        }
-    }
-
-    private static void ensureOnline(PaymentMethodType method) {
-        if (method.getChannel() != PaymentChannel.ONLINE) {
-            throw new BusinessRuleException("Only an online method (CARD or MB_WAY) can pay online.");
+            throw new BusinessRuleException("This booking has expired: its time to pay is over.");
         }
     }
 
@@ -300,6 +294,15 @@ public class PaymentService {
     }
 
     // ----- Helpers -----
+
+    /** Whether the payment's amount is still the total of its bookings: adding seats changes a booking's price. */
+    private static boolean isOfCurrentPrices(Payment payment) {
+        return payment.getAmount().compareTo(totalOf(payment.getBookings())) == 0;
+    }
+
+    private static BigDecimal totalOf(Collection<Booking> bookings) {
+        return bookings.stream().map(Booking::getPrice).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
 
     private static String newBookingCode() {
         StringBuilder code = new StringBuilder("BK-");

@@ -52,7 +52,7 @@ export function ActiveTickets({ tickets, now }: { tickets: DashboardTicket[]; no
               <td className="px-5 py-3 text-gray-700">{TICKET_STATE_LABELS[ticket.state]}</td>
               <td className="px-5 py-3">
                 <span
-                  className={`inline-flex items-center gap-1.5 ${ticket.assigned ? 'text-gray-700' : 'font-semibold text-brand-orange'}`}
+                  className={`inline-flex items-center gap-1.5 ${ticket.assigned ? 'text-gray-700' : 'font-semibold text-brand-orange-dark'}`}
                 >
                   <PersonIcon />
                   {ticket.assigned ? 'Assigned' : 'Unassigned'}

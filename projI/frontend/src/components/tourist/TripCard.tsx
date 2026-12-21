@@ -77,7 +77,7 @@ export function TripCard({ trip, onPick }: { trip: TripSearchResult; onPick?: ()
         <p className="mt-1 text-sm text-gray-500">by {trip.companyName}</p>
 
         <div className="mt-auto flex items-end justify-between gap-3 border-t border-gray-100 pt-4">
-          <p className={`flex items-center gap-1.5 text-sm ${fewSeats ? 'font-medium text-brand-orange' : 'text-gray-600'}`}>
+          <p className={`flex items-center gap-1.5 text-sm ${fewSeats ? 'font-medium text-brand-orange-dark' : 'text-gray-600'}`}>
             <SeatIcon />
             {trip.full ? 'No seats left' : `${seatsLabel(trip.seatsLeft)} left`}
           </p>

@@ -5,7 +5,7 @@ import { formatPrice } from '../../../utils/tripFormat'
 export function SpendingSummary({ charges }: { charges: TouristDashboard['charges'] }) {
   return (
     <section aria-labelledby="total-spent" className="border border-gray-200 bg-white p-6 shadow-sm">
-      <h2 id="total-spent" className="text-sm font-semibold tracking-widest text-brand-orange uppercase">
+      <h2 id="total-spent" className="text-sm font-semibold tracking-widest text-brand-orange-dark uppercase">
         Total spent
       </h2>
       <p className="mt-2 text-4xl font-bold text-brand-navy">{formatPrice(charges.totalSpent)}</p>

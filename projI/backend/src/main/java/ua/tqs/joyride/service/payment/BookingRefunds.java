@@ -2,16 +2,13 @@ package ua.tqs.joyride.service.payment;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
 import ua.tqs.joyride.entity.payment.Payment;
-import ua.tqs.joyride.entity.payment.PaymentChannel;
 import ua.tqs.joyride.entity.payment.PaymentMethodType;
 import ua.tqs.joyride.entity.payment.PaymentStatus;
 import ua.tqs.joyride.entity.payment.Refund;
@@ -23,8 +20,8 @@ import ua.tqs.joyride.service.tourist.RefundPolicy;
 
 /**
  * The one way a cancelled booking's money goes back (SCRUM-55, SCRUM-61), whoever cancels it: the tourist (by the
- * time left before the trip, BR16) or the operator who cancels the trip (in full, SCRUM-55 AC7). Only a booking paid
- * online is refunded; one paid in person, or not paid, gets nothing back (SCRUM-55 AC8).
+ * time left before the trip, BR16) or the operator who cancels the trip (in full, SCRUM-55 AC7). Only a booking that
+ * was paid is refunded; an unpaid one gets nothing back (SCRUM-55 AC8).
  * <p>
  * The payment is locked while its refunds are added up, so they never come to more than it (BR27). The refund is
  * recorded with the cancellation and sent to the payment provider once that is committed ({@link RefundSender}): if
@@ -35,9 +32,7 @@ import ua.tqs.joyride.service.tourist.RefundPolicy;
 public class BookingRefunds {
 
     /** The methods paid through the payment provider: card and MB WAY. */
-    private static final Set<PaymentMethodType> ONLINE = Arrays.stream(PaymentMethodType.values())
-            .filter(method -> method.getChannel() == PaymentChannel.ONLINE)
-            .collect(Collectors.toCollection(() -> EnumSet.noneOf(PaymentMethodType.class)));
+    private static final Set<PaymentMethodType> ONLINE = EnumSet.allOf(PaymentMethodType.class);
 
     private static final BigDecimal NOTHING = BigDecimal.ZERO.setScale(2);
 

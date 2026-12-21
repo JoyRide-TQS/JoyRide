@@ -13,10 +13,11 @@ Tourists search, book and pay for services of several companies in one place. Op
 | [Rules of use](#rules-of-use) | BR31 |
 | [Trips](#trips) | BR6 to BR10 |
 | [Bookings and itineraries](#bookings-and-itineraries) | BR11 to BR15, BR33 |
-| [Cancellations, payments and refunds](#cancellations-payments-and-refunds) | BR16, BR17, BR24 to BR27 |
-| [Kart rentals](#kart-rentals) | BR18 to BR23 |
+| [Cancellations, payments and refunds](#cancellations-payments-and-refunds) | BR16, BR17, BR24, BR25, BR27 |
 | [Maintenance and problem reports](#maintenance-and-problem-reports) | BR28, BR29, BR30 |
 | [Revenue and dashboards](#revenue-and-dashboards) | BR32 |
+
+BR18 to BR23 and BR26 were removed from the scope; their numbers are not reused.
 
 Where the code does not match a rule: [Open differences](#open-differences).
 
@@ -24,15 +25,14 @@ Where the code does not match a rule: [Open differences](#open-differences).
 
 Each area has:
 
-- **Rules** and their boundaries, from the Product Specification report (version 2026-11-03, section 3).
+- **Rules** and their boundaries, from the Product Specification report (version 2026-12-21, section 3).
 - **As built:** details from `AGENTS.md` and the code that the rules do not spell out. They are not new rules.
 - **Lifecycle**, where there is one: the specification's diagram (section 3.3) and what the code does.
 
-| Status | Meaning (checked against `dev` on 2026-11-26) |
+| Status | Meaning (checked against `dev` on 2026-12-21) |
 |---|---|
 | Implemented | The code follows the rule |
 | Differs | See [Open differences](#open-differences) |
-| *(planned)* | Not implemented yet |
 
 - When the specification and the code differ, neither wins by default: ask the Product Owner. Do not change code or rules to settle it on your own.
 - Never invent or infer a rule. If something is unclear or missing, ask.
@@ -64,8 +64,8 @@ Each area has:
 | ID | Rule | Boundaries | Status |
 |---|---|---|---|
 | BR4 | A hub cannot store more vehicles than its maximum | Maximum 10: the 10th is accepted, the 11th refused | Implemented |
-| BR5 | A vehicle only changes state along valid transitions (see [Vehicle lifecycle](#vehicle-lifecycle)) | In use to inactive, in use to maintenance and retired to available are refused; available to inactive is accepted | Differs |
-| BR34 | Two drivers cannot have the same licence number | Driver A with 12345 and driver B with 12345: refused | Differs |
+| BR5 | A vehicle only changes state along valid transitions (see [Vehicle lifecycle](#vehicle-lifecycle)) | In use to inactive, in use to maintenance and retired to available are refused; available to inactive is accepted; a trip starts with the vehicle reserved or available | Implemented |
+| BR34 | Two drivers of the same company cannot have the same licence number | Same company, both 12345: refused; another company with 12345: accepted | Implemented |
 
 **As built:**
 
@@ -75,7 +75,8 @@ Each area has:
 - A vehicle edit is refused if its new seats do not hold every scheduled trip, or a driver of one lacks the new licence category.
 - A vehicle taken out of service leaves its scheduled trips. They keep their driver; the tourists keep their bookings and are notified.
 - Drivers have no account. A licence number is stored trimmed and in upper case.
-- The fleet telemetry (SCRUM-264) sets a vehicle's energy level, position and lock state. BR7 uses that energy level. Its hub stays the one the operator chose.
+- The fleet telemetry (SCRUM-264) sets a vehicle's energy level, position and lock state. BR7 uses that energy level. Its hub stays the one the operator chose; the telemetry never changes it.
+- The telemetry follows the trips (SCRUM-429): a vehicle is unlocked when its trip starts and locked when it ends, once the change is committed. Unlocked, it rides the trip's route and goes back to its hub (SCRUM-432). A vehicle on no trip in progress that reports itself unlocked at a hub is locked again, so one whose lock was refused while it still rode is never left unlocked. A command that cannot be sent (broker down, telemetry off) never stops the trip from starting or ending.
 - A fault reported by the telemetry is only recorded and shown to the operator. The vehicle keeps its state and no maintenance ticket is opened: the operator decides (team decision for SCRUM-264).
 - A licence already expired cannot be registered (expiring today is accepted). One that expires later is flagged.
 - A driver holds one or more of the platform's licence categories.
@@ -91,7 +92,6 @@ A new vehicle is `INACTIVE`. `RETIRED` is final. The diagram's `MAINTENANCE` is 
 | `AVAILABLE` | `RESERVED` | Booked for a period | When assigned to a scheduled trip |
 | `RESERVED` | `AVAILABLE` | Booking cancelled or expired | When it has no scheduled trip left |
 | `RESERVED` | `IN_USE` | Trip starts | Also from `AVAILABLE` |
-| `AVAILABLE` | `IN_USE` | Immediate rental | Rentals are *(planned)* |
 | `IN_USE` | `AVAILABLE` | Use ends | `RESERVED` if it has other scheduled trips |
 | `AVAILABLE` or `RESERVED` | `UNDER_MAINTENANCE` | Ticket opened | Only way into maintenance |
 | `UNDER_MAINTENANCE` | `AVAILABLE` | Ticket closed | Repaired or cancelled, and no other open ticket |
@@ -130,7 +130,7 @@ Each company sets its own. A company that never saved any has the defaults.
 | ID | Rule | Boundaries | Status |
 |---|---|---|---|
 | BR6 | A trip's capacity cannot exceed the seats of its assigned vehicle | 20 seats: capacity 20 accepted, 21 refused | Implemented |
-| BR7 | A vehicle is assigned only if it is available and its energy is at or above the minimum | Minimum 30%: 29% refused, 30% accepted; under maintenance refused | Differs |
+| BR7 | A vehicle is assigned only if it is available or reserved and, for a battery vehicle, its energy is at or above the company's minimum | Minimum 30% (default): 29% refused, 30% accepted; under maintenance refused; diesel and petrol vehicles are not checked | Implemented (set by each company) |
 | BR8 | A vehicle or driver is not assigned to two overlapping trips, including a turnaround gap | Gap of 15 minutes: 14 refused, 15 accepted | Implemented (the gap is set by each company) |
 | BR9 | A driver is assigned only with a licence valid on the trip date, in the category of the vehicle | Expiry on the trip day accepted; the day before refused | Implemented (valid until the day the trip ends) |
 | BR10 | When an operator changes a trip, its capacity cannot go below the seats booked | 12 booked: 12 accepted, 11 refused | Implemented |
@@ -154,8 +154,8 @@ Each company sets its own. A company that never saved any has the defaults.
 | From | To | Trigger | In the code |
 |---|---|---|---|
 | New | `SCHEDULED` | Created with route, schedule, capacity and price | Same |
-| `SCHEDULED` | `IN_PROGRESS` | Started, manually or automatically | Manual only |
-| `IN_PROGRESS` | `COMPLETED` | Ended, manually or automatically | Manual only |
+| `SCHEDULED` | `IN_PROGRESS` | Started, manually or automatically | Manual only (the specification says so under its diagram) |
+| `IN_PROGRESS` | `COMPLETED` | Ended, manually or automatically | Manual only (the specification says so under its diagram) |
 | `SCHEDULED` | `CANCELLED` | Cancelled by the operator | Same |
 
 ### Bookings and itineraries
@@ -164,7 +164,7 @@ Each company sets its own. A company that never saved any has the defaults.
 |---|---|---|---|
 | BR11 | A booking asks for 1 up to the remaining seats, and seats are never oversold | 5 left: 0 refused, 5 accepted, 6 refused; of two simultaneous bookings for the last seat, only one succeeds | Implemented |
 | BR12 | A trip is booked only up to a cutoff before departure | Cutoff 30 minutes: 30 before accepted, 29 refused | Implemented (set by each company) |
-| BR13 | Itinerary trips do not overlap and keep a minimum transfer gap; they may belong to several companies | Gap of 15 minutes: 14 refused, 15 accepted; at most 10 trips, the 11th refused | Differs |
+| BR13 | Itinerary trips do not overlap and keep a minimum transfer gap; they may belong to several companies; an itinerary fits within 5 days | Gap of 15 minutes: 14 refused, 15 accepted; at most 10 trips, the 11th refused | Implemented |
 | BR14 | An itinerary is booked all at once: if any trip cannot be booked, nothing is | Last trip full: the whole itinerary is refused and no seats are held | Implemented |
 | BR15 | An unpaid online booking holds its seats for a limited time | Hold 15 minutes: held at 14:59, released at 15:01 | Implemented (set by each company) |
 | BR33 | One person cannot buy all the seats of a trip: each vehicle type has a limit | Tuk-tuk 4, moliceiro 10, tourist train 10, kart 8 | Implemented |
@@ -184,13 +184,11 @@ Each company sets its own. A company that never saved any has the defaults.
 | From | To | Trigger | In the code |
 |---|---|---|---|
 | New | `PENDING_PAYMENT` | A tourist books seats | Same |
-| `PENDING_PAYMENT` | `CONFIRMED` | Payment | Online payment (BR24). Paying in person is *(planned)* |
+| `PENDING_PAYMENT` | `CONFIRMED` | Payment | Online payment (BR24) |
 | `PENDING_PAYMENT` | `EXPIRED` | Time to pay is over | Also when the trip starts |
 | `PENDING_PAYMENT` | `CANCELLED` | The tourist cancels | Also when the trip is cancelled |
 | `CONFIRMED` | `CANCELLED` | The tourist cancels, or the trip is cancelled | Same |
 | `CONFIRMED` | `COMPLETED` | The trip is completed | Same |
-
-The diagram needs fixing: both arrows to `CONFIRMED` are labelled "pay in person chosen", and the arrow to `EXPIRED` is labelled "Text".
 
 ### Cancellations, payments and refunds
 
@@ -200,13 +198,12 @@ The diagram needs fixing: both arrows to `CONFIRMED` are labelled "pay in person
 | BR17 | When the operator cancels a trip, all its bookings are cancelled with a full refund | 0, 1 or several bookings: all refunded 100% | Implemented |
 | BR24 | A booking is confirmed only after Stripe reports a successful payment, and a repeated webhook has no further effect | Success confirms; failure stays pending; a duplicate does not confirm twice | Implemented |
 | BR25 | An itinerary payment is split by company, and the parts add up exactly to the total | 10.00 EUR across 3 companies adds up to 10.00 EUR to the cent | Implemented |
-| BR26 | A cash payment is recorded by an operator of the trip's company before the trip starts, for exactly the amount due | 1 minute before the start accepted; at or after it, or another amount, refused | *(planned)* |
 | BR27 | A refund is never more than the amount paid | Paid 20 EUR: 20 accepted, 20.01 refused | Implemented |
 
 **As built:**
 
 - A tourist pays a booking, a whole booked itinerary, or a cart of single trips and whole itineraries, never part of an itinerary, and only within the time to pay.
-- A successful payment that arrives after expiry, or for a paid booking, is refunded automatically.
+- A successful payment that arrives after expiry or after its trip started, or for a paid booking, is refunded automatically.
 - Payments are Stripe test mode or a fake gateway: no real money.
 - A tourist cancels a single booking, an itinerary trip, or a whole booked itinerary (not once under way). A started trip cannot be cancelled.
 - A cancelled booking is kept and releases its seats. An unpaid one has no refund.
@@ -214,23 +211,12 @@ The diagram needs fixing: both arrows to `CONFIRMED` are labelled "pay in person
 - A booking whose trip the operator rescheduled is refunded in full.
 - A trip cancelled in the cart no longer counts when the rest of its itinerary is paid.
 
-### Kart rentals
-
-| ID | Rule | Boundaries | Status |
-|---|---|---|---|
-| BR18 | A rental lasts between the minimum and maximum duration, within the hub's opening hours | 29 minutes refused (minimum 30); 8 h accepted, 8 h 01 refused; ending at closing time accepted, 1 minute later refused | *(planned)* |
-| BR19 | A kart has no overlapping rentals, and a tourist at most one active rental | Back-to-back accepted; 1 minute of overlap or a second active rental refused | *(planned)* |
-| BR20 | A kart is rented immediately only if available, locked at the hub and with enough battery | Minimum 20%: 19% refused, 20% accepted; unlocked refused | *(planned)* |
-| BR21 | A kart unlocks only after its deposit is paid | Deposit 50 EUR: unpaid refused, paid accepted | *(planned)* |
-| BR22 | A late return is charged for every started block after a grace period | Grace 10 min, blocks of 15 min: 10 late costs nothing; 11 and 25 cost 1 block; 26 costs 2 | *(planned)* |
-| BR23 | Damage withheld from a deposit is above zero, at most what is left of it, linked to a ticket, and applied within a time limit after the return | 50 EUR deposit with 10 EUR overtime: 0 refused, 40 accepted, 40.01 refused; with a 7-day limit, day 8 refused | *(planned)* |
-
 ### Maintenance and problem reports
 
 | ID | Rule | Boundaries | Status |
 |---|---|---|---|
-| BR28 | Only a tourist who booked or rented a vehicle can report a problem with it; opening a ticket puts the vehicle under maintenance | A tourist without a booking or rental gets 403 | Differs |
-| BR29 | A ticket's SLA deadline depends on its priority, and the ticket goes to a technician of the same company | High 4 h, medium 24 h, low 72 h; another company's technician refused | Differs |
+| BR28 | Only the tourist of a completed booking can report a problem with its vehicle; the report opens no ticket: the operator decides, and opening a ticket puts the vehicle under maintenance | Another tourist's booking: 403; a booking not completed is refused; the report leaves the vehicle's state unchanged | Implemented |
+| BR29 | A ticket's SLA deadline depends on its priority | High 4 h, medium 24 h, low 72 h | Implemented |
 | BR30 | A ticket meets its SLA if closed by the deadline; the vehicle is available again only without other open tickets | Closed exactly at the deadline: met; 1 s later: breached | Implemented |
 
 **As built:**
@@ -248,8 +234,8 @@ The diagram needs fixing: both arrows to `CONFIRMED` are labelled "pay in person
 |---|---|---|---|
 | New | `OPEN` | Ticket opened | Same |
 | `OPEN` | `ASSIGNED` | Assigned to a technician | State only, no technician records |
-| `ASSIGNED` | `ASSIGNED` | Reassigned to another technician | *(planned)* |
-| `ASSIGNED` | `OPEN` | Not in the diagram | Unassigned. `AGENTS.md` calls the code's lifecycle "the PO's diagram" |
+| `ASSIGNED` | `ASSIGNED` | Reassigned to another technician | Not done: there are no technician records (the specification says so under its diagram) |
+| `ASSIGNED` | `OPEN` | Not in the diagram; the specification adds it under it | Unassigned |
 | `ASSIGNED` | `IN_PROGRESS` | Technician starts work | Same |
 | `IN_PROGRESS` | `CLOSED` | Repaired | The outcome is repaired or not repairable |
 | `OPEN` or `ASSIGNED` | `CANCELLED` | Duplicate or invalid report | Same |
@@ -273,13 +259,6 @@ The diagram needs fixing: both arrows to `CONFIRMED` are labelled "pay in person
 
 Between the specification and the code. Each one needs a decision, then an update to the specification, the code or this table.
 
-| Rule | Specification | Code today |
-|---|---|---|
-| BR5 | A trip starts from reserved; maintenance goes to available | A trip also starts from available; a vehicle with other scheduled trips goes back to reserved; it leaves maintenance only with its last open ticket |
-| BR7 | The vehicle is available | A reserved vehicle is also accepted. The minimum is set by each company and does not apply to diesel and petrol vehicles (the code says this was agreed with the PO) |
-| BR13 | At most 10 trips, with the minimum transfer gap | Also requires all trips to fit within 5 days |
-| BR28 | A tourist who booked or rented can report | Only for a completed booking. The report opens no ticket: the operator decides. Rentals do not exist |
-| BR29 | The ticket goes to a technician of the same company | There are no technician records, only the `ASSIGNED` state |
-| BR34 | Two drivers cannot share a licence number | Unique only within a company: another company may use the same number |
+None. The specification's version 2026-12-21 (SCRUM-469) describes the code for BR5, BR7, BR13, BR28, BR29 and BR34, and notes under the lifecycle diagrams what the code does differently from them.
 
 The previous `AGENTS.md` and code comments also use BR34 for refusing an already expired licence, and BR31 for hours that run past midnight. The specification's text does not include either.

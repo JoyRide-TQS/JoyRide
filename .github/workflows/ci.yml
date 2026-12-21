@@ -5,14 +5,18 @@
 #   build             unit tests (Surefire) and integration tests (Failsafe, Testcontainers),
 #                     JaCoCo coverage check, SonarQube analysis and quality gate
 #                     (pull requests and main only: SonarCloud analyses no other branch)
+#   web-ui            web UI lint (ESLint), build and typecheck (vite, tsc) and unit tests (Vitest)
 #   dependency-check  OWASP Dependency-Check on the Maven dependencies (fails on CVSS >= 7)
-#   container-scan    builds the backend Docker image and scans it with Trivy (fails on HIGH/CRITICAL)
+#   container-scan    builds the backend, simulator, web UI and Keycloak images and scans them with Trivy
+#                     (fails on HIGH/CRITICAL)
 #   xray-script-test  tests of projI/import-to-xray.ps1 against an imitation of Xray and Jira
 #   e2e               Playwright end-to-end tests of the web UI against the Docker Compose stack
 # Push to dev or main only (a manual run only does a dry run of it):
-#   xray-import       Cucumber results imported into Xray, in the active Jira sprint (never fails the run)
-# Push to main only (after all quality and security jobs pass):
-#   publish-images    builds and pushes backend, frontend and keycloak images to GHCR (sha-<commit> and latest)
+#   xray-import       Cucumber results imported into Xray, in the active Jira sprint (fails when they do not
+#                     reach Xray; the tests and publish-images do not wait for it)
+# Push to dev or main only (after all quality and security jobs pass):
+#   publish-images    builds and pushes backend, frontend, keycloak and simulator images to GHCR
+#                     (sha-<commit>, plus latest on main and staging on dev)
 #
 # Repository secrets: SONAR_TOKEN, SONAR_HOST_URL, NVD_API_KEY, XRAY_CLIENT_ID, XRAY_CLIENT_SECRET,
 #                     JIRA_EMAIL, JIRA_API_TOKEN
@@ -41,6 +45,8 @@ concurrency:
 
 env:
   BACKEND_DIR: projI/backend
+  SIMULATOR_DIR: projI/simulator
+  FRONTEND_DIR: projI/frontend
 
 jobs:
   # Lint: checks that every file follows .editorconfig
@@ -139,7 +145,11 @@ jobs:
   # One import at a time (concurrency), so two pushes never create the same Tests twice.
   # Push to dev or main only: one Test Execution per push (each merged pull request), none for pull
   # requests (whose runs from forks have no secrets). It also runs when tests failed, so that the
-  # failures reach Xray. Xray or Jira being down leaves a warning and never fails the run.
+  # failures reach Xray.
+  # The job fails (SCRUM-454) when the results do not reach Xray: missing secrets or reports, Xray
+  # down, the import refused, or a Test Execution without one result per Test sent (the script checks
+  # it in Xray after the import). So a green job means the results are in Xray. No other job waits
+  # for it: the tests, the quality gate and publish-images are not affected.
   # A manual run (workflow_dispatch) only does a dry run: it checks the secrets, the active sprint
   # and the Test of each scenario, and creates nothing in Xray or Jira.
   xray-import:
@@ -158,6 +168,7 @@ jobs:
       # The reports uploaded by the build job, cucumber-reports/cucumber.json among them.
       - name: Download the test reports
         id: reports
+        if: needs.build.result != 'skipped'
         continue-on-error: true
         uses: actions/download-artifact@v8
         with:
@@ -165,9 +176,6 @@ jobs:
           path: test-reports
 
       - name: Import the results into Xray and move them to the active sprint
-        id: xray
-        if: steps.reports.outcome == 'success'
-        continue-on-error: true
         shell: pwsh
         env:
           XRAY_CLIENT_ID: ${{ secrets.XRAY_CLIENT_ID }}
@@ -177,23 +185,33 @@ jobs:
           XRAY_PROJECT_KEY: ${{ vars.XRAY_PROJECT_KEY || 'SCRUM' }}
           JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL || 'https://joyride-tqs.atlassian.net' }}
           JIRA_BOARD_ID: ${{ vars.JIRA_BOARD_ID || '1' }}
+          BUILD_RESULT: ${{ needs.build.result }}
         run: |
-          $results = Get-ChildItem -Path test-reports -Recurse -Filter cucumber.json | Select-Object -First 1
+          $dryRun = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch'
+          $results = $null
+          if (Test-Path test-reports) {
+            $results = Get-ChildItem -Path test-reports -Recurse -Filter cucumber.json | Select-Object -First 1
+          }
           if (-not $results -or $results.Length -eq 0) {
-            Write-Host "::notice::No Cucumber results in this run; nothing to import into Xray."
-            exit 0
+            # A build that failed before the Cucumber scenarios ran is already red: nothing to import.
+            if ($dryRun -or $env:BUILD_RESULT -ne 'success') {
+              Write-Host "::notice::No Cucumber results in this run (build: $env:BUILD_RESULT); nothing to import into Xray."
+              exit 0
+            }
+            Write-Host "::error::The build passed but its Cucumber results (cucumber.json in test-reports) are missing; nothing reached Xray."
+            exit 1
           }
           if (-not $env:XRAY_CLIENT_ID -or -not $env:XRAY_CLIENT_SECRET) {
-            Write-Host "::warning::XRAY_CLIENT_ID and XRAY_CLIENT_SECRET are not set; the results were not imported into Xray."
-            exit 0
+            if ($dryRun) {
+              Write-Host "::warning::XRAY_CLIENT_ID and XRAY_CLIENT_SECRET are not set; the dry run cannot check the Tests."
+            } else {
+              Write-Host "::error::XRAY_CLIENT_ID and XRAY_CLIENT_SECRET must be set as repository secrets; the results were not imported into Xray."
+              exit 1
+            }
           }
           ./projI/import-to-xray.ps1 -OnlyResults -CreateMissingTests -CucumberJson $results.FullName -ProjectKey $env:XRAY_PROJECT_KEY `
             -JiraBaseUrl $env:JIRA_BASE_URL -BoardId $env:JIRA_BOARD_ID -SummaryPrefix "CI #$env:GITHUB_RUN_NUMBER" `
-            -DryRun:($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch')
-
-      - name: Warn that the results did not reach Xray
-        if: steps.reports.outcome == 'failure' || steps.xray.outcome == 'failure'
-        run: echo "::warning::The Cucumber results of this run were not imported into Xray (see the steps above). The tests and the quality gate are not affected."
+            -DryRun:$dryRun
 
   # Tests of projI/import-to-xray.ps1 (projI/xray-import-test): the real script against an
   # imitation of Xray and Jira (mock_xray.py) with synthetic features. No secrets, nothing real.
@@ -252,34 +270,126 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Docker + Trivy: builds the backend image and scans the operating system packages
-  # and the Java libraries inside it for known vulnerabilities.
+  # The web UI (projI/frontend): ESLint, the TypeScript check and the Vitest unit tests.
+  web-ui:
+    name: Web UI lint, typecheck and unit tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.FRONTEND_DIR }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Node.js, the same major version as the web UI image (projI/frontend/Dockerfile).
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: ${{ env.FRONTEND_DIR }}/package-lock.json
+
+      - name: Install the dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      # vite build generates src/routeTree.gen.ts (TanStack Router; not in Git), which the TypeScript check needs.
+      # npm run build is vite build, then tsc -b: the same check as npm run typecheck.
+      - name: Build and typecheck (vite build, tsc)
+        run: npm run build
+
+      - name: Unit tests (Vitest)
+        run: npm test
+
+  # The fleet simulator (SCRUM-432): unit tests, integration tests against RabbitMQ (Testcontainers) and its coverage
+  # check, as for the backend.
+  simulator:
+    name: Fleet simulator tests and coverage
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ env.SIMULATOR_DIR }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Unit tests, integration tests and coverage check
+        run: >-
+          ./mvnw -B verify
+          -Dsurefire.rerunFailingTestsCount=2
+          -Dfailsafe.rerunFailingTestsCount=2
+
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: simulator-test-reports
+          path: |
+            ${{ env.SIMULATOR_DIR }}/target/surefire-reports/
+            ${{ env.SIMULATOR_DIR }}/target/failsafe-reports/
+            ${{ env.SIMULATOR_DIR }}/target/site/jacoco-merged/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Docker + Trivy: builds every image of ours that is deployed or runs the fleet simulator, and scans
+  # the operating system packages and the libraries inside them for known vulnerabilities.
   container-scan:
     name: Docker image build and scan (Trivy)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
-      # Docker: builds the image from projI/backend/Dockerfile.
-      - name: Build the backend image
-        run: docker build -t joyride-backend:${{ github.sha }} "$BACKEND_DIR"
+      # Docker: builds the four images at the same time; the log of one that fails is printed.
+      - name: Build the images
+        run: |
+          build() {
+            docker build -t "joyride-$1:${{ github.sha }}" "$2" > "$RUNNER_TEMP/build-$1.log" 2>&1
+          }
+          declare -A builds
+          build backend "$BACKEND_DIR" & builds[backend]=$!
+          build simulator "$SIMULATOR_DIR" & builds[simulator]=$!
+          build frontend projI/frontend & builds[frontend]=$!
+          build keycloak projI/keycloak-theme & builds[keycloak]=$!
+          failed=0
+          for image in backend simulator frontend keycloak; do
+            if ! wait "${builds[$image]}"; then
+              echo "::error::The $image image could not be built."
+              cat "$RUNNER_TEMP/build-$image.log"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       # Trivy, run from its Docker image. Accepted false positives: .trivyignore
+      # Every image is scanned, also after one fails, so one run shows everything there is to fix.
       - name: Trivy scan (fails on HIGH and CRITICAL)
         run: |
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$PWD:/repo" -w /repo \
-            aquasec/trivy:0.76.2 image \
-            --exit-code 1 --severity HIGH,CRITICAL --no-progress \
-            --ignorefile /repo/.trivyignore \
-            joyride-backend:${{ github.sha }}
+          failed=0
+          for image in backend simulator frontend keycloak; do
+            docker run --rm \
+              -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$PWD:/repo" -w /repo \
+              -v "$RUNNER_TEMP/trivy:/root/.cache" \
+              aquasec/trivy:0.76.2 image \
+              --exit-code 1 --severity HIGH,CRITICAL --no-progress \
+              --ignorefile /repo/.trivyignore \
+              "joyride-$image:${{ github.sha }}" \
+              || { echo "::error::Trivy found problems in the $image image."; failed=1; }
+          done
+          exit "$failed"
 
   # Playwright (end-to-end tests of the web UI): starts the whole application with Docker Compose
   # and drives it in a headless Chromium on pull requests, pushes to dev or main, and manual runs.
+  # It does not wait for the build job (SCRUM-442): the two are the longest jobs, and it takes nothing from build.
+  # It waits only for lint, which takes seconds: that gives it its own box in the run's graph.
   e2e:
     name: End-to-end tests (Playwright)
-    needs: build
+    needs: lint
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -323,36 +433,43 @@ jobs:
             echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 24)"
             echo "RABBITMQ_USER=e2e"
             echo "RABBITMQ_PASSWORD=$(openssl rand -hex 16)"
-            echo "JOYRIDE_TELEMETRY_ENABLED=false"
           } >> "$GITHUB_ENV"
 
-      # Docker Compose: database, Keycloak (plus keycloak-init), backend, frontend and the reverse proxy in front of them.
-      - name: Start the application
+      # Docker Compose: database, Keycloak (plus keycloak-init), the message broker and the fleet simulator (the vehicles'
+      # telemetry, SCRUM-432), backend, frontend and the reverse proxy in front of them.
+      # Meanwhile Playwright downloads Chromium and the system libraries it needs, in the background (SCRUM-442).
+      - name: Start the application and install the Playwright browser
         if: steps.tests.outputs.present == 'true'
         working-directory: projI
         run: |
-          # The broker is not started, but Compose requires its user; a throwaway one, and no telemetry
-          export RABBITMQ_USER=e2e RABBITMQ_PASSWORD="$(openssl rand -hex 16)" JOYRIDE_TELEMETRY_ENABLED=false
-          docker compose up -d --build --wait db keycloak backend frontend
+          browser_log="$RUNNER_TEMP/playwright-install.log"
+          (cd "$GITHUB_WORKSPACE/$BACKEND_DIR" && ./mvnw -B -Pe2e test-compile exec:java \
+            -Dexec.classpathScope=test -Dexec.mainClass=com.microsoft.playwright.CLI \
+            -Dexec.args="install --with-deps chromium") > "$browser_log" 2>&1 &
+          browser=$!
+
+          docker compose up -d --build --wait db keycloak rabbitmq backend simulator frontend
           docker compose up --exit-code-from keycloak-init keycloak-init
           docker compose up -d --no-deps proxy
+          started=false
           for i in $(seq 1 60); do
             curl -sf http://localhost:8080/actuator/health > /dev/null \
               && curl -sf http://localhost/auth/realms/joyride/.well-known/openid-configuration > /dev/null \
               && curl -sf http://localhost > /dev/null \
-              && exit 0
+              && started=true && break
             sleep 2
           done
-          echo "::error::The application did not start."
-          docker compose logs db keycloak keycloak-init backend frontend proxy
-          exit 1
+          if [ "$started" != true ]; then
+            echo "::error::The application did not start."
+            docker compose logs db keycloak keycloak-init rabbitmq backend simulator frontend proxy
+            exit 1
+          fi
 
-      # Playwright: downloads Chromium and the system libraries it needs.
-      - name: Install the Playwright browser
-        if: steps.tests.outputs.present == 'true'
-        run: >-
-          ./mvnw -B -Pe2e test-compile exec:java -Dexec.classpathScope=test
-          -Dexec.mainClass=com.microsoft.playwright.CLI -Dexec.args="install --with-deps chromium"
+          if ! wait "$browser"; then
+            echo "::error::The Playwright browser could not be installed."
+            cat "$browser_log"
+            exit 1
+          fi
 
       # Maven e2e profile: Failsafe runs only the *E2EIT.java tests, against e2e.baseUrl.
       - name: Run the end-to-end tests
@@ -362,7 +479,7 @@ jobs:
       - name: Print application logs on failure
         if: failure() && steps.tests.outputs.present == 'true'
         working-directory: projI
-        run: docker compose logs --tail=200 keycloak keycloak-init backend frontend proxy
+        run: docker compose logs --tail=200 keycloak keycloak-init rabbitmq backend simulator frontend proxy
 
       - name: Upload end-to-end reports
         if: always() && steps.tests.outputs.present == 'true'
@@ -381,12 +498,12 @@ jobs:
         run: docker compose down -v
 
   # GHCR: builds and publishes the container images of every service we own after all quality and
-  # security checks pass on main. Continuous deployment (.github/workflows/cd.yml) pulls the
-  # sha-<commit> tag on the VM.
+  # security checks pass on dev or main. Continuous deployment (.github/workflows/cd.yml) pulls the
+  # sha-<commit> tag on the VM (dev -> staging, main -> production).
   publish-images:
     name: Publish images (${{ matrix.service }})
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, build, dependency-check, container-scan, xray-script-test, e2e]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    needs: [lint, build, web-ui, simulator, dependency-check, container-scan, xray-script-test, e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -401,18 +518,27 @@ jobs:
             context: projI/frontend
           - service: keycloak
             context: projI/keycloak-theme
+          - service: simulator
+            context: projI/simulator
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check whether commit is current tip of main
+      - name: Check whether commit is current tip of branch
         id: tip
         run: |
-          git fetch origin main
-          if [ "${{ github.sha }}" = "$(git rev-parse origin/main)" ]; then
+          branch="${{ github.ref_name }}"
+          git fetch origin "$branch"
+          if [ "${{ github.sha }}" = "$(git rev-parse "origin/$branch")" ]; then
             echo "is_tip=true" >> "$GITHUB_OUTPUT"
+            if [ "$branch" = "main" ]; then
+              echo "branch_tag=latest" >> "$GITHUB_OUTPUT"
+            else
+              echo "branch_tag=staging" >> "$GITHUB_OUTPUT"
+            fi
           else
-            echo "::notice::Commit ${{ github.sha }} is behind origin/main; skipping :latest tag."
+            echo "::notice::Commit ${{ github.sha }} is behind origin/$branch; skipping moving branch tag."
             echo "is_tip=false" >> "$GITHUB_OUTPUT"
+            echo "branch_tag=" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Set up Docker Buildx
@@ -432,7 +558,7 @@ jobs:
           push: true
           tags: |
             ghcr.io/joyride-tqs/joyride-${{ matrix.service }}:sha-${{ github.sha }}
-            ${{ steps.tip.outputs.is_tip == 'true' && format('ghcr.io/joyride-tqs/joyride-{0}:latest', matrix.service) || '' }}
+            ${{ steps.tip.outputs.is_tip == 'true' && format('ghcr.io/joyride-tqs/joyride-{0}:{1}', matrix.service, steps.tip.outputs.branch_tag) || '' }}
           build-args: ${{ matrix.service == 'frontend' && format('STRIPE_PUBLIC_KEY={0}', vars.STRIPE_PUBLIC_KEY) || '' }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}

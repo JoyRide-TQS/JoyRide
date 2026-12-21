@@ -1,6 +1,6 @@
 # Observability
 
-How to know whether JoyRide works while it runs. Items marked *(planned)* do not exist yet.
+How to know whether JoyRide works while it runs.
 
 **On this page:** [What exists today](#what-exists-today) · [SLOs](#service-level-objectives) · [Logs](#logs) · [Metrics](#metrics) · [Prometheus and Grafana](#prometheus-and-grafana) · [Rules for metrics and traces](#rules-for-metrics-and-traces) · [Monitoring and alerts](#monitoring-and-alerts)
 
@@ -13,9 +13,11 @@ How to know whether JoyRide works while it runs. Items marked *(planned)* do not
 | Outage notifications | Every admin is notified in the app when a component goes down |
 | `/actuator/prometheus` | The backend's metrics in Prometheus' format (Micrometer): HTTP requests, JVM, database pool |
 | Prometheus | Scrapes the backend every 15 s and evaluates the SLO alert rules |
+| Blackbox exporter | Calls `/actuator/health` for Prometheus, every 15 s (SLO7) |
+| Alertmanager | Posts the alerts that fire to Discord ([Alert notifications](#alert-notifications)) |
 | Grafana | The *JoyRide overview* dashboard, at `/grafana` |
 
-The only custom metrics are the fleet telemetry's ([Metrics](#metrics)). There are no traces or alert notifications yet *(planned)*.
+The only custom metrics are the fleet telemetry's and the payment confirmation time ([Metrics](#metrics)). There are no traces.
 
 ### System health
 
@@ -31,21 +33,21 @@ Implementation details are in [FEATURES.md](FEATURES.md#system-health-scrum-46).
 
 ## Service level objectives
 
-Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 load tests of SLO1, SLO3, SLO4, SLO5 and SLO8 are in [TESTING.md](TESTING.md#load-tests); SLO2's needs the simulator *(planned)*. On the running platform, SLO1, SLO3, SLO4, SLO7 and SLO8 each have a dashboard panel and an alert ([Monitoring and alerts](#monitoring-and-alerts)); the others are verified by tests or CI, and SLO2 and SLO6 have no metric yet *(planned)*.
+Targets from the Product Specification report (version 2026-11-03, section 4.2). The k6 load tests of SLO1, SLO3, SLO4, SLO5 and SLO8 are in [TESTING.md](TESTING.md#load-tests); SLO2 is measured at 10 readings per second by `TelemetrySloIT`, through the real broker. On the running platform, SLO1, SLO3, SLO4, SLO7 and SLO8 each have a dashboard panel and an alert, and SLO2 and SLO6 an alert ([Monitoring and alerts](#monitoring-and-alerts)); the others are verified by tests or CI.
 
 | ID | Objective | Target | Verified by |
 |---|---|---|---|
 | SLO1 | Fast booking | p95 of `POST /bookings` under 500 ms with 50 concurrent users | k6; watched by the alert `BookingLatencyHigh` |
-| SLO2 | Prompt telemetry | Under 5 s from reading to vehicle state at 10 readings/s | Simulator run; watched by the alert `TelemetryDelayHigh` (p95 of `joyride_telemetry_delay_seconds`) |
+| SLO2 | Prompt telemetry | Under 5 s from reading to vehicle state at 10 readings/s | `TelemetrySloIT` (10 readings/s for 20 s through RabbitMQ); watched by the alert `TelemetryDelayHigh` (p95 of `joyride_telemetry_delay_seconds`) |
 | SLO3 | Responsive trip search | p95 of `GET /trips?date=…&company=…` under 300 ms with 100 concurrent users | k6; watched by the alert `TripSearchLatencyHigh` |
 | SLO4 | Reliable booking flow | Under 1% of 5xx errors in search, book and pay with 50 virtual users for 5 minutes | k6 (`http_req_failed`); watched by the alert `ServerErrorRateHigh` |
 | SLO5 | No overbooking | No booking above capacity when 100 users book the last 10 seats at once | k6 plus database check, or integration test |
-| SLO6 | Timely payment confirmation | Paid within 3 s of the Stripe webhook in 95% of cases (the code's paid state is `CONFIRMED`) | Integration test with Stripe CLI or a mocked webhook |
+| SLO6 | Timely payment confirmation | `CONFIRMED` within 3 s of the Stripe webhook in 95% of cases | Integration test with Stripe CLI or a mocked webhook |
 | SLO7 | Available platform | At least 99% weekly uptime of `/actuator/health` | Prometheus alert `WeeklyUptimeBelow99`, shown in Grafana |
 | SLO8 | Quick operator dashboard | p95 under 800 ms with 20 concurrent operators | k6; watched by the alert `OperatorDashboardLatencyHigh` |
 | SLO9 | Unauthorized access rejected | 100% of requests without a valid token or with the wrong role get 401 or 403, with no other company's data | Integration and security tests |
 | SLO10 | Code quality kept | At least 80% coverage on new code and no blocker or critical issues | SonarQube quality gate |
-| SLO11 | Safe dependencies | No high or critical CVEs in dependencies and images | The specification says Dependabot and Trivy. CI uses OWASP Dependency-Check and Trivy; there is no Dependabot configuration |
+| SLO11 | Safe dependencies | No high or critical CVEs in dependencies and images | OWASP Dependency-Check, Trivy and CodeQL in CI |
 
 ## Logs
 
@@ -67,8 +69,9 @@ The backend publishes Micrometer's metrics at `/actuator/prometheus` (`micromete
 - `/actuator/prometheus` is open without a token, so Prometheus can scrape it inside the Docker network. The deployed proxy never forwards `/actuator` (see [SECURITY.md](SECURITY.md#endpoints-open-without-a-token)).
 - Every metric has the tag `application=joyride`.
 - `http_server_requests_seconds` has histogram buckets (`percentiles-histogram`), so the p95 is computed in Prometheus with `histogram_quantile`, and can be aggregated across instances.
-- Fleet telemetry (SCRUM-264): `joyride_telemetry_messages_total` (tags `kind`: `reading`, `fault_event`, `unknown`; `outcome`: `applied`, `stale`, `unknown_vehicle`, `ignored`, `invalid`, `failed`) and `joyride_telemetry_delay_seconds` (time from a reading's timestamp to the vehicle's state, with histogram buckets and a 5 s bucket for SLO2). It includes the clock difference between the simulator and the backend.
-- The ones the dashboard uses: `http_server_requests_seconds_*` (tags `method`, `uri`, `status`, `outcome`), `jvm_memory_*`, `process_cpu_usage`, `system_cpu_usage`, `system_cpu_count`, `system_load_average_1m`, `hikaricp_connections_*` and Prometheus' own `up`.
+- Fleet telemetry (SCRUM-264): `joyride_telemetry_messages_total` (tags `kind`: `reading`, `fault_event`, `command_response`, `unknown`; `outcome`: `applied`, `stale`, `unknown_vehicle`, `ignored`, `invalid`, `failed`; a `command_response` is `applied` when it answers a command the backend sent, `ignored` otherwise, or `invalid`) and `joyride_telemetry_delay_seconds` (time from a reading's timestamp to the vehicle's state, with histogram buckets and a 5 s bucket for SLO2). It includes the clock difference between the simulator and the backend. `joyride_telemetry_command_replies_total` (SCRUM-429; tags `command`: `lock`, `unlock`; `status`: `completed`, `rejected`, `failed`) counts the simulator's replies to the backend's commands; a rejected or failed one is also logged as a warning with the vehicle, the command and the reason.
+- Payments (SCRUM-473): `joyride_payment_confirmation_seconds` times a successful payment from the arrival of its Stripe webhook to its confirmation, committed, with histogram buckets and a 3 s bucket for SLO6 (`StripeWebhookController`). A failed payment is not timed.
+- The ones the dashboard uses: `http_server_requests_seconds_*` (tags `method`, `uri`, `status`, `outcome`), `jvm_memory_*`, `process_cpu_usage`, `system_cpu_usage`, `system_cpu_count`, `system_load_average_1m`, `hikaricp_connections_*` and the blackbox exporter's `probe_success`.
 
 ## Prometheus and Grafana
 
@@ -76,8 +79,10 @@ The configuration is in `projI/monitoring/` and is the same locally and deployed
 
 | File | What it holds |
 |---|---|
-| `prometheus/prometheus.yml` | Scrape job `joyride-backend`: `backend:8080/actuator/prometheus` every 15 s |
+| `prometheus/prometheus.yml` | Scrape job `joyride-backend`: `backend:8080/actuator/prometheus` every 15 s; `joyride-health`: `/actuator/health`, through the blackbox exporter |
 | `prometheus/rules/slo.yml` | Alert rules (see [Monitoring and alerts](#monitoring-and-alerts)) |
+| `prometheus/rules/watchdog.yml` | The alert that always fires, for the [heartbeat](#heartbeat) |
+| `alertmanager/start.sh` | Writes Alertmanager's configuration from `.env` and starts it ([Alert notifications](#alert-notifications)) |
 | `grafana/provisioning/datasources/prometheus.yml` | The Prometheus data source, uid `prometheus` (the dashboards refer to it) |
 | `grafana/provisioning/datasources/loki.yml` | The Loki data source, uid `loki` |
 | `loki/loki.yml` | Loki: one instance on its own volume, 15 days of retention |
@@ -121,19 +126,45 @@ Prometheus evaluates the rules of `projI/monitoring/prometheus/rules/slo.yml`:
 | Alert | SLO | Severity | Fires when |
 |---|---|---|---|
 | `BackendDown` | SLO7 | critical | Prometheus could not scrape the backend for 2 minutes |
-| `WeeklyUptimeBelow99` | SLO7 | critical | The share of successful scrapes over the last 7 days is under 99%, for 5 minutes |
+| `BackendUnhealthy` | SLO7 | critical | Prometheus can scrape the backend, but `/actuator/health` has not answered `UP` for 2 minutes |
+| `HealthProbeDown` | SLO7 | warning | Prometheus could not reach the blackbox exporter for 5 minutes, so the health is not checked |
+| `WeeklyUptimeBelow99` | SLO7 | critical | The share of health probes that answered `UP` over the last 7 days is under 99%, for 5 minutes |
 | `BookingLatencyHigh` | SLO1 | warning | p95 of `POST /api/v1/bookings` over 5 minutes is above 500 ms, for 5 minutes |
 | `TripSearchLatencyHigh` | SLO3 | warning | p95 of `GET /api/v1/trips` over 5 minutes is above 300 ms, for 5 minutes |
 | `ServerErrorRateHigh` | SLO4 | critical | Over 1% of API requests answer 5xx over 5 minutes, for 5 minutes |
 | `OperatorDashboardLatencyHigh` | SLO8 | warning | p95 of `GET /api/v1/company/dashboard` over 5 minutes is above 800 ms, for 5 minutes |
 | `TelemetryDelayHigh` | SLO2 | warning | p95 from a vehicle's reading to its state over 5 minutes is above 5 s, for 5 minutes (needs at least 3 readings per minute); no dashboard panel yet |
+| `PaymentConfirmationSlow` | SLO6 | warning | Under 95% of the payments of the last hour were confirmed within 3 s of Stripe's webhook, for 5 minutes (needs at least 10 payments in the hour); no dashboard panel yet |
 
 - The latency and error alerts need at least 3 requests per minute on what they measure, so one slow or failed request on a quiet platform does not fire them. k6 verifies these SLOs under the load the specification names; the alerts watch the running platform.
 - The rules use the same queries as the dashboard's panels: change them together.
-- `WeeklyUptimeBelow99` counts every scrape Prometheus kept: right after a backend restart or a short outage, with little history, it can fire until enough good scrapes accumulate.
+- `WeeklyUptimeBelow99` counts every probe Prometheus kept: right after a backend restart or a short outage, with little history, it can fire until enough good probes accumulate.
 
-- `up` counts a scrape of `/actuator/prometheus`, not `/actuator/health`, which SLO7 names. Both are answered by the same running backend; a probe of `/actuator/health` (blackbox exporter) is *(planned)*.
-- The alerts show in Grafana (Alerting, alert rules of the Prometheus data source) and in Prometheus' UI. They notify no one yet: Alertmanager or Grafana contact points are *(planned)*.
+- `up` says whether Prometheus could read `/actuator/prometheus`; `probe_success` says whether `/actuator/health` answered 200 (`UP`), which is what SLO7 measures. The blackbox exporter calls it every 15 s. They differ when the backend runs but cannot work, for example without its database.
+- The alerts show in Grafana (Alerting, alert rules of the Prometheus data source) and in Prometheus' UI. Alertmanager posts them to Discord.
+
+### Alert notifications
+
+Prometheus sends the alerts that fire to Alertmanager, which posts them in a Discord channel, pings everyone who can see it, posts a reminder every 4 hours while they last and says when they are over. Grafana's contact points are not used: they only notify for rules kept in Grafana, and ours are in Prometheus.
+
+- **Setup:** in the Discord channel's settings, open Integrations, then Webhooks, create one and put its URL in `ALERT_DISCORD_WEBHOOK_URL` of `.env`. To receive the alerts, join the channel. Empty: alerts notify no one.
+- The URL is a secret: whoever has it can post in the channel. If it is exposed, delete the webhook and create another.
+- After changing `.env`, run `docker compose up -d alertmanager`. After changing `prometheus.yml`, the rules or `alertmanager/start.sh`, run `docker compose restart alertmanager prometheus`, also on the VM: `up -d` and a deploy do not restart a container when only a mounted file changed.
+- To test it locally, run `docker compose stop backend`: the message arrives about 3 minutes later. `docker compose start backend` sends the one that says it is over, up to 5 minutes later. If nothing arrives, see `docker compose logs alertmanager`.
+- The title has the environment's address, which tells production from staging.
+- Alertmanager runs on the same VM as the platform: if the whole VM is down, it sends nothing. The [heartbeat](#heartbeat) covers that.
+
+### Heartbeat
+
+Nothing on the VM can say that the VM is down, and services outside the University network cannot reach it to check. So the VM reports out: the `Watchdog` alert (`prometheus/rules/watchdog.yml`) always fires, and Alertmanager sends it every 4 to 5 minutes to [healthchecks.io](https://healthchecks.io), which posts to Discord when the pings stop and when they come back.
+
+- **Setup:** create a check with a period of 5 minutes and a grace time of 5 minutes, connect its Discord integration and put its ping URL in `ALERT_HEARTBEAT_URL` of production's `.env`. Empty: no heartbeat.
+- Production only: staging shares the VM, and a second sender with the same URL would hide a failure. The local stack never sends it.
+- The warning comes about 10 minutes after the last ping. It means that the VM, its Internet access, Prometheus or Alertmanager is down; it cannot tell which.
+- `Watchdog` always shows as firing in Grafana and Prometheus: that is normal. It is never sent to Discord.
+- The ping has the alert's name, labels and summary and the containers' internal addresses, with no user data. The URL is a secret: whoever has it can fake the heartbeat.
+
+### Sources
 
 From the TQS observability lecture (TP10) and the Product Specification:
 

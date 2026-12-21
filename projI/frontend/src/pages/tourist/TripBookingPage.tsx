@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { useCallback, useState } from 'react'
 import { AboutTrip } from '../../components/tourist/booking/AboutTrip'
+import { TripRouteSection } from '../../components/tourist/booking/TripRouteSection'
 import { BackToTrips } from '../../components/tourist/booking/BackToTrips'
 import { BookingConfirmation } from '../../components/tourist/booking/BookingConfirmation'
 import { BookingPanel } from '../../components/tourist/booking/BookingPanel'
@@ -79,6 +80,7 @@ function TripView({ trip }: { trip: TripDetails }) {
         <div className="md:col-span-7">
           <TripImage vehicleType={trip.vehicleType} large />
           <AboutTrip trip={trip} />
+          <TripRouteSection route={trip.route} title={trip.title} />
         </div>
 
         <aside aria-label="Book this trip" className="md:sticky md:top-8 md:col-span-5">

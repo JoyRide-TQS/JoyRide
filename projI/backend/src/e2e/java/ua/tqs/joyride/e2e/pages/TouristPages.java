@@ -45,6 +45,16 @@ public final class TouristPages {
         return page.getByRole(AriaRole.COMPLEMENTARY, new Page.GetByRoleOptions().setName("Book this trip"));
     }
 
+    /** Adds the open trip to the tourist's itinerary, which then opens. */
+    public void addTripToItinerary() {
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Add to my itinerary")).click();
+        page.waitForURL(url -> url.endsWith("/tourist/itinerary"));
+    }
+
+    public Locator itineraryTrips() {
+        return page.getByRole(AriaRole.REGION, new Page.GetByRoleOptions().setName("Trips of your itinerary"));
+    }
+
     /** Follows "Go to cart" from the booking confirmation panel. */
     public void goToCartFromConfirmation() {
         bookingPanel().getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("Go to cart")).click();
@@ -83,6 +93,11 @@ public final class TouristPages {
         page.getByRole(AriaRole.NAVIGATION, new Page.GetByRoleOptions().setName("Tourist area"))
                 .getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName("My bookings").setExact(true))
                 .click();
+    }
+
+    /** Shows the "Past bookings" tab of My bookings. */
+    public void openPastBookings() {
+        bookingsSection().getByRole(AriaRole.TAB, new Locator.GetByRoleOptions().setName("Past bookings")).click();
     }
 
     public Locator bookingsSection() {

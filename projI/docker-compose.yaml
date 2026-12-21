@@ -49,8 +49,9 @@ services:
       # the joyride-backend client (its secret is set in Keycloak by keycloak-init)
       JOYRIDE_KEYCLOAK_ADMIN_BASEURL: http://keycloak:8080/auth
       JOYRIDE_BACKEND_CLIENT_SECRET: ${JOYRIDE_BACKEND_CLIENT_SECRET:-}
-      # Fleet telemetry (SCRUM-264): reads the fleet simulator's messages from RabbitMQ (MQTT). The fleet is the
-      # scenario's fleetId (simulator/scenario.yml). Set JOYRIDE_TELEMETRY_ENABLED=false to run without it.
+      # Fleet telemetry (SCRUM-264): reads the fleet simulator's messages from RabbitMQ (MQTT), and gives the simulator
+      # its vehicles (SCRUM-432). The fleet is the simulator's SIMULATOR_FLEET_ID. Set JOYRIDE_TELEMETRY_ENABLED=false to
+      # run without it.
       JOYRIDE_TELEMETRY_ENABLED: ${JOYRIDE_TELEMETRY_ENABLED:-true}
       JOYRIDE_TELEMETRY_BROKERURL: tcp://rabbitmq:1883
       JOYRIDE_TELEMETRY_FLEETID: joyride
@@ -102,21 +103,21 @@ services:
       retries: 12
       start_period: 20s
 
-  # Fleet simulator (SCRUM-264): the image the course's Group 11 publishes (github.com/o-reis/tqs-telemetry-simulator,
-  # contract 1.0.0), adapted to JoyRide only by its scenario (simulator/scenario.yml): JoyRide's hubs and vehicle codes.
-  # Every 10 s it publishes each vehicle's energy, position, lock state and faults to RabbitMQ.
+  # Fleet simulator (SCRUM-432): JoyRide's own (simulator/, README.md there). Every 10 s it publishes each vehicle's
+  # energy, position, lock state and fault to RabbitMQ. The backend gives it the vehicles (when it starts, when one is
+  # registered or edited, and every 30 s); a vehicle unlocked for a trip rides the trip's route, then back to its hub.
   simulator:
-    # Pinned by digest too: a third-party tag can be moved.
-    image: ghcr.io/o-reis/tqs-telemetry-simulator:1.0.1@sha256:e5ab76aeddb6410dbc81d087d2e217b7956ea5d5f2920ddd17d606322c11440b
+    build: ./simulator
     environment:
       SIMULATOR_MQTT_HOST: rabbitmq
       SIMULATOR_MQTT_PORT: "1883"
       SIMULATOR_MQTT_USERNAME: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
       SIMULATOR_MQTT_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
       SIMULATOR_MQTT_CLIENT_ID: joyride-simulator
-      SIMULATOR_SCENARIO_FILE: file:/config/scenario.yml
-    volumes:
-      - ./simulator/scenario.yml:/config/scenario.yml:ro
+      # Must equal the backend's JOYRIDE_TELEMETRY_FLEETID
+      SIMULATOR_FLEET_ID: joyride
+      SIMULATOR_RIDE_SPEED_KMH: ${SIMULATOR_RIDE_SPEED_KMH:-15}
+      SIMULATOR_CHARGE_PERCENT_PER_MINUTE: ${SIMULATOR_CHARGE_PERCENT_PER_MINUTE:-2}
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -153,7 +154,7 @@ services:
   # Identity provider: login and sign-up pages, users and roles. Served under /auth behind the proxy, like the deployed
   # platform (projI/deploy). Admin console: http://localhost/auth/admin
   keycloak:
-    # Keycloak 26.4.0 with the JoyRide login theme (projI/keycloak-theme)
+    # Keycloak 26.8.3 with the JoyRide login theme (projI/keycloak-theme)
     build: ./keycloak-theme
     command: ["start-dev", "--import-realm"]
     environment:
@@ -190,7 +191,7 @@ services:
   # first platform admin (JOYRIDE_ADMIN_EMAIL / JOYRIDE_ADMIN_PASSWORD) and, optionally, a development operator
   # (JOYRIDE_OPERATOR_EMAIL / JOYRIDE_OPERATOR_PASSWORD) if they do not exist
   keycloak-init:
-    image: quay.io/keycloak/keycloak:26.4.0
+    image: quay.io/keycloak/keycloak:26.8.3
     entrypoint: ["/bin/bash", "/opt/keycloak/init/create-users.sh"]
     environment:
       KEYCLOAK_URL: http://keycloak:8080/auth
@@ -250,6 +251,26 @@ services:
       - prometheus-data:/prometheus
     depends_on:
       - backend
+      - alertmanager
+      - blackbox-exporter
+
+  # Calls the backend's /actuator/health when Prometheus asks (SLO7), with the image's own configuration. It calls any
+  # address it is asked to, so it is never published
+  blackbox-exporter:
+    image: prom/blackbox-exporter:v0.30.0
+
+  # Posts the alerts that Prometheus fires to Discord (docs/OBSERVABILITY.md, "Alert notifications"). With no
+  # ALERT_DISCORD_WEBHOOK_URL it notifies no one. It has no authentication, so it is never published
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    entrypoint: ["/bin/sh", "/etc/alertmanager/start.sh"]
+    environment:
+      JOYRIDE_PUBLIC_URL: ${JOYRIDE_PUBLIC_URL:-http://localhost}
+      ALERT_DISCORD_WEBHOOK_URL: ${ALERT_DISCORD_WEBHOOK_URL:-}
+    volumes:
+      - ./monitoring/alertmanager:/etc/alertmanager:ro
+      # Silences and what was already notified
+      - alertmanager-data:/alertmanager
 
   # Dashboards on Prometheus' data, through the proxy at http://localhost/grafana, like the deployed platform. The
   # data source and dashboards come from monitoring/grafana (kept in Git). Log in with GRAFANA_ADMIN_USER and
@@ -361,6 +382,7 @@ volumes:
   db-data:
   rabbitmq-data:
   prometheus-data:
+  alertmanager-data:
   grafana-data:
   loki-data:
   alloy-data:

@@ -64,7 +64,7 @@ export function ComponentsTable({
 
 /** The component's response times over the window (a sparkline) and, beside it, the latest and the 95th percentile. */
 function ResponseTimeCell({ component, history }: { component: ComponentHealth; history: HealthHistory | undefined }) {
-  if (!history) return <span className="text-gray-400">…</span>
+  if (!history) return <span className="text-gray-500">…</span>
   const values = history.buckets.map(
     (bucket) => bucket.components.find((each) => each.component === component.component)?.averageMs ?? null,
   )
@@ -91,7 +91,7 @@ function ResponseTimeCell({ component, history }: { component: ComponentHealth; 
 }
 
 function OutagesCell({ outages, history, now }: { outages: Outage[]; history: HealthHistory | undefined; now: number }) {
-  if (!history) return <span className="text-gray-400">…</span>
+  if (!history) return <span className="text-gray-500">…</span>
   const downMs = outages.reduce((total, outage) => {
     const start = Math.max(Date.parse(outage.startedAt), Date.parse(history.from))
     const end = outage.endedAt ? Date.parse(outage.endedAt) : now

@@ -3,7 +3,7 @@ import type { CompanyTrip } from '../../../types/operator'
 import { scheduleText } from '../../../utils/companyTrip'
 import { CalendarIcon } from '../../shared/icons'
 import { wholeCardLink } from '../../shared/ui'
-import { RoutePreview } from './RoutePreview'
+import { RoutePreview } from '../../shared/map/RoutePreview'
 import { StateTag, VisibilityTag } from './TripParts'
 
 /**
@@ -32,10 +32,10 @@ export function TripCard({ trip }: { trip: CompanyTrip }) {
         </p>
         <p className="mt-1 text-sm text-gray-600">
           <span className="sr-only">Vehicle: </span>
-          {trip.vehicleCode ?? <span className="text-gray-400">No vehicle</span>}
+          {trip.vehicleCode ?? <span className="text-gray-500">No vehicle</span>}
           <span aria-hidden="true"> · </span>
           <span className="sr-only">Driver: </span>
-          {trip.driverName ?? <span className="text-gray-400">No driver</span>}
+          {trip.driverName ?? <span className="text-gray-500">No driver</span>}
         </p>
       </div>
     </article>

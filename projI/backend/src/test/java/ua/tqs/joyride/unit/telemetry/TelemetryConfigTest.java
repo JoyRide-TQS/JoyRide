@@ -17,6 +17,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import ua.tqs.joyride.adapter.telemetry.MqttTelemetryAdapter;
 import ua.tqs.joyride.config.TelemetryConfig;
 import ua.tqs.joyride.config.TelemetryProperties;
+import ua.tqs.joyride.service.telemetry.FleetSyncPort;
 import ua.tqs.joyride.service.telemetry.TelemetryMessageCounters;
 import ua.tqs.joyride.service.telemetry.TelemetryPort;
 
@@ -37,12 +38,13 @@ class TelemetryConfigTest {
 
         assertThat(properties.reconnectInterval()).isEqualTo(Duration.ofSeconds(5));
         assertThat(properties.silenceAfter()).isEqualTo(Duration.ofMinutes(1));
+        assertThat(properties.commandTtl()).isEqualTo(Duration.ofSeconds(30));
     }
 
     @Test
     void thePasswordIsNeverPrinted() {
         TelemetryProperties properties = new TelemetryProperties(true, "tcp://rabbitmq:1883", "joyride",
-                "test-only-secret", "joyride-backend", "joyride", null, null);
+                "test-only-secret", "joyride-backend", "joyride", null, null, null);
 
         assertThat(properties.toString()).doesNotContain("test-only-secret");
     }
@@ -84,12 +86,20 @@ class TelemetryConfigTest {
         assertThat(adapter(properties("tcp://rabbitmq:1883", "joyride-backend", fleet))).isNotNull();
     }
 
+    /** SCRUM-432: the adapter is also how the fleet reaches the simulator. */
+    @Test
+    void theAdapterIsTheFleetSyncPort() {
+        assertThat(adapter(properties("tcp://rabbitmq:1883", "joyride-backend", "joyride")))
+                .isInstanceOf(FleetSyncPort.class);
+    }
+
     private MqttTelemetryAdapter adapter(TelemetryProperties properties) {
-        return config.mqttTelemetryAdapter(properties, port, new TelemetryMessageCounters(new SimpleMeterRegistry()),
+        SimpleMeterRegistry meters = new SimpleMeterRegistry();
+        return config.mqttTelemetryAdapter(properties, port, new TelemetryMessageCounters(meters), meters,
                 Clock.systemUTC());
     }
 
     private static TelemetryProperties properties(String broker, String clientId, String fleet) {
-        return new TelemetryProperties(true, broker, null, null, clientId, fleet, null, null);
+        return new TelemetryProperties(true, broker, null, null, clientId, fleet, null, null, null);
     }
 }

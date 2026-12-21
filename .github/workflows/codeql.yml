@@ -1,0 +1,56 @@
+# CodeQL security analysis (docs/SECURITY.md, "Code scanning"): looks for vulnerabilities in the code itself,
+# next to SonarQube (quality gate), Dependency-Check (dependencies) and Trivy (images).
+#
+#   java-kotlin            backend and fleet simulator (projI/backend, projI/simulator)
+#   javascript-typescript  web UI and Keycloak theme (projI/frontend, projI/keycloak-theme)
+#
+# Both are analysed without a build (build-mode: none), so the job needs no JDK, Maven or npm install.
+# The results go to the repository's Security tab (code scanning) and, on pull requests, to the
+# "Code scanning results" check. Fix each finding, or dismiss it there with a reason.
+#
+# No repository secrets.
+
+name: CodeQL
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+  schedule:
+    - cron: "17 4 * * 1"   # every Monday at 04:17 UTC, to catch new queries on unchanged code
+  workflow_dispatch:   # manual run from the Actions tab
+
+permissions:
+  contents: read
+
+# A new push to the same branch cancels the run still in progress.
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write   # upload the results to code scanning
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [java-kotlin, javascript-typescript]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

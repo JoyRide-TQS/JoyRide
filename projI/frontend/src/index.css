@@ -8,6 +8,8 @@
   /* Colours of the JoyRide logo: text-brand-navy, bg-brand-orange, ... */
   --color-brand-yellow: #ffc83a;
   --color-brand-orange: #f59e1b;
+  /* Orange text on a light background: the logo's orange is too light to read there (SCRUM-451) */
+  --color-brand-orange-dark: #b45309;
   --color-brand-navy: #16243f;
 }
 
@@ -185,6 +187,13 @@ html {
   font-size: 0.8rem;
   font-weight: 700;
   line-height: 1;
+}
+
+.route-vehicle-marker {
+  border: 3px solid white;
+  border-radius: 9999px;
+  background: var(--color-brand-yellow);
+  box-shadow: 0 0 0 2px var(--color-brand-navy), 0 1px 6px rgb(0 0 0 / 0.4);
 }
 
 .route-stop-marker.route-stop-marker--ends {
