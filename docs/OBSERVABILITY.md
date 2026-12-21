@@ -1,6 +1,6 @@
 # Observability
 
-How to know whether JoyRide works while it runs. Items marked *(planned)* do not exist yet.
+How to know whether JoyRide works while it runs.
 
 **On this page:** [What exists today](#what-exists-today) · [SLOs](#service-level-objectives) · [Logs](#logs) · [Metrics](#metrics) · [Prometheus and Grafana](#prometheus-and-grafana) · [Rules for metrics and traces](#rules-for-metrics-and-traces) · [Monitoring and alerts](#monitoring-and-alerts)
 
@@ -17,7 +17,7 @@ How to know whether JoyRide works while it runs. Items marked *(planned)* do not
 | Alertmanager | Posts the alerts that fire to Discord ([Alert notifications](#alert-notifications)) |
 | Grafana | The *JoyRide overview* dashboard, at `/grafana` |
 
-The only custom metrics are the fleet telemetry's and the payment confirmation time ([Metrics](#metrics)). There are no traces yet *(planned)*.
+The only custom metrics are the fleet telemetry's and the payment confirmation time ([Metrics](#metrics)). There are no traces.
 
 ### System health
 

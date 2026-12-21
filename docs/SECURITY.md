@@ -1,6 +1,6 @@
 # Security
 
-Security rules and how the platform protects access, data and secrets. Items marked *(planned)* do not exist yet.
+Security rules and how the platform protects access, data and secrets.
 
 ## Always
 

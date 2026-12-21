@@ -5,8 +5,7 @@ into itineraries across companies), operators run their fleet (hubs, vehicles, d
 administrators onboard companies and manage accounts.
 
 This document describes how the system is put together. For the documents that hold the business rules, the
-conventions and how to run and test, see [`AGENTS.md`](AGENTS.md#what-to-read); keep them consistent. Components marked
-*(planned)* are in the diagram but do not exist in the code yet.
+conventions and how to run and test, see [`AGENTS.md`](AGENTS.md#what-to-read); keep them consistent.
 
 ![JoyRide architecture diagram](docs/architecture-diagram.png)
 

@@ -1,6 +1,6 @@
 # Test guidelines
 
-How to design and write tests. Read it before adding or changing tests. Test levels, commands, coverage, CI and Xray are in [TESTING.md](TESTING.md). Items marked *(planned)* do not exist yet.
+How to design and write tests. Read it before adding or changing tests. Test levels, commands, coverage, CI and Xray are in [TESTING.md](TESTING.md).
 
 **On this page:** [Redundant tests](#avoiding-redundant-tests) · [Few tests, broad coverage](#few-tests-broad-coverage) · [Writing tests](#writing-tests): [every test](#every-test-tp01), [test doubles](#test-doubles-and-mockito-tp02), [Spring](#spring-boot-tests-tp03), [Playwright](#browser-tests-with-playwright-tp04), [Cucumber](#gherkin-and-cucumber-tp05), [AI](#tests-written-with-ai-tp01-tp05)
 
