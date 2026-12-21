@@ -2,6 +2,7 @@ package ua.tqs.joyride.controller.payment;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,6 +23,8 @@ import com.stripe.model.PaymentIntent;
 import com.stripe.model.StripeObject;
 import com.stripe.net.Webhook;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -38,6 +41,9 @@ import ua.tqs.joyride.service.payment.PaymentService;
  * none: the {@code Stripe-Signature} header, made with the webhook secret, is what proves Stripe sent the event. It
  * turns the events about PaymentIntents into calls of the Payments service; every other event is ignored. A valid
  * event always gets 200, so Stripe stops sending it.
+ *
+ * <p>{@code joyride.payment.confirmation} times a successful payment from the arrival of its webhook to its
+ * confirmation, committed (SLO6: under 3 s in 95% of cases, SCRUM-473).
  */
 @RestController
 @RequestMapping(StripeWebhookController.PATH)
@@ -45,6 +51,7 @@ import ua.tqs.joyride.service.payment.PaymentService;
 public class StripeWebhookController {
 
     public static final String PATH = "/api/v1/payments/webhook";
+    public static final String CONFIRMATION_METRIC = "joyride.payment.confirmation";
 
     static final String PAYMENT_SUCCEEDED = "payment_intent.succeeded";
     static final String PAYMENT_FAILED = "payment_intent.payment_failed";
@@ -53,10 +60,16 @@ public class StripeWebhookController {
 
     private final PaymentService payments;
     private final String webhookSecret;
+    private final Timer confirmation;
 
-    public StripeWebhookController(PaymentService payments, StripeProperties properties) {
+    public StripeWebhookController(PaymentService payments, StripeProperties properties, MeterRegistry meters) {
         this.payments = payments;
         this.webhookSecret = properties.webhookSecret();
+        this.confirmation = Timer.builder(CONFIRMATION_METRIC)
+                .description("Time from a successful payment's webhook to its confirmation (SLO6)")
+                .publishPercentileHistogram()
+                .serviceLevelObjectives(Duration.ofSeconds(3))
+                .register(meters);
     }
 
     @PostMapping
@@ -71,9 +84,13 @@ public class StripeWebhookController {
                     schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<Void> receive(@RequestBody byte[] body,
             @RequestHeader(name = "Stripe-Signature", required = false) String signature) {
+        Timer.Sample arrived = Timer.start();
         Event event = verified(new String(body, UTF_8), signature);
         switch (event.getType()) {
-            case PAYMENT_SUCCEEDED -> paymentId(event).ifPresent(payments::paymentConfirmed);
+            case PAYMENT_SUCCEEDED -> paymentId(event).ifPresent(paymentId -> {
+                payments.paymentConfirmed(paymentId);
+                arrived.stop(confirmation);
+            });
             case PAYMENT_FAILED -> paymentId(event).ifPresent(payments::paymentFailed);
             default -> LOG.debug("Stripe event {} of type {} ignored", event.getId(), event.getType());
         }

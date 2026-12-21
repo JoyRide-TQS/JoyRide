@@ -104,3 +104,17 @@ groups:
           slo: SLO2
         annotations:
           summary: "p95 from a vehicle's reading to its state is {{ $value | humanizeDuration }} (SLO2: under 5 s)"
+
+      # Time from a successful payment's Stripe webhook to its confirmation, committed, recorded by
+      # StripeWebhookController (SCRUM-473). Payments are rare, so it looks at a whole hour and needs 10 of them.
+      - alert: PaymentConfirmationSlow
+        expr: |
+          sum(rate(joyride_payment_confirmation_seconds_bucket{job="joyride-backend", le="3.0"}[1h]))
+            / sum(rate(joyride_payment_confirmation_seconds_count{job="joyride-backend"}[1h])) < 0.95
+          and on() sum(increase(joyride_payment_confirmation_seconds_count{job="joyride-backend"}[1h])) >= 10
+        for: 5m
+        labels:
+          severity: warning
+          slo: SLO6
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of payments confirmed within 3 s of Stripe's webhook in the last hour (SLO6: at least 95%)"
