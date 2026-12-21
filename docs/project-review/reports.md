@@ -13,7 +13,7 @@ The repository had an old Product Specification, with empty limitations and refe
 - The Quality Manual's edits of 17 December to T7 and D5 were not committed when this review was made.
 
 - **Recommendation:** give the specification a new version date. After [REV-14](#rev-14-the-specifications-rules-were-renumbered) is settled, update both documents from it. Commit the Quality Manual with the corrections of [REV-16](#rev-16-quality-manual-statements-to-correct).
-- **Follow-up ticket:** "Update the repository's documents from the current Product Specification"
+- **Follow-up ticket:** "Update the repository's documents from the current Product Specification" (SCRUM-469)
 
 ## REV-14 The specification's rules were renumbered
 
@@ -28,7 +28,7 @@ The new specification removed six rules and gave their numbers to others. From B
 The specification's "Covered by" column still has the old tags: its BR22, for example, says "Gherkin @BR28".
 
 - **Recommendation:** put the old numbers back in the specification and mark the removed rules as "out of scope". It changes one table, instead of the code, the tests and the history in Xray. Never use a rule's number again.
-- **Follow-up ticket:** "Restore the rule numbers in the Product Specification"
+- **Follow-up ticket:** "Restore the rule numbers in the Product Specification" (SCRUM-469)
 
 Then update [Open differences](../BUSINESS-RULES.md#open-differences): BR13, BR28 and BR29 now agree with the code, and BR7 has a new one ([REV-05](product.md#rev-05-the-default-minimum-energy-level-is-30-not-20)).
 
