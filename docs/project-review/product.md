@@ -18,7 +18,7 @@ Found in the code and configuration; not tried on the deployed platform.
 
 - **Where:** `service/operator/TripAssignmentRules.java` (`tooLittleEnergy`), `projI/deploy/docker-compose.yml`
 - **Recommendation:** add RabbitMQ and the simulator to `projI/deploy`, publish the simulator's image in CI and turn the telemetry on.
-- **Follow-up ticket:** "Deploy the fleet simulator and RabbitMQ"
+- **Follow-up ticket:** "Deploy the fleet simulator and RabbitMQ" (SCRUM-453)
 
 ## REV-02 A started payment keeps its old amount when seats are added
 
@@ -37,7 +37,7 @@ Steps 3 and 4 were reproduced in a unit test of `PaymentService`. The web UI doe
 
 - **Where:** `service/payment/PaymentService.java` (`startedPaymentOf`, `paymentConfirmed`), `service/tourist/BookingService.java` (`addSeats`)
 - **Recommendation:** use a started payment again only when its amount is still the bookings' total, and give the money back when a confirmed payment no longer matches. Add both cases to `PaymentServiceTest`.
-- **Follow-up ticket:** "Fix the amount of a started payment when the booking changes"
+- **Follow-up ticket:** "Fix the amount of a started payment when the booking changes" (SCRUM-445)
 
 ## REV-03 Trips of a deactivated company can still be booked
 
@@ -55,7 +55,7 @@ Found in the code, not run.
 
 - **Where:** `repository/tripsearch/TripSearchQueriesImpl.java`, `service/tourist/TripSearchService.java` (`isOfferedToTourists`), `service/admin/CompanyAdminService.java` (`setActive`)
 - **Recommendation:** the Product Owner decides whether these trips stop being offered, and what happens to the bookings already made. Then write the rule and its tests.
-- **Follow-up ticket:** "Decide and implement what happens to a deactivated company's trips"
+- **Follow-up ticket:** "Decide and implement what happens to a deactivated company's trips" (SCRUM-474)
 
 ## REV-04 Kart rentals and payment in person do not exist
 
@@ -66,7 +66,7 @@ The specification's vision promises to "rent karts by hub and type, for a period
 - **Where:** specification sections 1.1, 1.2, 2.1, 2.2, 3.2, 3.3 and 4.3; `entity/payment/PaymentMethodType.java` has `CASH`, which no payment can use
 - **Recommendation:** the Product Owner confirms they are out of scope. Then list them in "Known limitations", and correct the vision, the personas, the diagrams and the deposit rule.
 - **Decision (2026-12-20):** rentals and payment in person are out of scope and were removed from the code and the documents; a kart stays a vehicle type for trips, and tourists only pay online. The specification is corrected separately.
-- **Follow-up ticket:** "Align the specification with the delivered scope: rentals and payment in person"
+- **Follow-up ticket:** "Align the specification with the delivered scope: rentals and payment in person" (SCRUM-458)
 
 ## REV-05 The default minimum energy level is 30%, not 20%
 
@@ -116,4 +116,4 @@ Starting a trip expires its unpaid bookings without locking them, and a booking 
 
 - **Where:** `service/operator/TripProgressService.java` (`moveBookings`), `service/tourist/BookingService.java` (`addSeats`)
 - **Recommendation:** first prove it with a concurrent integration test. If it fails, lock the bookings before changing them: `BookingRepository.lockByTripIdAndStatusIn` already exists. Check the order of the locks, to avoid a deadlock with the webhook.
-- **Follow-up ticket:** "Test and fix a payment confirmed while its trip starts"
+- **Follow-up ticket:** "Test and fix a payment confirmed while its trip starts" (SCRUM-446)
