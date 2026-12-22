@@ -187,7 +187,7 @@ services:
       retries: 10
 
   keycloak:
-    # Keycloak 26.8.3 with the JoyRide login theme
+    # Keycloak 26.8.4 with the JoyRide login theme
     build: ../keycloak-theme
     image: ${IMAGE_REGISTRY:-ghcr.io/joyride-tqs}/joyride-keycloak:${IMAGE_TAG:-local}
     restart: unless-stopped
@@ -226,7 +226,7 @@ services:
   # One-shot, on every `up`: the backend's service account (secret and roles), the web UI's client address
   # (JOYRIDE_PUBLIC_URL) and the platform admin, if it does not exist. No other accounts: the admin creates them
   keycloak-init:
-    image: quay.io/keycloak/keycloak:26.8.3
+    image: quay.io/keycloak/keycloak:26.8.4
     entrypoint: ["/bin/bash", "/opt/keycloak/init/create-users.sh"]
     environment:
       KEYCLOAK_URL: http://keycloak:8080/auth

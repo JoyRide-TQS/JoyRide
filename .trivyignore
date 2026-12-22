@@ -9,3 +9,7 @@ CVE-2026-91403
 # Keycloak uses PostgreSQL, not SQLite/FTS5; sqlite-libs is only present as an OS dependency in the UBI 9 base image.
 CVE-2026-154739
 CVE-2026-154740
+
+# Keycloak image (Red Hat 9 base): use-after-free in NSS with no fixed Red Hat package yet. Java only uses NSS in FIPS
+# mode, which is off, so projI/keycloak-theme/Dockerfile removes its libraries; Trivy only sees the packages' versions.
+CVE-2026-149235
