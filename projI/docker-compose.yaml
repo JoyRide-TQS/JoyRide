@@ -154,7 +154,7 @@ services:
   # Identity provider: login and sign-up pages, users and roles. Served under /auth behind the proxy, like the deployed
   # platform (projI/deploy). Admin console: http://localhost/auth/admin
   keycloak:
-    # Keycloak 26.8.3 with the JoyRide login theme (projI/keycloak-theme)
+    # Keycloak 26.8.4 with the JoyRide login theme (projI/keycloak-theme)
     build: ./keycloak-theme
     command: ["start-dev", "--import-realm"]
     environment:
@@ -191,7 +191,7 @@ services:
   # first platform admin (JOYRIDE_ADMIN_EMAIL / JOYRIDE_ADMIN_PASSWORD) and, optionally, a development operator
   # (JOYRIDE_OPERATOR_EMAIL / JOYRIDE_OPERATOR_PASSWORD) if they do not exist
   keycloak-init:
-    image: quay.io/keycloak/keycloak:26.8.3
+    image: quay.io/keycloak/keycloak:26.8.4
     entrypoint: ["/bin/bash", "/opt/keycloak/init/create-users.sh"]
     environment:
       KEYCLOAK_URL: http://keycloak:8080/auth
